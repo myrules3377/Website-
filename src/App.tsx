@@ -14,7 +14,7 @@ type FileItem = { name: string; path: string; language: string; content: string 
 type Target = "web" | "python" | "android" | "fullstack" | "desktop";
 type AssistAction = "explain" | "analyze" | "debug" | "dependencies";
 type Project = { name: string; path: string; file_count: number };
-const ENGINE = "http://127.0.0.1:8765";
+const DEFAULT_ENGINE = "http://127.0.0.1:8765";
 const STORAGE_KEY = "my-own-ai-code-studio-v2";
 const starterFiles: FileItem[] = [
   { name: "index.html", path: "src/index.html", language: "html", content: '<main class="hero">\n  <h1>Hello, Code Studio</h1>\n  <p>Your project starts here.</p>\n</main>' },
@@ -60,7 +60,8 @@ export default function App() {
   const [showAi, setShowAi] = useState(true);
   const [showFiles, setShowFiles] = useState(true);
   const [preview, setPreview] = useState(false);
-  const [engine, setEngine] = useState("Checking local engine…");
+  const [engine, setEngine] = useState("Checking engine connection…");
+  const [engineBase, setEngineBase] = useState(() => localStorage.getItem("studio-engine-url") || DEFAULT_ENGINE);
   const active = files.find(f => f.path === activePath) ?? files[0];
   const groups = useMemo(() => files.reduce<Record<string, FileItem[]>>((acc, file) => {
     const group = file.path.includes("/") ? file.path.split("/")[0] : "root";
@@ -73,7 +74,7 @@ export default function App() {
   }, [files, project, projectContext]);
 
   async function api(path: string, init?: RequestInit, timeoutMs = 30000) {
-    const response = await fetch(`${ENGINE}${path}`, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+    const response = await fetch(`${engineBase.replace(/\\/$/, "")}${path}`, { ...init, signal: AbortSignal.timeout(timeoutMs) });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.detail || `Request failed (${response.status})`);
     return data;
@@ -196,7 +197,7 @@ export default function App() {
         body: JSON.stringify({ files: current.map(({ path, content }) => ({ path, content })) })
       });
       await api(`/projects/${encodeURIComponent(project)}/context`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ content: projectContext }) });
-      const response = await fetch(`${ENGINE}/projects/${encodeURIComponent(project)}/export`, { signal: AbortSignal.timeout(30000) });
+      const response = await fetch(`${engineBase.replace(/\\/$/, "")}/projects/${encodeURIComponent(project)}/export`, { signal: AbortSignal.timeout(30000) });
       if (!response.ok) {
         const data = await response.json().catch(() => ({}));
         throw new Error(data.detail || "Export failed. Save the project locally first.");
@@ -249,22 +250,79 @@ export default function App() {
       <div className="brand-mark vip-mark"><Crown size={20}/><span>VIP</span></div>
       <div className="brand-copy"><strong>MY OWN <i className="vip-word">VIP</i><span> / AI CODE STUDIO</span></strong><small>YOUR PRIVATE DEVELOPMENT WORKSPACE</small></div>
       <div className="top-spacer"/>
-      <div className="language-control"><span>{copy.language}</span><select value={uiLanguage} onChange={e => setLanguage(e.target.value as "roman" | "en" | "ur")} aria-label="Interface language"><option value="roman">Roman Urdu</option><option value="en">English</option><option value="ur">اردو</option></select></div><a className="github-link" href="https://github.com/myrules3377/Website-" target="_blank" rel="noreferrer"><Github size={16}/> GitHub</a>
+      <div className="engine-status"><i className={engine.includes("connected") || engine.includes("ready") ? "status-dot online" : "status-dot"}/><span>{engine}</span><button onClick={() => void checkEngine()} title="Check engine"><RefreshCw size={14}/></button></div>
+      <div className="language-control"><span>{copy.language}</span><select value={uiLanguage} onChange={e => setLanguage(e.target.value as "roman" | "en" | "ur")} aria-label="Interface language"><option value="roman">Roman Urdu</option><option value="en">English</option><option value="ur">اردو</option></select></div>
+      <a className="github-link" href="https://github.com/myrules3377/Website-" target="_blank" rel="noreferrer"><Github size={16}/> GitHub</a>
     </header>
-    <main className="main-area" style={{maxWidth: "900px", width: "100%", margin: "0 auto", padding: "28px 18px"}}>
-      <section className="assistant-panel vip-interview-card">
-        <div className="vip-hero"><div className="vip-hero-kicker"><Sparkles size={13}/> PREMIUM AI DEVELOPMENT STUDIO</div><h1>Build something <span>extraordinary.</span></h1><p>Apna idea share karein. Pehle requirements clear hongi, phir aglay phase mein project development shuru hoga.</p><div className="vip-hero-stats"><span><b>01</b> Describe idea</span><span><b>02</b> Answer questions</span><span><b>03</b> Prepare blueprint</span></div></div>
-        <div className="assistant-head"><div className="ai-icon"><Bot size={17}/></div><div><strong>Let’s understand your project</strong><small>Tell us what you want to create. We’ll clarify the details first.</small></div></div>
-        <label htmlFor="phase3-target">App platform</label>
-        <select id="phase3-target" value={target} onChange={e => setTarget(e.target.value as Target)}>
-          <option value="web">Website / Web application</option><option value="android">Android application</option><option value="python">Python application</option><option value="fullstack">Full-stack application</option><option value="desktop">Desktop application</option>
+    <div className="workspace">
+      {showFiles && <aside className="file-sidebar">
+        <div className="side-heading"><span>{copy.explorer}</span><button onClick={addFile} title="Add file"><Plus size={15}/></button></div>
+        <div className="project-row"><Folder size={15}/><input aria-label="Project name" value={project} onChange={e => setProject(e.target.value)} /></div>
+        <div className="project-actions">
+          <button disabled={busy} onClick={() => void createProject()}><FolderPlus size={14}/> New</button>
+          <button disabled={busy} onClick={() => void refreshProjects()}><RefreshCw size={14}/> Refresh</button>
+        </div>
+        <select className="project-picker" aria-label="Open saved project" value="" onChange={e => void loadProject(e.target.value)}>
+          <option value="">Open saved project…</option>
+          {projects.map(item => <option key={item.name} value={item.name}>{item.name} ({item.file_count})</option>)}
         </select>
-        <label htmlFor="phase3-idea">Aap kis tarah ki app ya website banana chahte hain?</label>
-        <textarea id="phase3-idea" value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="Misal: Mujhe online shopping website banani hai jahan users products dekh saken, cart mein add kar saken aur order kar saken…" style={{minHeight:"120px", width:"100%"}}/>
-        <RequirementsInterview idea={prompt} target={target} onApply={setPrompt}/>
-        <p className="requirements-message" role="note">Phase 3 mein Build / Work / Code buttons band hain. Code generation Phase 4 complete hone ke baad hi shuru hogi.</p>
-      </section>
-    </main>
-    <footer className="statusbar"><span>● Phase 3 · Requirements Interview only</span><span><Smartphone size={12}/> Mobile-first</span></footer>
+        {Object.entries(groups).map(([group, items]) => <div className="file-group" key={group}>
+          <div className="group-label"><ChevronDown size={13}/><Folder size={13}/>{group.toUpperCase()}</div>
+          {items.map(file => <button className={file.path === activePath ? "file-row selected" : "file-row"} key={file.path} onClick={() => selectFile(file)}><FileCode2 size={14}/>{file.name}</button>)}
+        </div>)}
+        {!files.length && <div className="empty-workspace"><Code2 size={24}/><p>Abhi project files nahi hain. Neeche prompt likh kar Build project dabayein.</p></div>}
+        <div className="sidebar-foot"><Smartphone size={13}/> Mobile-first workspace</div>
+      </aside>}
+      <main className="main-area">
+        <div className="project-toolbar">
+          <div className="crumb"><button className="icon-btn mobile-only" onClick={() => setShowFiles(!showFiles)}><Menu size={17}/></button><span>Project</span><ChevronRight size={13}/><b>{project || "Untitled project"}</b><ChevronRight size={13}/><span>{active?.name || "No file selected"}</span></div>
+          <div className="toolbar-actions">
+            <button className="subtle-btn" disabled={busy || !files.length} onClick={saveDraft}>Save draft</button>
+            <button className="subtle-btn" disabled={busy || !files.length} onClick={() => void saveProject()}>Save project</button>
+            <button className="primary-btn" disabled={busy || !files.length} onClick={() => void exportProject()}><Download size={14}/> ZIP</button>
+          </div>
+        </div>
+        <div className="editor-tabs"><div className="tab-active"><FileCode2 size={14}/>{active?.name || "Welcome"}</div><div className="tab-fill"/><button className="subtle-btn" onClick={() => setPreview(!preview)}><Globe2 size={13}/>{preview ? "Hide preview" : "Preview"}</button></div>
+        <div className={preview ? "editor-preview split" : "editor-preview"}>
+          <section className="editor-pane">
+            {active ? <><div className="pane-label"><span><Code2 size={13}/>{active.path}</span><span>Editable source</span></div><CodeMirror value={code} height="100%" theme={oneDark} extensions={extFor(active.language)} onChange={value => setCode(value)} basicSetup={{lineNumbers:true,foldGutter:true,autocompletion:true}}/></> :
+              <div className="empty-workspace"><Crown size={32}/><h2>MY OWN VIP CODE STUDIO</h2><p>Apna idea neeche likhein. Build project button se multi-file project generate karne ki request bhejein.</p></div>}
+          </section>
+          {preview && <section className="preview-pane"><div className="pane-label"><span><Globe2 size={13}/>Live preview</span></div><iframe title="Project preview" sandbox="allow-scripts" srcDoc={previewDoc}/></section>}
+        </div>
+        <section className="bottom-panel">
+          <div className="panel-title"><Bot size={15}/> {copy.workbench}<span className="muted">· AI coding assistant</span><span className="tab-fill"/><span className="local-pill">MODEL CONNECTION REQUIRED</span></div>
+          <div className="assistant-panel">
+            <div className="assistant-head"><div className="ai-icon"><Sparkles size={17}/></div><div><strong>Code likhwane ke liye apna prompt yahan dein</strong><small>Complete app, new feature, bug fix ya current file edit.</small></div></div>
+            <p>{aiReply}</p>
+            <div className="prompt-controls">
+              <label htmlFor="target-select">Platform</label>
+              <select id="target-select" value={target} onChange={e => setTarget(e.target.value as Target)}><option value="web">Website</option><option value="android">Android / Kotlin</option><option value="python">Python</option><option value="fullstack">Full-stack</option><option value="desktop">Desktop</option></select>
+              <label htmlFor="mode-select">Mode</label>
+              <select id="mode-select" value={mode} onChange={e => setMode(e.target.value as "create" | "modify")}><option value="create">New project</option><option value="modify">Modify project</option></select>
+            </div>
+            <div className="prompt-row">
+              <textarea value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="Misal: Roman Urdu mein samjho aur ek modern shopping website banao. Home, products, cart, login aur README ki files generate karo…" aria-label="AI coding prompt"/>
+              <div className="prompt-buttons">
+                <button className="primary-btn" disabled={busy} onClick={() => void generateProject()}><Sparkles size={14}/>{busy ? copy.working : copy.build}</button>
+                <button className="subtle-btn" disabled={busy || !files.length} onClick={() => {setMode("modify"); void generateProject();}}>{copy.improve}</button>
+                <button className="subtle-btn" disabled={busy || !files.length} onClick={() => void editCurrentFile()}>{copy.edit}</button>
+              </div>
+              <div className="prompt-buttons">
+                <select aria-label="Assistant action" value={assistAction} onChange={e => setAssistAction(e.target.value as AssistAction)}><option value="analyze">Analyze project</option><option value="explain">Explain code</option><option value="debug">Debug</option><option value="dependencies">Check dependencies</option></select>
+                <button className="subtle-btn" disabled={busy || !files.length} onClick={() => void askAssistant()}>{copy.askAI}</button>
+              </div>
+            </div>
+            <details className="context-details"><summary>Engine connection settings</summary>
+              <label htmlFor="engine-url">Backend API URL</label>
+              <input id="engine-url" value={engineBase} onChange={e => setEngineBase(e.target.value)} placeholder="https://your-engine.example.com" />
+              <div className="prompt-buttons"><button className="subtle-btn" onClick={() => {localStorage.setItem("studio-engine-url",engineBase.trim().replace(/\/$/,""));setAiReply("Backend URL saved in this browser. Test connection to check it.");}}>Save connection</button><button className="primary-btn" onClick={() => void checkEngine()}>Test connection</button></div>
+              <p>GitHub Pages sirf website host karta hai. AI generation ke liye alag running backend/model server URL zaroori hai. Default 127.0.0.1 tabhi chalega jab engine isi device par run ho.</p>
+            </details>
+          </div>
+        </section>
+      </main>
+    </div>
+    <footer className="statusbar"><span>● VIP Coding Workspace</span><span><Activity size={12}/> {engine}</span><span className="status-spacer"/><span>{files.length} files · {mode === "create" ? "New project" : "Modify project"}</span></footer>
   </div>;
 }
