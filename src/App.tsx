@@ -37,6 +37,14 @@ function readDraft() {
 
 export default function App() {
   const [draft] = useState(readDraft);
+  const [uiLanguage, setUiLanguage] = useState<"roman" | "en" | "ur">(() => (localStorage.getItem("studio-ui-language") as "roman" | "en" | "ur") || "roman");
+  const copy = {
+    roman: { explorer:"PROJECT EXPLORER", save:"Save draft", export:"Export ZIP", saveLocal:"Save project locally", workbench:"AI WORKBENCH", build:"Build project", improve:"Improve project", edit:"Edit current file", askAI:"Ask AI", working:"Kaam ho raha hai…", language:"Zaban" },
+    en: { explorer:"PROJECT EXPLORER", save:"Save draft", export:"Export ZIP", saveLocal:"Save project locally", workbench:"AI WORKBENCH", build:"Build project", improve:"Improve project", edit:"Edit current file", askAI:"Ask AI", working:"Working…", language:"Language" },
+    ur: { explorer:"پروجیکٹ ایکسپلورر", save:"ڈرافٹ محفوظ کریں", export:"ZIP برآمد کریں", saveLocal:"پروجیکٹ محفوظ کریں", workbench:"اے آئی ورک بینچ", build:"پروجیکٹ بنائیں", improve:"پروجیکٹ بہتر کریں", edit:"موجودہ فائل میں ترمیم", askAI:"اے آئی سے پوچھیں", working:"کام جاری ہے…", language:"زبان" }
+  }[uiLanguage];
+  const setLanguage = (value: "roman" | "en" | "ur") => { setUiLanguage(value); localStorage.setItem("studio-ui-language", value); };
+
   const [files, setFiles] = useState<FileItem[]>(draft.files);
   const [activePath, setActivePath] = useState(draft.files[0].path);
   const [code, setCode] = useState(draft.files[0].content);
@@ -232,7 +240,7 @@ export default function App() {
       <div className="brand-mark"><Code2 size={19}/></div>
       <div className="brand-copy"><strong>MY OWN<span> / CODE STUDIO</span></strong><small>PHASE 3 · REQUIREMENTS ONLY</small></div>
       <div className="top-spacer"/>
-      <a className="github-link" href="https://github.com/myrules3377/Website-" target="_blank" rel="noreferrer"><Github size={16}/> GitHub</a>
+      <div className="language-control"><span>{copy.language}</span><select value={uiLanguage} onChange={e => setLanguage(e.target.value as "roman" | "en" | "ur")} aria-label="Interface language"><option value="roman">Roman Urdu</option><option value="en">English</option><option value="ur">اردو</option></select></div><a className="github-link" href="https://github.com/myrules3377/Website-" target="_blank" rel="noreferrer"><Github size={16}/> GitHub</a>
     </header>
     <main className="main-area" style={{maxWidth: "900px", width: "100%", margin: "0 auto", padding: "28px 18px"}}>
       <section className="assistant-panel">
