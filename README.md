@@ -20,7 +20,7 @@ A mobile-first coding workspace with a local-first project engine. The browser U
 - Long-running model requests have an extended client timeout.
 - Hosted GitHub Pages origin is included in the local engine's default CORS allowlist; additional origins can be configured explicitly.
 
-The generator is a local-model adapter, not a bundled model. Install and start a compatible OpenAI-style local model server separately. Project generation quality and speed depend on that model and the available device resources.
+The project generator currently uses a compatible OpenAI-style local model server. Separately, the FastAPI engine now exposes `POST /own-model/generate` for bounded CPU text generation from a locally installed, hash-verified project checkpoint. That low-level endpoint is not yet wired into the multi-file coding-agent workflow, and the tiny synthetic smoke checkpoint is not a capable coding model. Project generation quality and speed still depend on a suitable instruction-following model server.
 
 ## Run the web interface
 Requires Node.js 20+:
@@ -45,7 +45,7 @@ Configure the local model server:
 - `WORKSPACE_ROOT`: local folder where projects are stored.
 - `STUDIO_ALLOWED_ORIGINS`: comma-separated browser origins permitted to call the local engine. The default includes localhost development and this repository's GitHub Pages site.
 
-The model endpoint must expose `GET /models` and `POST /chat/completions`. Keep both the engine and model server bound to loopback; do not expose them to the public internet.
+The compatible model endpoint must expose `GET /models` and `POST /chat/completions`. The owned-model route is `POST /own-model/generate` and requires PyTorch plus a valid checkpoint/manifest in `OWN_MODEL_HOME`. Keep the engine and any local model server bound to loopback; do not expose them to the public internet.
 
 ## Use the studio
 1. Open the website on the same device that runs the local engine.
