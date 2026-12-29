@@ -304,3 +304,63 @@ def test_runtime_status_rejects_checkpoint_hash_mismatch(monkeypatch, tmp_path):
     assert data["owned_model"]["weights_present"] is True
     assert data["owned_model"]["checkpoint_verified"] is False
     assert data["owned_model"]["ready"] is False
+
+
+def test_owned_model_generate_uses_verified_inference_module(monkeypatch, tmp_path):
+    import sys
+    import types
+    import app.main as main
+
+    calls = {}
+    fake_module = types.ModuleType("own_model.inference")
+
+    def fake_load(model_home, device="cpu"):
+        calls["model_home"] = model_home
+        calls["device"] = device
+        return object(), object(), {
+            "model_name": "Test scratch model",
+            "architecture": "test-transformer",
+            "training": {"steps": 12},
+            "warning": "Smoke model only",
+        }
+
+    def fake_generate(model, tokenizer, prompt, **kwargs):
+        calls["prompt"] = prompt
+        calls["kwargs"] = kwargs
+        return prompt + " generated"
+
+    fake_module.load_owned_model = fake_load
+    fake_module.generate_text = fake_generate
+    monkeypatch.setitem(sys.modules, "own_model.inference", fake_module)
+    monkeypatch.setattr(main, "MODEL_HOME", tmp_path / "model")
+    response = client.post("/own-model/generate", json={
+        "prompt": "Roman Urdu: Python function banao",
+        "max_new_tokens": 16,
+        "temperature": 0.7,
+        "top_k": 20,
+    })
+    assert response.status_code == 200
+    data = response.json()
+    assert data["model_name"] == "Test scratch model"
+    assert data["training_steps"] == 12
+    assert data["output"].endswith(" generated")
+    assert calls["device"] == "cpu"
+    assert calls["kwargs"] == {"max_new_tokens": 16, "temperature": 0.7, "top_k": 20}
+
+
+def test_owned_model_generate_returns_clear_error_without_checkpoint(monkeypatch):
+    import sys
+    import types
+    import app.main as main
+
+    fake_module = types.ModuleType("own_model.inference")
+
+    def missing_model(*args, **kwargs):
+        raise FileNotFoundError("manifest missing")
+
+    fake_module.load_owned_model = missing_model
+    fake_module.generate_text = lambda *args, **kwargs: "unreachable"
+    monkeypatch.setitem(sys.modules, "own_model.inference", fake_module)
+    response = client.post("/own-model/generate", json={"prompt": "hello"})
+    assert response.status_code == 503
+    assert "No owned-model checkpoint is installed" in response.json()["detail"]
