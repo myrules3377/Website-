@@ -105,7 +105,7 @@ class OwnModelGenerateRequest(BaseModel):
 class OwnModelProjectRequest(BaseModel):
     prompt: str = Field(min_length=8, max_length=8000)
     project_name: str = Field(default="Generated Project", min_length=1, max_length=80)
-    target: Literal["web", "python", "android", "fullstack", "desktop"] = "web"
+    target: Literal["web", "python", "android", "fullstack", "desktop", "flutter", "ios", "games", "backend", "database"] = "web"
     mode: Literal["create", "modify"] = "create"
     existing_files: list[ProjectFile] = Field(default_factory=list, max_length=MAX_PROJECT_FILES)
     max_new_tokens: int = Field(default=512, ge=64, le=512)
@@ -339,6 +339,11 @@ async def generate_project_with_owned_model(request: OwnModelProjectRequest):
         "android": "Use Kotlin and Jetpack Compose starter structure.",
         "fullstack": "Separate frontend and backend with documented API boundaries.",
         "desktop": "Use a documented desktop application structure.",
+        "flutter": "Use Dart, Flutter project conventions and pubspec.yaml.",
+        "ios": "Use Swift and SwiftUI project conventions with Package.swift.",
+        "games": "Use HTML Canvas and JavaScript for a 2D browser game.",
+        "backend": "Use Node.js backend conventions and include tests.",
+        "database": "Use SQLite SQL schema and seed files with documentation.",
     }[request.target]
     instruction = (
         "Modify the supplied project while preserving unrelated features. Return complete replacement contents for changed files and unchanged files needed in the result. "
