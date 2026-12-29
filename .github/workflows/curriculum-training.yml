@@ -31,10 +31,23 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install --index-url https://download.pytorch.org/whl/cpu torch
-      - name: Validate provenance, deduplicate and split the real curriculum
+      - name: Combine programming and defensive cybersecurity curricula
+        run: |
+          cat engine/own_model/curriculum/multilingual_foundations.jsonl \
+              engine/own_model/curriculum/ethical_cybersecurity.jsonl > /tmp/combined-curriculum.jsonl
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          records = [json.loads(line) for line in Path("/tmp/combined-curriculum.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
+          cyber = [item for item in records if "Category: ethical-cybersecurity-defensive" in item.get("text", "")]
+          assert len(cyber) == 25, f"Expected 25 defensive cybersecurity lessons, found {len(cyber)}"
+          assert all(item.get("source") and item.get("license") for item in cyber)
+          print("DEFENSIVE_CYBERSECURITY_LESSONS_OK:", len(cyber))
+          PY
+      - name: Validate provenance, deduplicate and split the combined curriculum
         run: |
           PYTHONPATH=engine python -m own_model.prepare_dataset \
-            --input engine/own_model/curriculum/multilingual_foundations.jsonl \
+            --input /tmp/combined-curriculum.jsonl \
             --output artifacts/curriculum
           python - <<'PY'
           import json
@@ -68,7 +81,7 @@ jobs:
             --steps 40 --batch-size 2 --context 64 \
             --width 32 --layers 1 --heads 2 \
             --learning-rate 0.001 --seed 42 --device cpu \
-            --dataset-source "Project-authored multilingual programming foundations curriculum; see per-record source/license metadata."
+            --dataset-source "Project-authored multilingual programming and defensive cybersecurity curriculum; see per-record source/license metadata."
       - name: Verify pass 1 checkpoint and evaluate held-out test data
         run: |
           PYTHONPATH=engine python - <<'PY'
@@ -95,7 +108,7 @@ jobs:
             --steps 40 --batch-size 2 --context 64 \
             --width 32 --layers 1 --heads 2 \
             --learning-rate 0.001 --seed 42 --device cpu \
-            --dataset-source "Project-authored multilingual programming foundations curriculum; see per-record source/license metadata."
+            --dataset-source "Project-authored multilingual programming and defensive cybersecurity curriculum; see per-record source/license metadata."
           PYTHONPATH=engine python - <<'PY'
           from pathlib import Path
           from own_model.inference import load_owned_model, generate_text
