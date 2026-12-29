@@ -8,6 +8,9 @@
 - Local workspace APIs to create/list projects, list/read project files, save reviewed project files and reopen projects.
 - Frontend project picker, create/open/save actions, file editor, HTML preview, single-file edit and whole-project improvement workflow.
 - Browser draft autosave using localStorage.
+- Persistent project memory/knowledge notes stored in the local workspace and injected into generation and review prompts.
+- Local AI assistance modes: explain, analyze, debug and dependency review.
+- ZIP export of saved project files and project notes.
 - Explicit save boundary: generation never writes to disk automatically and generated source is never executed.
 - Extended timeout for model generation requests.
 - CORS allowlist default includes the project's GitHub Pages origin and local development origins; users can override with `STUDIO_ALLOWED_ORIGINS`.
@@ -19,7 +22,7 @@ The Phase 2 workflow runs:
 3. Frontend unit tests.
 4. Production frontend build.
 5. Python engine dependency install.
-6. Backend pytest suite covering health, workspace file round-trip, traversal rejection, project create/save/load, duplicate and unsafe paths, size limits, JSON-fenced model responses, create/modify prompt context and invalid model output.
+6. Backend pytest suite covering health, workspace file round-trip, traversal rejection, project create/save/load, duplicate and unsafe paths, size limits, JSON-fenced model responses, create/modify prompt context, persistent notes, AI review and ZIP export.
 
 ## Runtime requirements and honest boundaries
 - The engine requires Python 3.11+ and runs on the user's device/computer.
