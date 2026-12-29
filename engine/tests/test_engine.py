@@ -370,7 +370,7 @@ def test_owned_model_generate_returns_clear_error_without_checkpoint(monkeypatch
 def test_validate_endpoint_checks_python_json_and_javascript_without_execution():
     response = client.post("/validate", json={"files": [
         {"path": "main.py", "content": "def main():\n    return 1\n"},
-        {"path": "settings.json", "content": "{\\"ok\\": true}"},
+        {"path": "settings.json", "content": '{"ok": true}'},
         {"path": "app.js", "content": "const value = 1;"},
     ]})
     assert response.status_code == 200
