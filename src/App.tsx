@@ -60,6 +60,7 @@ export default function App() {
   const [preview, setPreview] = useState(false);
   const [engine, setEngine] = useState("Checking engine connection…");
   const [engineBase, setEngineBase] = useState(() => localStorage.getItem("studio-engine-url") || DEFAULT_ENGINE);
+  const [engineMode, setEngineMode] = useState<"online" | "offline" | "auto">(() => (localStorage.getItem("studio-engine-mode") as "online" | "offline" | "auto") || "auto");
   const active = files.find(f => f.path === activePath) ?? files[0];
   const groups = useMemo(() => files.reduce<Record<string, FileItem[]>>((acc, file) => {
     const group = file.path.includes("/") ? file.path.split("/")[0] : "root";
@@ -211,27 +212,43 @@ export default function App() {
     if (prompt.trim().length < 8) { setAiReply("Describe your application in at least 8 characters."); return; }
     if (mode === "modify" && !files.length) { setAiReply("Load a saved project before using Improve project."); return; }
     const submittedPrompt = prompt.trim();
+    const localWebTemplateSupported = target === "web" && mode === "create" && /\\b(calculator|calculater|calc|to.?do|task list|task manager)\\b/i.test(submittedPrompt);
     setChatMessages(old => [...old, { role: "user", text: submittedPrompt }]);
     setBusy(true);
-    setAiReply("Request received. Preparing your project…");
+    setAiReply(engineMode === "offline" ? "Offline local generator is checking supported project templates…" : "Request received. Connecting to the selected AI engine…");
+    const applyFiles = (items: FileItem[], message: string) => {
+      setFiles(items); setActivePath(items[0].path); setCode(items[0].content);
+      setProject(project || "My First Project"); setMode("modify"); setAiReply(message); setPrompt("");
+    };
+    const makeOffline = () => {
+      if (!localWebTemplateSupported) {
+        setAiReply("Offline mode is active, but this prompt is not covered by the installed local templates. Full offline AI model generation is not installed on this device yet. Switch to Online or Auto mode, or use a supported Calculator / To-Do template.");
+        return false;
+      }
+      const generated = generateBrowserWebsite(project, submittedPrompt);
+      applyFiles(generated, "Created with the built-in offline template generator. This is local rule-based generation, not a downloaded AI model. Review and test the files before exporting.");
+      return true;
+    };
     try {
-      const data = await api("/generate-project", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt, project_name: project, target, mode, project_context: projectContext, existing_files: files.map(f => ({ path: f.path, content: f.path === activePath ? code : f.content })) })
-      }, 250000);
-      const generated: FileItem[] = data.files.map((file: { path: string; content: string }) => ({ name: file.path.split("/").pop() || file.path, path: file.path, language: languageFor(file.path), content: file.content }));
-      setFiles(generated);
-      setActivePath(generated[0].path);
-      setCode(generated[0].content);
-      setProject(data.project_name || project);
-      setMode("modify");
-      setAiReply(`Prepared ${data.file_count} files (${Math.ceil(data.total_bytes / 1024)} KB). ${data.summary} These changes are not saved yet—review them, then tap Save project locally.`);
-      setPrompt("");
+      if (engineMode === "offline") {
+        makeOffline();
+        return;
+      }
+      try {
+        const data = await api("/generate-project", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ prompt: submittedPrompt, project_name: project, target, mode, project_context: projectContext, existing_files: files.map(f => ({ path: f.path, content: f.path === activePath ? code : f.content })) })
+        }, 250000);
+        const generated: FileItem[] = data.files.map((file: { path: string; content: string }) => ({ name: file.path.split("/").pop() || file.path, path: file.path, language: languageFor(file.path), content: file.content }));
+        applyFiles(generated, `Online model prepared ${data.file_count} files (${Math.ceil(data.total_bytes / 1024)} KB). ${data.summary} Review them, then tap Save project locally.`);
+      } catch (onlineError) {
+        if (engineMode === "auto" && makeOffline()) return;
+        throw onlineError;
+      }
     } catch (e) {
       const detail = e instanceof Error ? e.message : "Unknown generation error.";
-      setAiReply("AI project generation is unavailable because the configured model engine could not complete this request. No generic landing page was substituted. Connect a compatible model engine, then retry. Details: " + detail);
-    }
-    finally { setBusy(false); }
+      setAiReply("Online AI engine could not complete this request. No generic landing page was substituted. Check the backend URL and model connection in Engine connection settings. Details: " + detail);
+    } finally { setBusy(false); }
   }
   async function askAssistant() {
     if (!prompt.trim()) { setAiReply("Enter a question or describe the problem first."); return; }
@@ -402,7 +419,7 @@ export default function App() {
               <label htmlFor="engine-url">Backend API URL</label>
               <input id="engine-url" value={engineBase} onChange={e => setEngineBase(e.target.value)} placeholder="https://your-engine.example.com" />
               <div className="prompt-buttons"><button className="subtle-btn" onClick={() => {localStorage.setItem("studio-engine-url",engineBase.trim().replace(/\/$/,""));setAiReply("Backend URL saved in this browser. Test connection to check it.");}}>Save connection</button><button className="primary-btn" onClick={() => void checkEngine()}>Test connection</button></div>
-              <p>GitHub Pages sirf website host karta hai. AI generation ke liye alag running backend/model server URL zaroori hai. Default 127.0.0.1 tabhi chalega jab engine isi device par run ho.</p>
+              <p>Online AI ke liye running backend aur compatible model server chahiye. Offline local templates phone par internet ke baghair chalte hain, lekin abhi sirf Calculator aur To-Do web templates supported hain. Full offline AI model abhi install nahi hai. Automatic mode pehle Online try karta hai, phir supported local template par fallback karta hai.</p>
             </details>
           </div>
         </section>
