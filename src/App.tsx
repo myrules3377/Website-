@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { strToU8, zipSync } from "fflate";
-import { Activity, ChevronDown, ChevronRight, Code2, Crown, Download, FileCode2, Folder, Github, Globe2, Menu, Plus, Save, Smartphone, Sparkles } from "lucide-react";
+import { Activity, ChevronDown, ChevronRight, Code2, Crown, Download, FileCode2, Folder, Globe2, Menu, Plus, Save, Smartphone, Sparkles } from "lucide-react";
 import { generateBrowserWebsite } from "./browserGenerator";
 const CodeEditor = lazy(() => import("./CodeEditor"));
 
