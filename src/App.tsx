@@ -215,25 +215,6 @@ export default function App() {
     setBusy(true);
     setAiReply("Request received. Preparing your project…");
     try {
-      // Use deterministic, feature-complete local templates for supported web app types.
-      // Do this before the remote starter endpoint, which may otherwise return a generic landing page.
-      if (target === "web" && mode === "create" && /\\b(to.?do|task list|task manager|calculator|calculater|calc)\\b/i.test(submittedPrompt)) {
-        const generated = generateBrowserWebsite(project, submittedPrompt);
-        setFiles(generated);
-        setMode("modify");
-        setAiReply("A functional browser project template is being written into the editor. Review the generated files and test the features before saving.");
-        for (const file of generated) {
-          setActivePath(file.path);
-          for (let cursor = 0; cursor < file.content.length; cursor += 180) {
-            setCode(file.content.slice(0, cursor + 180));
-            await new Promise(resolve => window.setTimeout(resolve, 3));
-          }
-        }
-        setActivePath(generated[0].path);
-        setCode(generated[0].content);
-        setPrompt("");
-        return;
-      }
       const data = await api("/generate-project", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt, project_name: project, target, mode, project_context: projectContext, existing_files: files.map(f => ({ path: f.path, content: f.path === activePath ? code : f.content })) })
@@ -247,39 +228,8 @@ export default function App() {
       setAiReply(`Prepared ${data.file_count} files (${Math.ceil(data.total_bytes / 1024)} KB). ${data.summary} These changes are not saved yet—review them, then tap Save project locally.`);
       setPrompt("");
     } catch (e) {
-      if (mode === "create") {
-        try {
-          const fallback = await api("/engine/project", {
-            method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ target, project_name: project, prompt, mode: "create" })
-          });
-          const generated: FileItem[] = fallback.files.map((file: { path: string; content: string }) => ({ name: file.path.split("/").pop() || file.path, path: file.path, language: languageFor(file.path), content: file.content }));
-          setFiles(generated);
-          setActivePath(generated[0].path);
-          setCode(generated[0].content);
-          setMode("modify");
-          setAiReply(`Offline multi-file starter created: ${fallback.file_count} files. ${fallback.summary} This is a deterministic scaffold, not intelligent AI requirement understanding. Review files, then save the project locally.`);
-          setPrompt("");
-        } catch (fallbackError) {
-          if (target === "web" && mode === "create") {
-            const generated = generateBrowserWebsite(project, prompt);
-            setFiles(generated); setMode("modify");
-            setAiReply("Browser website starter is being written into the editor. This is local starter generation, not a trained AI response.");
-            for (const file of generated) {
-              setActivePath(file.path);
-              for (let cursor = 0; cursor < file.content.length; cursor += 140) {
-                setCode(file.content.slice(0, cursor + 140));
-                await new Promise(resolve => window.setTimeout(resolve, 6));
-              }
-            }
-            setActivePath(generated[0].path); setCode(generated[0].content); setPrompt("");
-          } else {
-            setAiReply(fallbackError instanceof Error ? fallbackError.message : (e instanceof Error ? e.message : "Could not generate the project."));
-          }
-        }
-      } else {
-        setAiReply(e instanceof Error ? e.message : "Could not generate the project.");
-      }
+      const detail = e instanceof Error ? e.message : "Unknown generation error.";
+      setAiReply("AI project generation is unavailable because the configured model engine could not complete this request. No generic landing page was substituted. Connect a compatible model engine, then retry. Details: " + detail);
     }
     finally { setBusy(false); }
   }
