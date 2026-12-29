@@ -241,31 +241,17 @@ export default function App() {
   }
   async function exportProject() {
     if (!files.length) { setAiReply("There are no project files to export."); return; }
-    setBusy(true);
     try {
-      const current = files.map(f => f.path === activePath ? { ...f, content: code } : f);
-      await api(`/projects/${encodeURIComponent(project)}/files`, {
-        method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ files: current.map(({ path, content }) => ({ path, content })) })
-      });
-      await api(`/projects/${encodeURIComponent(project)}/context`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ content: projectContext }) });
-      const response = await fetch(`${engineBase.replace(/\/$/, "")}/projects/${encodeURIComponent(project)}/export`, { signal: AbortSignal.timeout(30000) });
-      if (!response.ok) {
-        const data = await response.json().catch(() => ({}));
-        throw new Error(data.detail || "Export failed. Save the project locally first.");
-      }
-      const blob = await response.blob();
+      const current = files.map(file => file.path === activePath ? { ...file, content: code } : file);
+      const archive = zipSync(Object.fromEntries(current.map(file => [file.path, strToU8(file.content)])));
+      const blob = new Blob([archive.buffer as ArrayBuffer], { type: "application/zip" });
       const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `${project.replace(/[^A-Za-z0-9._-]/g, "-") || "project"}.zip`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(url);
-      setAiReply("Project ZIP exported. You can keep a backup or upload the archive contents to a GitHub repository.");
-    } catch (e) { setAiReply(e instanceof Error ? e.message : "Could not export the project."); }
-    finally { setBusy(false); }
+      const link = document.createElement("a"); link.href = url;
+      link.download = (project.replace(/[^A-Za-z0-9._-]/g, "-") || "project") + ".zip";
+      document.body.appendChild(link); link.click(); link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+      setAiReply("ZIP downloaded directly in this browser. " + current.length + " files included.");
+    } catch (e) { setAiReply(e instanceof Error ? e.message : "ZIP export failed."); }
   }
   async function editCurrentFile() {
     if (!prompt.trim() || !active) return;
