@@ -195,3 +195,46 @@ def test_project_context_persists_and_reloads(tmp_path, monkeypatch):
     loaded = client.get("/projects/Context%20Demo/context")
     assert loaded.status_code == 200
     assert "Kotlin and Compose" in loaded.json()["content"]
+
+
+def test_requirement_questions_zero_limit_skips_model(monkeypatch):
+    import app.main as main
+
+    async def should_not_call_model(messages, timeout=240):
+        raise AssertionError("Model must not be called for a zero question limit.")
+
+    monkeypatch.setattr(main, "call_local_model", should_not_call_model)
+    response = client.post("/requirements/questions", json={
+        "prompt": "Build a simple offline video player.",
+        "target": "android",
+        "question_limit": 0
+    })
+    assert response.status_code == 200
+    assert response.json() == {"questions": [], "question_limit": 0}
+
+
+def test_requirement_questions_respect_requested_limit(monkeypatch):
+    import app.main as main
+    captured = {}
+
+    async def fake_model(messages, timeout=240):
+        captured["system"] = messages[0]["content"]
+        return '{"questions":[{"question":"Which platform?"},{"question":"Which theme?"},{"question":"Need offline support?"}]}'
+
+    monkeypatch.setattr(main, "call_local_model", fake_model)
+    response = client.post("/requirements/questions", json={
+        "prompt": "Build a personal study planner app.",
+        "target": "web",
+        "question_limit": 2
+    })
+    assert response.status_code == 200
+    assert len(response.json()["questions"]) == 2
+    assert "no more than 2 questions" in captured["system"]
+
+
+def test_requirement_question_limit_validation():
+    response = client.post("/requirements/questions", json={
+        "prompt": "Build a simple web application.",
+        "question_limit": 10001
+    })
+    assert response.status_code == 422
