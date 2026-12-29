@@ -1,6 +1,6 @@
 # Phase 1 — Mobile Foundation + Local Mini AI
 
-## Included in this repository foundation
+## Foundation delivered
 - Responsive IDE shell with activity rail, project/file explorer, editor tabs and mobile layout.
 - CodeMirror editor with HTML, JavaScript, CSS, Python and JSON language support.
 - HTML preview panel using a sandboxed iframe.
@@ -12,8 +12,5 @@
 ## Runtime boundaries
 The web app is the IDE interface; the local engine and model are separate processes. A hosted HTTPS frontend may not be allowed by the browser to access a phone's localhost service. Local-first usage should serve the interface from the local service or a local Android wrapper. A native Android emulator is not part of this browser-only foundation.
 
-## Phase 1 verification checklist
-1. Frontend dependency install, strict TypeScript check, production build and unit test.
-2. Backend dependency install, health route, workspace read/write and path traversal tests.
-3. Repeat both verification passes after any fixes.
-4. Verify actual phone-browser layout and local model inference on the target Android device before calling the phase fully complete.
+## Verification
+The Phase 1 CI workflow passed on the main branch (frontend install, TypeScript check, unit test, production build, backend dependency install and pytest). Visual testing on the target Android phone and actual local model inference remain device/runtime checks, not something GitHub CI can prove.
