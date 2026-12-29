@@ -2,6 +2,20 @@
 
 A mobile-first coding workspace with a local-first project engine. The browser UI is a frontend; the FastAPI engine and compatible local model run separately on a device or computer controlled by the user.
 
+## Lightweight offline central engine
+
+The FastAPI engine now includes a small deterministic language-pack generator that uses only the Python standard library. It currently ships 12 starter packs: Python, JavaScript, TypeScript, HTML, CSS, Java, Kotlin, C, C++, Dart, SQL and PHP.
+
+- `GET /engine/languages` lists the built-in packs.
+- `POST /engine/generate` accepts `language`, `project_name` and `prompt`, then returns a language-specific starter file.
+- This path does not call Render, a hosted API, PyTorch or an external model server.
+- It is intentionally a scaffold/template engine: it can produce valid starting structures, but it does not yet understand complex natural-language requirements or replace a trained coding model.
+
+Example request:
+```json
+{"language":"python","project_name":"Study Planner","prompt":"Create a simple offline study planner"}
+```
+
 ## Phase 1 foundation
 - Responsive IDE workspace with project explorer, editor tabs, CodeMirror language modes and sandboxed HTML preview.
 - Local FastAPI service and loopback local-model adapter.
