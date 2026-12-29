@@ -66,7 +66,7 @@ export type OwnModelProjectResult = {
 
 export async function generateOwnedModelProject(
   baseUrl: string,
-  request: { prompt: string; project_name: string; target: "web" | "python" | "android" | "fullstack" | "desktop"; mode: "create" | "modify"; existing_files: Array<{ path: string; content: string }> },
+  request: { prompt: string; project_name: string; target: "web" | "python" | "android" | "fullstack" | "desktop" | "flutter" | "ios" | "games" | "backend" | "database"; mode: "create" | "modify"; existing_files: Array<{ path: string; content: string }> },
 ): Promise<OwnModelProjectResult> {
   const base = normalizeEngineUrl(baseUrl);
   const response = await fetch(base + "/own-model/project", {
