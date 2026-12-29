@@ -74,7 +74,7 @@ export default function App() {
   }, [files, project, projectContext]);
 
   async function api(path: string, init?: RequestInit, timeoutMs = 30000) {
-    const response = await fetch(`${engineBase.replace(/\\/$/, "")}${path}`, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+    const response = await fetch(`${engineBase.replace(/\/$/, "")}${path}`, { ...init, signal: AbortSignal.timeout(timeoutMs) });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.detail || `Request failed (${response.status})`);
     return data;
@@ -197,7 +197,7 @@ export default function App() {
         body: JSON.stringify({ files: current.map(({ path, content }) => ({ path, content })) })
       });
       await api(`/projects/${encodeURIComponent(project)}/context`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ content: projectContext }) });
-      const response = await fetch(`${engineBase.replace(/\\/$/, "")}/projects/${encodeURIComponent(project)}/export`, { signal: AbortSignal.timeout(30000) });
+      const response = await fetch(`${engineBase.replace(/\/$/, "")}/projects/${encodeURIComponent(project)}/export`, { signal: AbortSignal.timeout(30000) });
       if (!response.ok) {
         const data = await response.json().catch(() => ({}));
         throw new Error(data.detail || "Export failed. Save the project locally first.");
