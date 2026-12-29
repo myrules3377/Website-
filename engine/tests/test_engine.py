@@ -83,9 +83,9 @@ def test_generated_project_validates_files_and_does_not_save(monkeypatch, tmp_pa
     monkeypatch.setattr(main, "WORKSPACE", tmp_path.resolve())
 
     async def fake_model(messages, timeout=240):
-        return '```json
+        return """```json
 {"project_name":"Demo","summary":"A small web app","files":[{"path":"index.html","content":"<h1>Hello</h1>"},{"path":"src/app.js","content":"console.log(1)"}]}
-```'
+```"""
 
     monkeypatch.setattr(main, "call_local_model", fake_model)
     response = client.post("/generate-project", json={
