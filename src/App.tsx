@@ -157,8 +157,10 @@ export default function App() {
   async function generateProject() {
     if (prompt.trim().length < 8) { setAiReply("Describe your application in at least 8 characters."); return; }
     if (mode === "modify" && !files.length) { setAiReply("Load a saved project before using Improve project."); return; }
+    const submittedPrompt = prompt.trim();
+    setChatMessages(old => [...old, { role: "user", text: submittedPrompt }]);
     setBusy(true);
-    setAiReply(mode === "modify" ? "Reviewing the existing files and preparing project changes with your local model…" : "Planning your application and generating multiple files with your local model…");
+    setAiReply("Request received. Preparing your project…");
     try {
       const data = await api("/generate-project", {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -332,7 +334,7 @@ export default function App() {
           <div className="toolbar-actions">
             <button className="subtle-btn" disabled={busy || !files.length} onClick={saveDraft}>Save draft</button>
             <button className="subtle-btn" disabled={busy || !files.length} onClick={() => void saveProject()}>Save project</button>
-            <button className="primary-btn" disabled={busy || !files.length} onClick={() => void exportProject()}><Download size={14}/> ZIP</button>
+            <button className="subtle-btn" disabled={!files.length} onClick={() => void navigator.clipboard.writeText(code).then(() => setAiReply("Current file code copied."), () => setAiReply("Clipboard unavailable; select and copy the editor text."))}>Copy code</button><button className="subtle-btn" disabled={!files.length} onClick={() => { const text=files.map(file => "--- "+file.path+" --- "+(file.path===activePath?code:file.content)).join(" | "); if(navigator.share) void navigator.share({title:project,text}).catch(()=>{}); else void navigator.clipboard.writeText(text).then(()=>setAiReply("Project source copied for sharing.")); }}>Share</button><button className="primary-btn" disabled={busy || !files.length} onClick={() => void exportProject()}><Download size={14}/> ZIP</button>
           </div>
         </div>
         <div className="editor-tabs"><div className="tab-active"><FileCode2 size={14}/>{active?.name || "Welcome"}</div><div className="tab-fill"/><button className="subtle-btn" onClick={() => setPreview(!preview)}><Globe2 size={13}/>{preview ? "Hide preview" : "Preview"}</button></div>
@@ -347,7 +349,7 @@ export default function App() {
           <div className="panel-title"><Bot size={15}/> {copy.workbench}<span className="muted">· AI coding assistant</span><span className="tab-fill"/><span className="local-pill">MODEL CONNECTION REQUIRED</span></div>
           <div className="assistant-panel">
             <div className="assistant-head"><div className="ai-icon"><Sparkles size={17}/></div><div><strong>Code likhwane ke liye apna prompt yahan dein</strong><small>Complete app, new feature, bug fix ya current file edit.</small></div></div>
-            <p>{aiReply}</p>
+            <div className="conversation-feed" aria-live="polite">{chatMessages.map((message,index)=><div className={"chat-message "+message.role} key={index}><strong>{message.role === "user" ? "You" : "Code Studio"}</strong><p>{message.text}</p></div>)}{busy && <div className="chat-message assistant"><strong>Code Studio</strong><p>{aiReply}</p></div>}{!chatMessages.length && <p>{aiReply}</p>}</div>
             <div className="prompt-controls">
               <label htmlFor="target-select">Platform</label>
               <select id="target-select" value={target} onChange={e => setTarget(e.target.value as Target)}><option value="web">Website</option><option value="android">Android / Kotlin</option><option value="python">Python</option><option value="fullstack">Full-stack</option><option value="desktop">Desktop</option></select>
