@@ -344,7 +344,7 @@ async def generate_requirement_questions(request: RequirementsQuestionRequest):
                 "role": "system",
                 "content": (
                     "You are a software requirements analyst. Ask only useful, non-duplicate questions needed to build the requested project. "
-                    f"Return ONLY valid JSON in this shape: {{\\"questions\\":[{{\\"id\\":\\"q1\\",\\"question\\":\\"...\\"}}]}}. "
+                    f'Return ONLY valid JSON in this shape: {{"questions":[{{"id":"q1","question":"..."}}]}}. '
                     f"Return no more than {request.question_limit} questions; returning fewer is allowed. "
                     "Do not answer the questions or generate code yet."
                 ),
