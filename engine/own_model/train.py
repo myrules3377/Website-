@@ -16,6 +16,7 @@ from pathlib import Path
 
 try:
     import torch
+    import torch.nn.functional as F
 except ImportError as exc:  # pragma: no cover - optional dependency
     raise SystemExit("PyTorch missing. Install with: pip install -r engine/requirements-training.txt") from exc
 
@@ -49,9 +50,36 @@ def make_batches(tokens: list[int], context: int, batch_size: int, device: torch
     return x.to(device), y.to(device)
 
 
+
+@torch.inference_mode()
+def measure_validation_loss(texts: list[str], model: SmallCausalLM, tokenizer: ByteTokenizer, device: torch.device) -> dict:
+    model.eval()
+    total_loss = 0.0
+    total_tokens = 0
+    context = int(model.config["context_length"])
+    for text in texts:
+        tokens = tokenizer.encode(text)
+        for start in range(0, max(1, len(tokens) - 1), context):
+            segment = tokens[start : start + context + 1]
+            if len(segment) < 2:
+                continue
+            inputs = torch.tensor([segment[:-1]], dtype=torch.long, device=device)
+            targets = torch.tensor([segment[1:]], dtype=torch.long, device=device)
+            logits, _ = model(inputs)
+            loss = F.cross_entropy(logits.reshape(-1, logits.size(-1)), targets.reshape(-1), reduction="sum")
+            total_loss += float(loss.item())
+            total_tokens += len(segment) - 1
+    if total_tokens == 0:
+        raise ValueError("Validation corpus contains no scoreable tokens.")
+    average = total_loss / total_tokens
+    return {"examples": len(texts), "tokens_scored": total_tokens, "average_cross_entropy": average}
+
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Train a small original coding language model from random initialization.")
-    parser.add_argument("--data", required=True, type=Path, help="Licensed/user-created JSONL dataset")
+    parser.add_argument("--data", required=True, type=Path, help="Licensed/user-created training JSONL dataset")
+    parser.add_argument("--validation-data", type=Path, help="Independent validation JSONL; must not overlap training data")
     parser.add_argument("--output", type=Path, default=Path("models/own-model"))
     parser.add_argument("--steps", type=int, default=1000)
     parser.add_argument("--batch-size", type=int, default=8)
@@ -76,6 +104,9 @@ def main() -> int:
         parser.error("CUDA requested but unavailable")
 
     texts = load_texts(args.data)
+    validation_texts = load_texts(args.validation_data) if args.validation_data else None
+    if validation_texts is not None and {text.strip() for text in texts}.intersection(text.strip() for text in validation_texts):
+        parser.error("Training and validation datasets contain identical examples; use disjoint splits.")
     tokenizer = ByteTokenizer()
     tokens = [token for text in texts for token in tokenizer.encode(text)]
     model = SmallCausalLM(
@@ -94,6 +125,7 @@ def main() -> int:
         if step == 1 or step % max(1, args.steps // 20) == 0:
             print(f"step={step}/{args.steps} loss={loss.item():.4f} device={device}")
 
+    validation = measure_validation_loss(validation_texts, model, tokenizer, device) if validation_texts else None
     args.output.mkdir(parents=True, exist_ok=True)
     checkpoint = args.output / "checkpoint.pt"
     torch.save({"model_state": model.state_dict(), "config": model.config, "step": args.steps}, checkpoint)
@@ -107,6 +139,7 @@ def main() -> int:
         "training_origin": "random_initialization",
         "training_data": {"path_name": args.data.name, "examples": len(texts), "source_and_license": args.dataset_source},
         "training": {"steps": args.steps, "batch_size": args.batch_size, "learning_rate": args.learning_rate, "seed": args.seed, "device": str(device)},
+        "validation": validation,
         "checkpoint": {"file": checkpoint.name, "sha256": digest},
         "created_at": datetime.now(timezone.utc).isoformat(),
         "warning": "Starter checkpoint only. Evaluate on held-out coding tasks before claiming useful coding capability.",
