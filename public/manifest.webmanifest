@@ -1,0 +1,10 @@
+{
+  "name": "MY OWN VIP Offline Code Studio",
+  "short_name": "VIP Code Studio",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#090807",
+  "theme_color": "#090807",
+  "description": "Private offline-first coding workspace."
+}
