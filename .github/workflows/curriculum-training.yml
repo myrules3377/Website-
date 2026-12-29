@@ -1,0 +1,112 @@
+name: Curriculum Model Training Experiment
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "engine/own_model/curriculum/**"
+      - "engine/own_model/train.py"
+      - "engine/own_model/prepare_dataset.py"
+      - ".github/workflows/curriculum-training.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: curriculum-training-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  train-curriculum:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install CPU training dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install --index-url https://download.pytorch.org/whl/cpu torch
+      - name: Validate provenance, deduplicate and split the real curriculum
+        run: |
+          PYTHONPATH=engine python -m own_model.prepare_dataset \
+            --input engine/own_model/curriculum/multilingual_foundations.jsonl \
+            --output artifacts/curriculum
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("artifacts/curriculum/dataset-report.json").read_text())
+          counts = report["split_counts"]
+          print("Accepted:", report["accepted"])
+          print("Split counts:", counts)
+          assert report["accepted"] >= 30, "Curriculum unexpectedly small"
+          assert counts["train"] >= 20, "Not enough training records"
+          assert counts["test"] >= 2, "Held-out test split is empty or too small"
+          assert report["rejected"] == 0, "Curriculum contains rejected records"
+          PY
+      - name: Train pass 1 on authored curriculum
+        run: |
+          PYTHONPATH=engine python -m own_model.train \
+            --data artifacts/curriculum/train.jsonl \
+            --output artifacts/curriculum-model-pass-1 \
+            --steps 40 --batch-size 2 --context 64 \
+            --width 32 --layers 1 --heads 2 \
+            --learning-rate 0.001 --seed 42 --device cpu \
+            --dataset-source "Project-authored multilingual programming foundations curriculum; see per-record source/license metadata."
+      - name: Verify pass 1 checkpoint and evaluate held-out test data
+        run: |
+          PYTHONPATH=engine python - <<'PY'
+          from pathlib import Path
+          from own_model.inference import load_owned_model, generate_text
+          model, tokenizer, manifest = load_owned_model(Path("artifacts/curriculum-model-pass-1"), "cpu")
+          assert manifest["training_origin"] == "random_initialization"
+          assert manifest["training_data"]["examples"] >= 20
+          result = generate_text(model, tokenizer, "Python: x = 10", max_new_tokens=12, temperature=0.8)
+          assert result.startswith("Python: x = 10")
+          print("CURRICULUM_TRAINING_PASS_1_OK")
+          print("Examples:", manifest["training_data"]["examples"])
+          print("Generated characters:", len(result))
+          PY
+          PYTHONPATH=engine python -m own_model.evaluate \
+            --model-dir artifacts/curriculum-model-pass-1 \
+            --data artifacts/curriculum/test.jsonl \
+            --output artifacts/curriculum-model-pass-1/evaluation.json
+      - name: Repeat from scratch — verification pass 2
+        run: |
+          PYTHONPATH=engine python -m own_model.train \
+            --data artifacts/curriculum/train.jsonl \
+            --output artifacts/curriculum-model-pass-2 \
+            --steps 40 --batch-size 2 --context 64 \
+            --width 32 --layers 1 --heads 2 \
+            --learning-rate 0.001 --seed 42 --device cpu \
+            --dataset-source "Project-authored multilingual programming foundations curriculum; see per-record source/license metadata."
+          PYTHONPATH=engine python - <<'PY'
+          from pathlib import Path
+          from own_model.inference import load_owned_model, generate_text
+          model, tokenizer, manifest = load_owned_model(Path("artifacts/curriculum-model-pass-2"), "cpu")
+          assert manifest["training_origin"] == "random_initialization"
+          assert manifest["training"]["steps"] == 40
+          result = generate_text(model, tokenizer, "Python: x = 10", max_new_tokens=12, temperature=0.8)
+          assert result.startswith("Python: x = 10")
+          print("CURRICULUM_TRAINING_PASS_2_OK")
+          print("Examples:", manifest["training_data"]["examples"])
+          print("Generated characters:", len(result))
+          PY
+          PYTHONPATH=engine python -m own_model.evaluate \
+            --model-dir artifacts/curriculum-model-pass-2 \
+            --data artifacts/curriculum/test.jsonl \
+            --output artifacts/curriculum-model-pass-2/evaluation.json
+      - name: Upload curriculum reports and checkpoints
+        uses: actions/upload-artifact@v4
+        with:
+          name: multilingual-curriculum-training-experiment
+          path: |
+            artifacts/curriculum/
+            artifacts/curriculum-model-pass-1/
+            artifacts/curriculum-model-pass-2/
+          if-no-files-found: error
+          retention-days: 30
