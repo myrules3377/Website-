@@ -202,7 +202,7 @@ def main() -> int:
         "training_origin": "random_initialization",
         "training_data": {"path_name": args.data.name, "sha256": file_sha256(args.data), "examples": len(texts), "source_and_license": args.dataset_source},
         "validation_data": ({"path_name": args.validation_data.name, "sha256": file_sha256(args.validation_data)} if args.validation_data else None),
-        "training": {"steps_this_run": args.steps, "total_steps": starting_step + args.steps, "resumed_from_step": starting_step, "micro_batch_size": args.batch_size, "gradient_accumulation_steps": args.gradient_accumulation_steps, "effective_batch_size": args.batch_size * args.gradient_accumulation_steps, "learning_rate": args.learning_rate, "seed": args.seed, "device": str(device)},
+        "training": {"steps": starting_step + args.steps, "steps_this_run": args.steps, "total_steps": starting_step + args.steps, "resumed_from_step": starting_step, "micro_batch_size": args.batch_size, "gradient_accumulation_steps": args.gradient_accumulation_steps, "effective_batch_size": args.batch_size * args.gradient_accumulation_steps, "learning_rate": args.learning_rate, "seed": args.seed, "device": str(device)},
         "validation": validation,
         "checkpoint": {"file": checkpoint.name, "sha256": digest},
         "created_at": datetime.now(timezone.utc).isoformat(),
