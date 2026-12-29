@@ -50,6 +50,9 @@ jobs:
           with open("artifacts/smoke-data/train.jsonl", "w", encoding="utf-8") as f:
             for i in range(80):
               f.write(json.dumps({"text": rows[i % len(rows)]}, ensure_ascii=False) + "\n")
+          with open("artifacts/smoke-data/heldout.jsonl", "w", encoding="utf-8") as f:
+            for text in ["def multiply(a, b): return a * b", "Roman Urdu: function ko asaan alfaaz mein samjhao."]:
+              f.write(json.dumps({"text": text}, ensure_ascii=False) + "\\n")
           PY
       - name: Train a tiny model from random initialization
         run: |
@@ -74,6 +77,8 @@ jobs:
           print("Training steps:", manifest["training"]["steps"])
           print("Generated characters:", len(result))
           PY
+          PYTHONPATH=engine python -m own_model.evaluate --model-dir artifacts/own-model-smoke-pass-2 --data artifacts/smoke-data/heldout.jsonl --output artifacts/own-model-smoke-pass-2/evaluation.json
+          PYTHONPATH=engine python -m own_model.evaluate --model-dir artifacts/own-model-smoke-pass-1 --data artifacts/smoke-data/heldout.jsonl --output artifacts/own-model-smoke-pass-1/evaluation.json
       - name: Repeat scratch training and inference — verification pass 2
         run: |
           PYTHONPATH=engine python -m own_model.train \
