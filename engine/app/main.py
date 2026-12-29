@@ -306,6 +306,26 @@ async def generate_with_owned_model(request: OwnModelGenerateRequest):
     }
 
 
+@app.post("/engine/project")
+async def engine_project(request: ProjectGenerateRequest):
+    """Generate an offline multi-file scaffold without a model server."""
+    from app.core_engine import generate_project as build_project
+    try:
+        result = build_project(request.target, request.project_name, request.prompt)
+        validated = [ProjectFile.model_validate(item) for item in result["files"]]
+        paths = [item.path for item in validated]
+        if len(paths) != len(set(paths)):
+            raise ValueError("Duplicate paths in generated project.")
+        total = sum(len(item.content.encode("utf-8")) for item in validated)
+        if len(validated) > MAX_PROJECT_FILES or total > MAX_PROJECT_BYTES:
+            raise ValueError("Generated project exceeds configured limits.")
+        result["files"] = [item.model_dump() for item in validated]
+        result["total_bytes"] = total
+        return result
+    except (ValueError, ValidationError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
 @app.get("/projects")
 async def list_projects():
     WORKSPACE.mkdir(parents=True, exist_ok=True)

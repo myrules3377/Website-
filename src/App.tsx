@@ -172,17 +172,16 @@ export default function App() {
     } catch (e) {
       if (mode === "create") {
         try {
-          const language = target === "python" || target === "desktop" ? "python" : target === "android" ? "kotlin" : target === "fullstack" ? "javascript" : "html";
-          const fallback = await api("/engine/generate", {
+          const fallback = await api("/engine/project", {
             method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ language, project_name: project, prompt })
+            body: JSON.stringify({ target, project_name: project, prompt, mode: "create" })
           });
-          const generated: FileItem[] = [{ name: fallback.path.split("/").pop() || fallback.path, path: fallback.path, language: languageFor(fallback.path), content: fallback.content }];
+          const generated: FileItem[] = fallback.files.map((file: { path: string; content: string }) => ({ name: file.path.split("/").pop() || file.path, path: file.path, language: languageFor(file.path), content: file.content }));
           setFiles(generated);
           setActivePath(generated[0].path);
           setCode(generated[0].content);
           setMode("modify");
-          setAiReply("Offline starter generated with the lightweight central engine. This is a language template, not full AI interpretation. Review it and save your project. For complex multi-file generation, connect a capable local coding model.");
+          setAiReply(`Offline multi-file starter created: ${fallback.file_count} files. ${fallback.summary} This is a deterministic scaffold, not intelligent AI requirement understanding. Review files, then save the project locally.`);
           setPrompt("");
         } catch (fallbackError) {
           setAiReply(fallbackError instanceof Error ? fallbackError.message : (e instanceof Error ? e.message : "Could not generate the project."));

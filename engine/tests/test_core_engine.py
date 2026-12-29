@@ -1,10 +1,10 @@
-from app.core_engine import generate_starter, list_languages
+from app.core_engine import generate_project, generate_starter, list_languages
 
 
 def test_registry_contains_twelve_languages():
     languages = list_languages()
     assert len(languages) == 12
-    assert {item["id"] for item in languages} >= {
+    assert {item["id"] for item in languages} == {
         "python", "javascript", "typescript", "html", "css", "java",
         "kotlin", "c", "cpp", "dart", "sql", "php"
     }
@@ -15,7 +15,7 @@ def test_generate_python_starter():
     assert result["path"] == "main.py"
     assert "Study Planner" in result["content"]
     assert "def main" in result["content"]
-    assert result["engine"] == "offline-template-v1"
+    assert result["engine"] == "offline-template-v2"
 
 
 def test_generate_language_is_case_insensitive():
@@ -28,3 +28,31 @@ def test_unsupported_language_is_rejected():
     import pytest
     with pytest.raises(ValueError):
         generate_starter("brainfuck", "Demo", "test")
+
+
+def test_web_project_has_multiple_files():
+    result = generate_project("web", "Study Site", "Learning website")
+    paths = {item["path"] for item in result["files"]}
+    assert paths == {"index.html", "style.css", "app.js", "README.md"}
+    assert result["file_count"] == 4
+
+
+def test_python_project_is_runnable_starter():
+    result = generate_project("python", "Study Tool", "Study helper")
+    files = {item["path"]: item["content"] for item in result["files"]}
+    assert "main.py" in files and "README.md" in files
+    assert 'if __name__ == "__main__"' in files["main.py"]
+
+
+def test_android_project_has_gradle_and_compose_files():
+    result = generate_project("android", "Demo App", "Demo")
+    paths = {item["path"] for item in result["files"]}
+    assert "settings.gradle.kts" in paths
+    assert "app/build.gradle.kts" in paths
+    assert any(path.endswith("MainActivity.kt") for path in paths)
+
+
+def test_unknown_target_rejected():
+    import pytest
+    with pytest.raises(ValueError):
+        generate_project("unknown", "Demo", "test")
