@@ -29,6 +29,8 @@ class CausalSelfAttention(nn.Module):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         batch, steps, width = x.shape
+        if steps == 0:
+            raise ValueError("Input sequence must contain at least one token")
         q, k, v = self.qkv(x).chunk(3, dim=-1)
         q = q.view(batch, steps, self.heads, self.head_dim).transpose(1, 2)
         k = k.view(batch, steps, self.heads, self.head_dim).transpose(1, 2)
@@ -41,13 +43,18 @@ class CausalSelfAttention(nn.Module):
 
 
 class TransformerBlock(nn.Module):
+    """Pre-normalized Transformer block with residual connections."""
+
     def __init__(self, width: int, heads: int, dropout: float) -> None:
         super().__init__()
         self.norm1 = nn.LayerNorm(width)
         self.attention = CausalSelfAttention(width, heads, dropout)
         self.norm2 = nn.LayerNorm(width)
         self.feed_forward = nn.Sequential(
-            nn.Linear(width, width * 4), nn.GELU(), nn.Linear(width * 4, width), nn.Dropout(dropout)
+            nn.Linear(width, width * 4),
+            nn.GELU(),
+            nn.Linear(width * 4, width),
+            nn.Dropout(dropout),
         )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
@@ -56,6 +63,8 @@ class TransformerBlock(nn.Module):
 
 
 class SmallCausalLM(nn.Module):
+    """Configurable small causal LM; this is an architecture, not trained intelligence."""
+
     def __init__(
         self,
         vocab_size: int = 259,
@@ -68,6 +77,10 @@ class SmallCausalLM(nn.Module):
         super().__init__()
         if min(vocab_size, context_length, width, layers, heads) <= 0:
             raise ValueError("Model dimensions must be positive")
+        if width % heads:
+            raise ValueError("width must be divisible by heads")
+        if not 0.0 <= dropout < 1.0:
+            raise ValueError("dropout must be in the range [0, 1)")
         self.config = {
             "vocab_size": vocab_size,
             "context_length": context_length,
@@ -76,6 +89,9 @@ class SmallCausalLM(nn.Module):
             "heads": heads,
             "dropout": dropout,
             "architecture": "small-causal-transformer-v1",
+            "normalization": "pre_layer_norm",
+            "position_encoding": "learned_absolute",
+            "embedding_weights_tied": True,
         }
         self.token_embedding = nn.Embedding(vocab_size, width)
         self.position_embedding = nn.Embedding(context_length, width)
@@ -84,6 +100,12 @@ class SmallCausalLM(nn.Module):
         self.lm_head = nn.Linear(width, vocab_size, bias=False)
         self.lm_head.weight = self.token_embedding.weight
         self.apply(self._init_weights)
+        # Keep residual branches controlled as depth increases.
+        residual_scale = 1.0 / (2 * layers) ** 0.5
+        with torch.no_grad():
+            for block in self.blocks:
+                block.attention.output.weight.mul_(residual_scale)
+                block.feed_forward[2].weight.mul_(residual_scale)
 
     @staticmethod
     def _init_weights(module: nn.Module) -> None:
@@ -92,10 +114,23 @@ class SmallCausalLM(nn.Module):
             if isinstance(module, nn.Linear) and module.bias is not None:
                 nn.init.zeros_(module.bias)
 
+    def parameter_count(self, *, trainable_only: bool = False) -> int:
+        """Return the number of unique parameters (tied embeddings counted once)."""
+        parameters = self.parameters()
+        return sum(parameter.numel() for parameter in parameters if not trainable_only or parameter.requires_grad)
+
     def forward(self, input_ids: torch.Tensor, targets: torch.Tensor | None = None):
+        if input_ids.ndim != 2:
+            raise ValueError("input_ids must have shape [batch, sequence]")
         _, steps = input_ids.shape
+        if steps == 0:
+            raise ValueError("Input sequence must contain at least one token")
         if steps > self.config["context_length"]:
             raise ValueError("Input exceeds configured context length")
+        if input_ids.numel() and (input_ids.min() < 0 or input_ids.max() >= self.config["vocab_size"]):
+            raise ValueError("Input token ID is outside the configured vocabulary")
+        if targets is not None and targets.shape != input_ids.shape:
+            raise ValueError("targets must have the same shape as input_ids")
         positions = torch.arange(steps, device=input_ids.device)
         x = self.token_embedding(input_ids) + self.position_embedding(positions)[None, :, :]
         for block in self.blocks:
@@ -103,5 +138,7 @@ class SmallCausalLM(nn.Module):
         logits = self.lm_head(self.final_norm(x))
         loss = None
         if targets is not None:
+            if targets.numel() and (targets.min() < 0 or targets.max() >= self.config["vocab_size"]):
+                raise ValueError("Target token ID is outside the configured vocabulary")
             loss = nn.functional.cross_entropy(logits.reshape(-1, logits.size(-1)), targets.reshape(-1))
         return logits, loss
