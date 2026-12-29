@@ -10,8 +10,8 @@ if [ ! -x "$ROOT/.venv/bin/python" ]; then
 fi
 
 if [ ! -f "$ROOT/dist/index.html" ]; then
-  echo "Website build missing. Building it now..."
-  npm run build
+  echo "Website build missing. Building the local version now..."
+  npm run build:local
 fi
 
 cd "$ROOT/engine"
