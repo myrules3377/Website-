@@ -108,7 +108,7 @@ class OwnModelProjectRequest(BaseModel):
     target: Literal["web", "python", "android", "fullstack", "desktop", "flutter", "ios", "games", "backend", "database"] = "web"
     mode: Literal["create", "modify"] = "create"
     existing_files: list[ProjectFile] = Field(default_factory=list, max_length=MAX_PROJECT_FILES)
-    max_new_tokens: int = Field(default=512, ge=64, le=512)
+    max_new_tokens: int = Field(default=2048, ge=64, le=2048)
 
 
 class ValidationRequest(BaseModel):
