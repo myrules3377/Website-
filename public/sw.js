@@ -1,4 +1,4 @@
-const CACHE_NAME = "vip-code-studio-shell-v1";
+const CACHE_NAME = "vip-code-studio-shell-v2";
 const BASE = new URL(self.registration.scope).pathname;
 const APP_SHELL = [BASE, BASE + "manifest.webmanifest"];
 
