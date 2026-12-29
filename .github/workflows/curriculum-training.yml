@@ -77,6 +77,7 @@ jobs:
         run: |
           PYTHONPATH=engine python -m own_model.train \
             --data artifacts/curriculum/train.jsonl \
+            --validation-data artifacts/curriculum/validation.jsonl \
             --output artifacts/curriculum-model-pass-1 \
             --steps 40 --batch-size 2 --context 64 \
             --width 32 --layers 1 --heads 2 \
@@ -104,6 +105,7 @@ jobs:
         run: |
           PYTHONPATH=engine python -m own_model.train \
             --data artifacts/curriculum/train.jsonl \
+            --validation-data artifacts/curriculum/validation.jsonl \
             --output artifacts/curriculum-model-pass-2 \
             --steps 40 --batch-size 2 --context 64 \
             --width 32 --layers 1 --heads 2 \
@@ -125,6 +127,17 @@ jobs:
             --model-dir artifacts/curriculum-model-pass-2 \
             --data artifacts/curriculum/test.jsonl \
             --output artifacts/curriculum-model-pass-2/evaluation.json
+      - name: Run independent coding-task benchmark on both checkpoints
+        run: |
+          cat > /tmp/coding-benchmark.jsonl <<'EOF'
+          {"prompt":"Python: def add(a, b):","language":"python","expected_contains":["Python: def add"]}
+          {"prompt":"JavaScript: const answer =","language":"javascript","expected_contains":["JavaScript: const"]}
+          {"prompt":"SQL: SELECT id FROM students","language":"text","expected_contains":["SQL: SELECT"]}
+          {"prompt":"HTML: <main>","language":"text","expected_contains":["HTML: <main>"]}
+          {"prompt":"Dart: void main()","language":"text","expected_contains":["Dart: void main"]}
+          EOF
+          PYTHONPATH=engine python -m own_model.benchmark --model-dir artifacts/curriculum-model-pass-1 --tasks /tmp/coding-benchmark.jsonl --max-new-tokens 12 --output artifacts/curriculum-model-pass-1/benchmark.json
+          PYTHONPATH=engine python -m own_model.benchmark --model-dir artifacts/curriculum-model-pass-2 --tasks /tmp/coding-benchmark.jsonl --max-new-tokens 12 --output artifacts/curriculum-model-pass-2/benchmark.json
       - name: Upload curriculum reports and checkpoints
         uses: actions/upload-artifact@v4
         with:
