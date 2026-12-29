@@ -360,6 +360,7 @@ export default function App() {
       <div className="top-spacer"/>
       <div className="engine-status"><i className={engine.includes("connected") || engine.includes("ready") ? "status-dot online" : "status-dot"}/><span>{engine}</span><button onClick={() => void checkEngine()} title="Check engine"><RefreshCw size={14}/></button></div>
       <div className="language-control"><span>{copy.language}</span><select value={uiLanguage} onChange={e => setLanguage(e.target.value as "roman" | "en" | "ur")} aria-label="Interface language"><option value="roman">Roman Urdu</option><option value="en">English</option><option value="ur">اردو</option></select></div>
+      <button className="new-workspace-top" onClick={createNewTab} title="Open a separate project workspace"><Plus size={15}/> New tab</button>
       <a className="github-link" href="https://github.com/myrules3377/Website-" target="_blank" rel="noreferrer"><Github size={16}/> GitHub</a>
     </header>
     <nav className="workspace-tabs" aria-label="Open project workspaces">
