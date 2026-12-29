@@ -2,10 +2,10 @@ import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { strToU8, zipSync } from "fflate";
 import { Activity, ChevronDown, ChevronRight, Code2, Crown, Download, FileCode2, Folder, Globe2, Menu, Plus, Save, Smartphone, Sparkles, X } from "lucide-react";
 import { generateBrowserWebsite } from "./browserGenerator";
-import { generateUniversalProject, isLegacyTemplatePrompt } from "./universalProjectGenerator";
+import { generateUniversalProject, inferUniversalTarget, isLegacyTemplatePrompt } from "./universalProjectGenerator";
 import { getModelConnectionState, resolveCapabilities } from "./capabilityRegistry";
 import { diagnoseProject } from "./projectDiagnostics";
-import { getLocalRuntimeStatus, runOwnedModel, type LocalRuntimeStatus } from "./localEngineClient";
+import { generateOwnedModelProject, getLocalRuntimeStatus, runOwnedModel, type LocalRuntimeStatus } from "./localEngineClient";
 const CodeEditor = lazy(() => import("./CodeEditor"));
 
 type FileItem = { name: string; path: string; language: string; content: string };
@@ -145,6 +145,34 @@ export default function App() {
       setAiReply(error instanceof Error ? error.message : "Original model inference unavailable.");
     } finally { setBusy(false); }
   }
+  async function generateProjectWithOriginalModel() {
+    if (!engineStatus?.owned_model.ready) { setAiReply("Original model checkpoint ready nahi. Pehle verified model install karein."); return; }
+    if (prompt.trim().length < 8) { setAiReply("Project idea kam az kam 8 characters ka hona chahiye."); return; }
+    setBusy(true);
+    try {
+      const inferred = inferUniversalTarget(prompt);
+      const target = inferred === "android-kotlin" ? "android"
+        : inferred === "ios-swift" ? "ios"
+        : inferred === "desktop-electron" ? "desktop"
+        : inferred === "game-canvas" ? "games"
+        : inferred === "backend-node" ? "backend"
+        : inferred === "database-sql" ? "database"
+        : inferred;
+      const result = await generateOwnedModelProject(engineUrl, {
+        prompt: prompt.trim(), project_name: project || "Generated Project", target,
+        mode: mode === "modify" ? "modify" : "create",
+        existing_files: mode === "modify" ? files.map(file => file.path === activePath ? { path: file.path, content: code } : { path: file.path, content: file.content }) : [],
+      });
+      const generated = result.files.map(item => ({ path: item.path, name: item.path.split("/").pop() || item.path, language: languageFor(item.path), content: item.content }));
+      setProject(result.project_name);
+      setFiles(generated); setActivePath(generated[0].path); setCode(generated[0].content);
+      setMode("modify"); setChatMessages(old => [...old, { role: "user", text: prompt.trim() }, { role: "assistant", text: result.summary }]);
+      setPrompt("");
+      setAiReply(result.model_name + " proposal received: " + result.file_count + " files. " + result.warning);
+    } catch (error) {
+      setAiReply(error instanceof Error ? error.message : "Original model project generation failed.");
+    } finally { setBusy(false); }
+  }
   function generateProject() {
     if (prompt.trim().length < 8) { setAiReply("Kam az kam 8 characters mein apna project idea likhein."); return; }
     if (mode === "modify") { setAiReply("Offline mode mein AI-based code rewriting available nahi. Existing code editor mein manually edit karein; aapki changes automatically save hongi."); return; }
@@ -243,7 +271,7 @@ export default function App() {
           <div className="assistant-panel"><div className="assistant-head"><div className="ai-icon"><Sparkles size={17}/></div><div><strong>Apna project idea yahan likhein</strong><small>Web, Android, Flutter, iOS, Desktop, 2D Games, Backend aur SQLite starter files local generate hote hain. Ye AI model generation nahi; aapki files isi device par rehti hain.</small></div></div>
             <div className="conversation-feed" aria-live="polite">{chatMessages.map((message,index)=><div className={"chat-message "+message.role} key={index}><strong>{message.role === "user" ? "You" : "Code Studio"}</strong><p>{message.text}</p></div>)}<div className="chat-message assistant"><strong>Code Studio</strong><p>{aiReply}</p></div></div>
             <div className="prompt-controls"><label htmlFor="engine-url">Local engine</label><input id="engine-url" value={engineUrl} onChange={event => setEngineUrl(event.target.value)} aria-label="Local engine URL" placeholder="http://127.0.0.1:8000"/><button className="subtle-btn" onClick={() => void connectLocalEngine()}>Connect</button><span className="muted">{engineStatus?.owned_model.ready ? "Owned model checkpoint verified" : engineStatus ? "Engine connected · model weights not ready" : "Engine not connected"}</span><label htmlFor="target-select">Platform</label><select id="target-select" value="auto" disabled><option value="auto">Auto detect · Web / Android / Flutter / iOS / Desktop / Games / Backend / SQLite</option></select><label htmlFor="mode-select">Mode</label><select id="mode-select" value={mode} onChange={event => setMode(event.target.value as any)}><option value="create">New project</option><option value="modify">Manual edit</option></select></div>
-            <div className="prompt-row"><textarea value={prompt} onChange={event => setPrompt(event.target.value)} placeholder="Misal: Create a complete Premium Notes Manager Website with search, categories, pinning and localStorage…" aria-label="Offline project prompt"/><div className="prompt-buttons"><button className="primary-btn" disabled={busy} onClick={generateProject}><Sparkles size={14}/>{busy ? copy.working : copy.build}</button><button className="subtle-btn" disabled={busy || !engineStatus?.owned_model.ready || prompt.trim().length < 3} onClick={() => void runOriginalModel()}>Run original model</button><button className="subtle-btn" disabled={!files.length} onClick={analyzeProject}>Analyze project</button><button className="subtle-btn" disabled={!files.length} onClick={validateProject}>Check files</button></div></div>
+            <div className="prompt-row"><textarea value={prompt} onChange={event => setPrompt(event.target.value)} placeholder="Misal: Create a complete Premium Notes Manager Website with search, categories, pinning and localStorage…" aria-label="Offline project prompt"/><div className="prompt-buttons"><button className="primary-btn" disabled={busy} onClick={generateProject}><Sparkles size={14}/>{busy ? copy.working : copy.build}</button><button className="subtle-btn" disabled={busy || !engineStatus?.owned_model.ready || prompt.trim().length < 3} onClick={() => void runOriginalModel()}>Run original model</button><button className="subtle-btn" disabled={busy || !engineStatus?.owned_model.ready || prompt.trim().length < 8} onClick={() => void generateProjectWithOriginalModel()}>Generate with original model</button><button className="subtle-btn" disabled={!files.length} onClick={analyzeProject}>Analyze project</button><button className="subtle-btn" disabled={!files.length} onClick={validateProject}>Check files</button></div></div>
             <details className="context-details"><summary>Offline mode & capability status</summary><p>Backend API connection settings aur online model requests remove kar diye gaye hain. Shipped deterministic generators starter-level project files banate hain; ye trained AI inference nahi hain. Full general-purpose AI model is build mein connected nahi hai. Pehli website visit par browser ko app files download karni hongi; service worker cache hone ke baad Studio offline open ho sakta hai.</p><ul>{capabilityList.map(item => <li key={item.id}><strong>{item.label}:</strong> {item.level} — {item.evidence}</li>)}</ul></details>
           </div>
         </section>
