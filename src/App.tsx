@@ -5,6 +5,7 @@ import { generateBrowserWebsite } from "./browserGenerator";
 import { generateUniversalProject, isLegacyTemplatePrompt } from "./universalProjectGenerator";
 import { getModelConnectionState, resolveCapabilities } from "./capabilityRegistry";
 import { diagnoseProject } from "./projectDiagnostics";
+import { getLocalRuntimeStatus, runOwnedModel, type LocalRuntimeStatus } from "./localEngineClient";
 const CodeEditor = lazy(() => import("./CodeEditor"));
 
 type FileItem = { name: string; path: string; language: string; content: string };
@@ -34,6 +35,8 @@ export default function App() {
   const [showFiles, setShowFiles] = useState(() => !window.matchMedia("(max-width: 600px)").matches);
   const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [engineUrl, setEngineUrl] = useState(() => localStorage.getItem("vip-local-engine-url") || "http://127.0.0.1:8000");
+  const [engineStatus, setEngineStatus] = useState<LocalRuntimeStatus | null>(null);
   const [aiReply, setAiReply] = useState("Offline workspace tayyar hai. Prompt se web ya Android project scaffold banayein, ya files manually edit karein.");
   const [chatMessages, setChatMessages] = useState<{role:"user"|"assistant";text:string}[]>(initial.chatMessages || []);
   const [savedProjects, setSavedProjects] = useState<Record<string, FileItem[]>>(() => safeRead(SAVED_KEY, {}));
@@ -118,6 +121,30 @@ export default function App() {
     setFiles(old => [...old, file]); setActivePath(path); setCode("");
   }
   function selectFile(file: FileItem) { setActivePath(file.path); setCode(file.content); if (window.matchMedia("(max-width: 600px)").matches) setShowFiles(false); }
+  async function connectLocalEngine() {
+    try {
+      localStorage.setItem("vip-local-engine-url", engineUrl.trim());
+      const status = await getLocalRuntimeStatus(engineUrl);
+      setEngineStatus(status);
+      setAiReply(status.owned_model.ready
+        ? "Local engine connected. Owned-model checkpoint hash verified. Quality still requires held-out coding benchmarks."
+        : "Local engine connected, lekin original model checkpoint abhi installed/verified nahi. Template engine available ho sakta hai; AI model abhi disconnected hai.");
+    } catch (error) {
+      setEngineStatus(null);
+      setAiReply(error instanceof Error ? error.message : "Local engine connect nahi hua. Engine ko isi device par start karein.");
+    }
+  }
+  async function runOriginalModel() {
+    if (prompt.trim().length < 3) { setAiReply("Pehle model ke liye prompt likhein."); return; }
+    setBusy(true);
+    try {
+      const result = await runOwnedModel(engineUrl, prompt.trim());
+      setAiReply(result.model_name + " · " + result.architecture + "\\n\\n" + result.output + "\\n\\nWarning: " + result.warning);
+      setChatMessages(old => [...old, { role: "user", text: prompt.trim() }, { role: "assistant", text: result.output }]);
+    } catch (error) {
+      setAiReply(error instanceof Error ? error.message : "Original model inference unavailable.");
+    } finally { setBusy(false); }
+  }
   function generateProject() {
     if (prompt.trim().length < 8) { setAiReply("Kam az kam 8 characters mein apna project idea likhein."); return; }
     if (mode === "modify") { setAiReply("Offline mode mein AI-based code rewriting available nahi. Existing code editor mein manually edit karein; aapki changes automatically save hongi."); return; }
@@ -215,8 +242,8 @@ export default function App() {
         <section className="bottom-panel"><div className="panel-title"><Code2 size={15}/> {copy.workbench}<span className="muted">· {capabilitySummary} starter capabilities · model: {modelConnection}</span><span className="tab-fill"/><span className="local-pill">NO INTERNET / NO BACKEND</span></div>
           <div className="assistant-panel"><div className="assistant-head"><div className="ai-icon"><Sparkles size={17}/></div><div><strong>Apna project idea yahan likhein</strong><small>Web, Android, Flutter, iOS, Desktop, 2D Games, Backend aur SQLite starter files local generate hote hain. Ye AI model generation nahi; aapki files isi device par rehti hain.</small></div></div>
             <div className="conversation-feed" aria-live="polite">{chatMessages.map((message,index)=><div className={"chat-message "+message.role} key={index}><strong>{message.role === "user" ? "You" : "Code Studio"}</strong><p>{message.text}</p></div>)}<div className="chat-message assistant"><strong>Code Studio</strong><p>{aiReply}</p></div></div>
-            <div className="prompt-controls"><label htmlFor="target-select">Platform</label><select id="target-select" value="auto" disabled><option value="auto">Auto detect · Web / Android / Flutter / iOS / Desktop / Games / Backend / SQLite</option></select><label htmlFor="mode-select">Mode</label><select id="mode-select" value={mode} onChange={event => setMode(event.target.value as any)}><option value="create">New project</option><option value="modify">Manual edit</option></select></div>
-            <div className="prompt-row"><textarea value={prompt} onChange={event => setPrompt(event.target.value)} placeholder="Misal: Create a complete Premium Notes Manager Website with search, categories, pinning and localStorage…" aria-label="Offline project prompt"/><div className="prompt-buttons"><button className="primary-btn" disabled={busy} onClick={generateProject}><Sparkles size={14}/>{busy ? copy.working : copy.build}</button><button className="subtle-btn" disabled={!files.length} onClick={analyzeProject}>Analyze project</button><button className="subtle-btn" disabled={!files.length} onClick={validateProject}>Check files</button></div></div>
+            <div className="prompt-controls"><label htmlFor="engine-url">Local engine</label><input id="engine-url" value={engineUrl} onChange={event => setEngineUrl(event.target.value)} aria-label="Local engine URL" placeholder="http://127.0.0.1:8000"/><button className="subtle-btn" onClick={() => void connectLocalEngine()}>Connect</button><span className="muted">{engineStatus?.owned_model.ready ? "Owned model checkpoint verified" : engineStatus ? "Engine connected · model weights not ready" : "Engine not connected"}</span><label htmlFor="target-select">Platform</label><select id="target-select" value="auto" disabled><option value="auto">Auto detect · Web / Android / Flutter / iOS / Desktop / Games / Backend / SQLite</option></select><label htmlFor="mode-select">Mode</label><select id="mode-select" value={mode} onChange={event => setMode(event.target.value as any)}><option value="create">New project</option><option value="modify">Manual edit</option></select></div>
+            <div className="prompt-row"><textarea value={prompt} onChange={event => setPrompt(event.target.value)} placeholder="Misal: Create a complete Premium Notes Manager Website with search, categories, pinning and localStorage…" aria-label="Offline project prompt"/><div className="prompt-buttons"><button className="primary-btn" disabled={busy} onClick={generateProject}><Sparkles size={14}/>{busy ? copy.working : copy.build}</button><button className="subtle-btn" disabled={busy || !engineStatus?.owned_model.ready || prompt.trim().length < 3} onClick={() => void runOriginalModel()}>Run original model</button><button className="subtle-btn" disabled={!files.length} onClick={analyzeProject}>Analyze project</button><button className="subtle-btn" disabled={!files.length} onClick={validateProject}>Check files</button></div></div>
             <details className="context-details"><summary>Offline mode & capability status</summary><p>Backend API connection settings aur online model requests remove kar diye gaye hain. Shipped deterministic generators starter-level project files banate hain; ye trained AI inference nahi hain. Full general-purpose AI model is build mein connected nahi hai. Pehli website visit par browser ko app files download karni hongi; service worker cache hone ke baad Studio offline open ho sakta hai.</p><ul>{capabilityList.map(item => <li key={item.id}><strong>{item.label}:</strong> {item.level} — {item.evidence}</li>)}</ul></details>
           </div>
         </section>
