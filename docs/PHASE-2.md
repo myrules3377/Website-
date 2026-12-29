@@ -34,3 +34,11 @@ The Phase 2 workflow runs:
 
 ## Completion criteria
 The repository implementation and CI checks must pass. Actual local model inference and hosted-site-to-phone-localhost connectivity require the user's model runtime and physical device, so those runtime checks cannot be marked as passed without that environment.
+
+## Manual device validation checklist
+- Start the local FastAPI engine on the same Android device as the browser.
+- Start a compatible local model server and confirm `/health` reports `model_ready: true`.
+- Open the GitHub Pages UI on that device and check whether the browser permits the loopback request.
+- Generate one small web project, save it, reload it, modify it, run the review actions, and export a ZIP.
+- Repeat with a small Python project and an Android/Kotlin scaffold.
+- If browser local-network restrictions block the connection, use a local-served UI or a native Android shell; do not expose the local engine publicly.
