@@ -70,6 +70,6 @@ export function isLegacyTemplatePrompt(request: string): boolean {
  const text = request.trim().replace(/[.!?]+$/, "");
  const tool = "(?:calculator|calculater|calc|to.?do(?:\\s+(?:list|app|manager))?|task\\s+(?:list|manager)(?:\\s+app)?|notes?\\s+(?:manager|app|organizer)|note.?taking\\s+app)";
  const lead = "^(?:(?:please|kindly)\\s+)?(?:(?:i\\s+(?:want|need)\\s+(?:to\\s+)?)|(?:build|create|make|develop|generate)\\s+)?(?:(?:me|a|an|the)\\s+)?(?:(?:simple|professional|offline|online|premium|vip|modern|basic|advanced)\\s+){0,3}";
- const tail = "(?:\\s+(?:website|web\\s+app|application|tool|software))?(?:\\s+(?:with|that|including|featuring)\\b[\\s\\S]*)?$";
+ const tail = "(?:\\s+(?:website|web\\s+app|app|application|tool|software))?(?:\\s+(?:with|that|including|featuring)\\b[\\s\\S]*)?$";
  return new RegExp(lead + tool + tail, "i").test(text) || new RegExp("^" + tool + "$", "i").test(text);
 }
