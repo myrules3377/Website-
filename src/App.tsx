@@ -63,7 +63,7 @@ export default function App() {
     const id = "workspace-" + Date.now().toString(36);
     setWorkspaceTabs(old => [...old, { id, name: "New Project" }]);
     setActiveWorkspaceId(id); setProject("New Project"); setFiles([]); setActivePath(""); setCode(""); setPrompt(""); setMode("create"); setChatMessages([]);
-    setAiReply("Naya offline workspace tayyar hai."); setPreview(false);
+    setAiReply("Naya workspace ready hai. Neeche apna prompt likhein ya pehli file banayein."); setPreview(false); setShowFiles(false);
   }
   function switchWorkspace(id: string) {
     if (id === activeWorkspaceId) return;
@@ -84,7 +84,7 @@ export default function App() {
   function createProject() {
     const name = project.trim() || "New Project";
     setProject(name); setFiles([]); setActivePath(""); setCode(""); setMode("create");
-    setAiReply("Local project workspace create ho gaya. Ab supported offline template select karke build karein.");
+    setPrompt(""); setChatMessages([]); setPreview(false); setShowFiles(false); setAiReply("Local project workspace create ho gaya. Prompt likhein ya Add file se pehli file banayein.");
   }
   function saveProject() {
     if (!files.length) { setAiReply("Save karne se pehle project build karein ya files add karein."); return; }
@@ -192,7 +192,7 @@ export default function App() {
         {Object.entries(groups).map(([group, items]) => <div className="file-group" key={group}><div className="group-label"><ChevronDown size={13}/><Folder size={13}/>{group.toUpperCase()}</div>{items.map(file => <button className={file.path === activePath ? "file-row selected" : "file-row"} key={file.path} onClick={() => selectFile(file)}><FileCode2 size={14}/>{file.name}</button>)}</div>)}
         {!files.length && <div className="empty-workspace"><Code2 size={24}/><p>Prompt likhein aur supported offline template se project build karein.</p></div>}
         <div className="sidebar-foot"><Smartphone size={13}/> Local device storage · No backend</div>
-      </aside>}
+      </aside></>}
       <main className="main-area">
         <div className="project-toolbar"><div className="crumb"><button className="icon-btn mobile-only" onClick={() => setShowFiles(!showFiles)}><Menu size={17}/></button><span>Project</span><ChevronRight size={13}/><b>{project || "Untitled project"}</b><ChevronRight size={13}/><span>{active?.name || "No file selected"}</span></div>
           <div className="toolbar-actions"><button className="subtle-btn" disabled={!files.length} onClick={saveDraft}>Save draft</button><button className="subtle-btn" disabled={!files.length} onClick={saveProject}>Save project</button><button className="subtle-btn" disabled={!active} onClick={() => void navigator.clipboard?.writeText(code).then(() => setAiReply("Code copied."), () => setAiReply("Clipboard permission unavailable."))}>Copy code</button><button className="primary-btn" disabled={!files.length} onClick={exportProject}><Download size={14}/> ZIP</button></div>
