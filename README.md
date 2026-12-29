@@ -4,7 +4,7 @@ A mobile-first, browser-based coding workspace designed to work offline after it
 
 ## Offline-first behavior
 
-- No AI backend URL, local HTTP API, online model connection, or terminal service is required by the website.
+- The Studio does not connect to an external or local generation server.
 - Project drafts, workspace tabs, and saved projects are stored in this browser using localStorage.
 - Website preview runs inside a sandboxed browser frame.
 - Project ZIP files are created in the browser and downloaded directly to the device.
@@ -46,4 +46,4 @@ npm test
 npm run build
 ```
 
-The deployed browser application does not require Node.js, Python, Termux, a local server, or an API backend to run its supported offline features.
+The deployed browser application does not require Node.js, Python, a local server, or an API backend to run its supported offline features.
