@@ -13,6 +13,7 @@ from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, ValidationError, field_validator
+from app.core_engine import generate_starter, list_languages
 
 WORKSPACE = Path(os.getenv("WORKSPACE_ROOT", "./workspace")).resolve()
 MODEL_URL = os.getenv("LOCAL_MODEL_URL", "http://127.0.0.1:8080/v1").rstrip("/")
@@ -80,6 +81,12 @@ class GenerateRequest(BaseModel):
     language: str = Field(default="text", max_length=40)
     current_file: str = Field(default="untitled", max_length=240)
     current_code: str = Field(default="", max_length=100_000)
+
+
+class CoreGenerateRequest(BaseModel):
+    language: str = Field(min_length=1, max_length=30)
+    project_name: str = Field(default="New Project", min_length=1, max_length=80)
+    prompt: str = Field(min_length=1, max_length=4000)
 
 
 class OwnModelGenerateRequest(BaseModel):
@@ -181,6 +188,21 @@ async def health():
     except httpx.HTTPError:
         pass
     return {"status": "ok", "model_ready": ready, "model_endpoint": "loopback-local"}
+
+
+@app.get("/engine/languages")
+async def engine_languages():
+    """List the built-in language packs; this endpoint works fully offline."""
+    return {"engine": "offline-template-v1", "languages": list_languages(), "count": len(list_languages())}
+
+
+@app.post("/engine/generate")
+async def engine_generate(request: CoreGenerateRequest):
+    """Generate a lightweight language-specific starter without calling any model server."""
+    try:
+        return generate_starter(request.language, request.project_name, request.prompt)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.get("/runtime/status")
