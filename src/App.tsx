@@ -176,6 +176,7 @@ export default function App() {
         method: "PUT", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ files: current.map(({ path, content }) => ({ path, content })) })
       });
+      await api(`/projects/${encodeURIComponent(project)}/context`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ content: projectContext }) });
       const response = await fetch(`${ENGINE}/projects/${encodeURIComponent(project)}/export`, { signal: AbortSignal.timeout(30000) });
       if (!response.ok) {
         const data = await response.json().catch(() => ({}));
