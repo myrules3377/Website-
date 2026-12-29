@@ -55,7 +55,7 @@ export default function App() {
     } catch (e) { setAiReply(e instanceof Error ? e.message : "Could not reach the local engine."); }
     finally { setBusy(false); }
   }
-  function selectFile(file: FileItem) { setActivePath(file.path); setCode(file.content); }
+  function selectFile(file: FileItem) { setActivePath(file.path); setCode(file.content); if (window.matchMedia("(max-width: 600px)").matches) setShowFiles(false); }
   function saveFile() { setFiles(old => old.map(f => f.path === activePath ? { ...f, content: code } : f)); setAiReply("Saved in this browser session. Connect the local engine to persist files to your workspace."); }
   function addFile() {
     const name = window.prompt("New file name (example: src/new.ts)");
