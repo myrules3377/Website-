@@ -1,11 +1,14 @@
+import io
 import json
 import os
 import re
+import zipfile
 from pathlib import Path
 from typing import Literal
 
 import httpx
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
@@ -48,6 +51,13 @@ class ProjectFile(BaseModel):
 
 class ProjectSave(BaseModel):
     files: list[ProjectFile] = Field(min_length=1, max_length=MAX_PROJECT_FILES)
+
+
+class AssistRequest(BaseModel):
+    action: Literal["explain", "analyze", "debug", "dependencies"] = "analyze"
+    prompt: str = Field(min_length=1, max_length=8000)
+    target: str = Field(default="general", max_length=40)
+    files: list[ProjectFile] = Field(default_factory=list, max_length=MAX_PROJECT_FILES)
 
 
 class GenerateRequest(BaseModel):
@@ -211,6 +221,57 @@ async def save_project_files(name: str, request: ProjectSave):
         temporary.write_text(item.content, encoding="utf-8")
         temporary.replace(destination)
     return {"saved": True, "project_name": name, "file_count": len(destinations), "total_bytes": total}
+
+
+@app.get("/projects/{name}/export")
+async def export_project(name: str):
+    root = project_root(name)
+    if not root.is_dir():
+        raise HTTPException(status_code=404, detail="Project not found.")
+    buffer = io.BytesIO()
+    file_count = 0
+    total_bytes = 0
+    with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for item in sorted(root.rglob("*")):
+            if item.is_symlink() or not item.is_file():
+                continue
+            relative = item.relative_to(root).as_posix()
+            validate_relative_path(relative)
+            content = item.read_bytes()
+            total_bytes += len(content)
+            file_count += 1
+            if file_count > MAX_PROJECT_FILES or total_bytes > MAX_PROJECT_BYTES:
+                raise HTTPException(status_code=413, detail="Project exceeds export limits.")
+            archive.writestr(relative, content)
+    if not file_count:
+        raise HTTPException(status_code=404, detail="Project has no files to export.")
+    buffer.seek(0)
+    filename = re.sub(r"[^A-Za-z0-9._-]", "-", name).strip("-") or "project"
+    return StreamingResponse(
+        buffer,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{filename}.zip"'},
+    )
+
+
+@app.post("/assist")
+async def assist(request: AssistRequest):
+    if not request.files:
+        raise HTTPException(status_code=400, detail="Open or generate a project before requesting project assistance.")
+    total = sum(len(item.content.encode("utf-8")) for item in request.files)
+    if total > MAX_PROJECT_BYTES:
+        raise HTTPException(status_code=413, detail="Project context is too large.")
+    guidance = {
+        "explain": "Explain the project architecture and the important code paths in clear beginner-friendly language. Define difficult terms.",
+        "analyze": "Review architecture, maintainability, accessibility, performance and security. Prioritize actionable findings and refer to file paths.",
+        "debug": "Diagnose likely bugs from the supplied source and user symptoms. Give evidence, likely root cause and a safe fix plan. Do not claim to execute tests.",
+        "dependencies": "Review dependencies and build configuration visible in the files. Identify missing, conflicting or unnecessary dependencies and propose version-conscious next steps. Do not invent installed versions.",
+    }[request.action]
+    answer = await call_local_model([
+        {"role": "system", "content": f"You are a careful senior software engineer. {guidance} Do not claim to run code, tests or builds. Do not output secrets. If evidence is insufficient, say what cannot be determined."},
+        {"role": "user", "content": f"Target: {request.target}\nUser request: {request.prompt}\nProject files: {json.dumps([item.model_dump() for item in request.files], ensure_ascii=False)}"},
+    ])
+    return {"action": request.action, "answer": answer}
 
 
 @app.put("/files")
