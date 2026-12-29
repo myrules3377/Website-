@@ -55,7 +55,7 @@ jobs:
         run: |
           PYTHONPATH=engine python -m own_model.train \
             --data artifacts/smoke-data/train.jsonl \
-            --output artifacts/own-model-smoke \
+            --output artifacts/own-model-smoke-pass-1 \
             --steps 12 --batch-size 2 --context 64 \
             --width 32 --layers 1 --heads 2 \
             --learning-rate 0.001 --seed 42 --device cpu \
@@ -65,7 +65,7 @@ jobs:
           PYTHONPATH=engine python - <<'PY'
           from pathlib import Path
           from own_model.inference import load_owned_model, generate_text
-          model, tokenizer, manifest = load_owned_model(Path("artifacts/own-model-smoke"), "cpu")
+          model, tokenizer, manifest = load_owned_model(Path("artifacts/own-model-smoke-pass-1"), "cpu")
           result = generate_text(model, tokenizer, "def add(a, b):", max_new_tokens=8, temperature=0.8)
           assert manifest["training_origin"] == "random_initialization"
           assert result.startswith("def add(a, b):")
@@ -74,10 +74,34 @@ jobs:
           print("Training steps:", manifest["training"]["steps"])
           print("Generated characters:", len(result))
           PY
-      - name: Upload experiment checkpoint and manifest
+      - name: Repeat scratch training and inference — verification pass 2
+        run: |
+          PYTHONPATH=engine python -m own_model.train \
+            --data artifacts/smoke-data/train.jsonl \
+            --output artifacts/own-model-smoke-pass-2 \
+            --steps 12 --batch-size 2 --context 64 \
+            --width 32 --layers 1 --heads 2 \
+            --learning-rate 0.001 --seed 42 --device cpu \
+            --dataset-source "Synthetic smoke-test strings authored in this workflow; not a production training corpus."
+          PYTHONPATH=engine python - <<'PY'
+          from pathlib import Path
+          from own_model.inference import load_owned_model, generate_text
+          model, tokenizer, manifest = load_owned_model(Path("artifacts/own-model-smoke-pass-2"), "cpu")
+          result = generate_text(model, tokenizer, "def add(a, b):", max_new_tokens=8, temperature=0.8)
+          assert manifest["training_origin"] == "random_initialization"
+          assert manifest["training"]["steps"] == 12
+          assert result.startswith("def add(a, b):")
+          print("SMOKE_EXPERIMENT_PASS_2")
+          print("Model:", manifest["model_name"])
+          print("Training steps:", manifest["training"]["steps"])
+          print("Generated characters:", len(result))
+          PY
+      - name: Upload experiment checkpoints and manifests
         uses: actions/upload-artifact@v4
         with:
           name: own-model-cpu-smoke-experiment
-          path: artifacts/own-model-smoke/
+          path: |
+            artifacts/own-model-smoke-pass-1/
+            artifacts/own-model-smoke-pass-2/
           if-no-files-found: error
           retention-days: 30
