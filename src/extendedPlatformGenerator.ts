@@ -8,17 +8,16 @@ const file = (path: string, language: string, content: string): BrowserFile => (
 
 export function detectExtendedTarget(request: string): ExtendedTarget | null {
   const q = request.toLowerCase();
-  if (/\\b(flutter|dart)\\b/.test(q)) return "flutter";
-  if (/\\b(ios|iphone|ipad|swift|swiftui)\\b/.test(q)) return "ios-swift";
-  if (/\\b(desktop|windows\\s+app|macos\\s+app|electron)\\b/.test(q)) return "desktop-electron";
-  if (/\\b(game|2d\\s+game|3d\\s+game|platformer|arcade)\\b/.test(q)) return "game-canvas";
-  if (/\\b(backend|rest\\s+api|api\\s+server|express\\s+server)\\b/.test(q)) return "backend-node";
-  if (/\\b(database|sql\\s+schema|postgres|sqlite|mysql)\\b/.test(q)) return "database-sql";
+  if (q.includes("flutter") || q.includes("dart")) return "flutter";
+  if (q.includes("ios") || q.includes("iphone") || q.includes("ipad") || q.includes("swift")) return "ios-swift";
+  if (q.includes("desktop") || q.includes("windows app") || q.includes("macos app") || q.includes("electron")) return "desktop-electron";
+  if (q.includes("game") || q.includes("platformer") || q.includes("arcade")) return "game-canvas";
+  if (q.includes("backend") || q.includes("rest api") || q.includes("api server") || q.includes("express server")) return "backend-node";
+  if (q.includes("database") || q.includes("sql schema") || q.includes("postgres") || q.includes("sqlite") || q.includes("mysql")) return "database-sql";
   return null;
 }
-
 export function generateExtendedProject(project: string, request: string, target: ExtendedTarget): BrowserFile[] {
-  const name = safeName(project), id = slug(project);
+  const name = safeName(project), id = slug(project), swiftId = name.replace(/[^A-Za-z0-9]/g, "") || "GeneratedApp";
   if (target === "flutter") return [
     file("pubspec.yaml","yaml",'name: '+id+'\ndescription: Offline-first Flutter starter\npublish_to: none\nversion: 1.0.0+1\nenvironment:\n  sdk: ">=3.3.0 <4.0.0"\ndependencies:\n  flutter:\n    sdk: flutter\ndev_dependencies:\n  flutter_test:\n    sdk: flutter\n  flutter_lints: ^4.0.0\nflutter:\n  uses-material-design: true\n'),
     file("lib/main.dart","dart","import 'package:flutter/material.dart';\n\nvoid main() => runApp(const "+name.replace(/[^A-Za-z0-9]/g,"")+"App());\n\nclass "+name.replace(/[^A-Za-z0-9]/g,"")+"App extends StatelessWidget {\n  const "+name.replace(/[^A-Za-z0-9]/g,"")+"App({super.key});\n  @override Widget build(BuildContext context) => MaterialApp(title: '"+name+"', theme: ThemeData(colorSchemeSeed: Colors.amber, brightness: Brightness.dark), home: const HomePage());\n}\n\nclass HomePage extends StatelessWidget {\n  const HomePage({super.key});\n  @override Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: const Text('"+name+"')), body: const Center(child: Text('Flutter project ready. Implement your requested features here.')));\n}\n"),
@@ -27,7 +26,7 @@ export function generateExtendedProject(project: string, request: string, target
   ];
   if (target === "ios-swift") return [
     file("Package.swift","swift","// swift-tools-version: 5.9\nimport PackageDescription\nlet package = Package(name: \""+name+"\", platforms: [.iOS(.v16)], products: [.library(name: \""+name+"\", targets: [\""+name+"\"])], targets: [.target(name: \""+name+"\")])"),
-    file("Sources/"+name+"/ContentView.swift","swift","import SwiftUI\n\npublic struct ContentView: View {\n    public init() {}\n    public var body: some View { NavigationStack { VStack(spacing: 16) { Image(systemName: \"app\").font(.largeTitle); Text(\""+name+"\").font(.largeTitle.bold()); Text(\"Project starter is ready. Implement the requested workflow here.\").multilineTextAlignment(.center) }.padding().navigationTitle(\""+name+"\") } }\n}\n"),
+    file("Sources/"+swiftId+"/ContentView.swift","swift","import SwiftUI\n\npublic struct ContentView: View {\n    public init() {}\n    public var body: some View { NavigationStack { VStack(spacing: 16) { Image(systemName: \"app\").font(.largeTitle); Text(\""+name+"\").font(.largeTitle.bold()); Text(\"Project starter is ready. Implement the requested workflow here.\").multilineTextAlignment(.center) }.padding().navigationTitle(\""+name+"\") } }\n}\n"),
     file("README.md","markdown",readme(name,target,request,"SwiftUI starter source. Open in Xcode on macOS to create/sign an iOS app. Swift Package Manager can validate the package source; this is not a signed iOS app."))
   ];
   if (target === "desktop-electron") return [
