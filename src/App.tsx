@@ -6,10 +6,11 @@ import { javascript } from "@codemirror/lang-javascript";
 import { css } from "@codemirror/lang-css";
 import { python } from "@codemirror/lang-python";
 import { json } from "@codemirror/lang-json";
-import { Activity, Bot, ChevronDown, ChevronRight, Code2, FileCode2, Folder, FolderPlus, Github, Globe2, LayoutDashboard, Menu, Play, Plus, RefreshCw, Search, Settings2, Smartphone, Sparkles, TerminalSquare } from "lucide-react";
+import { Activity, Bot, ChevronDown, ChevronRight, Code2, Download, FileCode2, Folder, FolderPlus, Github, Globe2, LayoutDashboard, Menu, Play, Plus, RefreshCw, Search, Settings2, Smartphone, Sparkles, TerminalSquare } from "lucide-react";
 
 type FileItem = { name: string; path: string; language: string; content: string };
 type Target = "web" | "python" | "android" | "fullstack" | "desktop";
+type AssistAction = "explain" | "analyze" | "debug" | "dependencies";
 type Project = { name: string; path: string; file_count: number };
 const ENGINE = "http://127.0.0.1:8765";
 const STORAGE_KEY = "my-own-ai-code-studio-v2";
@@ -42,6 +43,7 @@ export default function App() {
   const [prompt, setPrompt] = useState("");
   const [target, setTarget] = useState<Target>("web");
   const [mode, setMode] = useState<"create" | "modify">("create");
+  const [assistAction, setAssistAction] = useState<AssistAction>("analyze");
   const [aiReply, setAiReply] = useState("Write what you want to build. The request is sent only to the local model configured on your own device.");
   const [busy, setBusy] = useState(false);
   const [showAi, setShowAi] = useState(true);
@@ -146,6 +148,43 @@ export default function App() {
     } catch (e) { setAiReply(e instanceof Error ? e.message : "Could not generate the project."); }
     finally { setBusy(false); }
   }
+  async function askAssistant() {
+    if (!prompt.trim()) { setAiReply("Enter a question or describe the problem first."); return; }
+    if (!files.length) { setAiReply("Open or generate a project first."); return; }
+    setBusy(true);
+    setAiReply("The local model is reviewing your project context…");
+    try {
+      const data = await api("/assist", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: assistAction, prompt, target, files: files.map(f => ({ path: f.path, content: f.path === activePath ? code : f.content })) })
+      }, 250000);
+      setAiReply(data.answer);
+      setPrompt("");
+    } catch (e) { setAiReply(e instanceof Error ? e.message : "Project assistance failed."); }
+    finally { setBusy(false); }
+  }
+  async function exportProject() {
+    if (!files.length) { setAiReply("There are no project files to export."); return; }
+    setBusy(true);
+    try {
+      const response = await fetch(`${ENGINE}/projects/${encodeURIComponent(project)}/export`, { signal: AbortSignal.timeout(30000) });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.detail || "Export failed. Save the project locally first.");
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${project.replace(/[^A-Za-z0-9._-]/g, "-") || "project"}.zip`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      setAiReply("Project ZIP exported. You can keep a backup or upload the archive contents to a GitHub repository.");
+    } catch (e) { setAiReply(e instanceof Error ? e.message : "Could not export the project."); }
+    finally { setBusy(false); }
+  }
   async function editCurrentFile() {
     if (!prompt.trim() || !active) return;
     setBusy(true);
@@ -196,11 +235,11 @@ export default function App() {
         <div className="sidebar-foot"><Activity size={14}/> Private local workspace</div>
       </aside>}
       <main className="main-area">
-        <div className="project-toolbar"><div className="crumb"><span>{project}</span><span>/</span><b>{active?.name || "No file selected"}</b></div><div className="toolbar-actions"><button className="subtle-btn" onClick={saveDraft} disabled={!active}>Save draft</button><button className="primary-btn" onClick={() => void saveProject()} disabled={busy || !files.length}><Play size={14}/> Save project locally</button></div></div>
+        <div className="project-toolbar"><div className="crumb"><span>{project}</span><span>/</span><b>{active?.name || "No file selected"}</b></div><div className="toolbar-actions"><button className="subtle-btn" onClick={saveDraft} disabled={!active}>Save draft</button><button className="subtle-btn" onClick={() => void exportProject()} disabled={busy || !files.length}><Download size={14}/> Export ZIP</button><button className="primary-btn" onClick={() => void saveProject()} disabled={busy || !files.length}><Play size={14}/> Save project locally</button></div></div>
         <div className="editor-tabs"><div className="tab-active"><FileCode2 size={14}/>{active?.name || "Workspace"}<span className="tab-close">●</span></div><button className="tab-add" onClick={addFile}><Plus size={15}/></button><div className="tab-fill"/><button className="icon-btn" onClick={() => setPreview(v => !v)} title="Toggle preview"><Globe2 size={16}/></button></div>
         <div className={preview ? "editor-preview split" : "editor-preview"}><section className="editor-pane"><div className="pane-label"><span>{active?.path || "Create or open a project to start"}</span><span>{active?.language.toUpperCase() || "CODE"} · UTF-8</span></div>{active ? <CodeMirror value={code} height="100%" theme={oneDark} extensions={extFor(active.language)} onChange={setCode} basicSetup={{ lineNumbers: true, foldGutter: true, highlightActiveLine: true, autocompletion: true }}/> : <div className="empty-workspace"><Code2 size={34}/><h2>Your workspace is ready</h2><p>Create a project or describe an app to let your local AI build the starter files.</p></div>}</section>
           {preview && <section className="preview-pane"><div className="pane-label"><span><Globe2 size={13}/> LIVE PREVIEW</span><span>HTML</span></div><iframe title="Website preview" sandbox="allow-scripts" srcDoc={previewDoc}/></section>}</div>
-        <div className="bottom-panel"><div className="panel-title"><TerminalSquare size={14}/> AI WORKBENCH <span className="muted">· {mode === "modify" ? "Project modification" : "New project"}</span><button onClick={() => setShowAi(v => !v)}>{showAi ? "Hide assistant" : "Show assistant"}</button></div>{showAi && <div className="assistant-panel"><div className="assistant-head"><div className="ai-icon"><Bot size={17}/></div><div><strong>Local Mini AI · Project Builder</strong><small>{engine}</small></div><span className="local-pill">ON-DEVICE MODEL</span></div><p>{aiReply}</p><div className="prompt-controls"><label htmlFor="target-type">Project type</label><select id="target-type" value={target} onChange={e => setTarget(e.target.value as Target)}><option value="web">Web application</option><option value="python">Python application</option><option value="android">Android · Kotlin</option><option value="fullstack">Full-stack application</option><option value="desktop">Desktop application</option></select><label htmlFor="build-mode">Action</label><select id="build-mode" value={mode} onChange={e => setMode(e.target.value as "create" | "modify")}><option value="create">Build new project</option><option value="modify">Improve loaded project</option></select></div><div className="prompt-row"><textarea value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="Example: Build a modern student task manager with login screen, dashboard, task list and local data storage…"/><div className="prompt-buttons"><button className="primary-btn" onClick={() => void generateProject()} disabled={busy}>{busy ? "Working…" : <><Sparkles size={14}/>{mode === "modify" ? "Improve project" : "Build project"}</>}</button><button className="subtle-btn" onClick={() => void editCurrentFile()} disabled={busy || !active}>Edit current file</button></div></div></div>}</div>
+        <div className="bottom-panel"><div className="panel-title"><TerminalSquare size={14}/> AI WORKBENCH <span className="muted">· {mode === "modify" ? "Project modification" : "New project"}</span><button onClick={() => setShowAi(v => !v)}>{showAi ? "Hide assistant" : "Show assistant"}</button></div>{showAi && <div className="assistant-panel"><div className="assistant-head"><div className="ai-icon"><Bot size={17}/></div><div><strong>Local Mini AI · Project Builder</strong><small>{engine}</small></div><span className="local-pill">ON-DEVICE MODEL</span></div><p>{aiReply}</p><div className="prompt-controls"><label htmlFor="target-type">Project type</label><select id="target-type" value={target} onChange={e => setTarget(e.target.value as Target)}><option value="web">Web application</option><option value="python">Python application</option><option value="android">Android · Kotlin</option><option value="fullstack">Full-stack application</option><option value="desktop">Desktop application</option></select><label htmlFor="build-mode">Action</label><select id="build-mode" value={mode} onChange={e => setMode(e.target.value as "create" | "modify")}><option value="create">Build new project</option><option value="modify">Improve loaded project</option></select><label htmlFor="assist-mode">Review</label><select id="assist-mode" value={assistAction} onChange={e => setAssistAction(e.target.value as AssistAction)}><option value="analyze">Analyze project</option><option value="explain">Explain code</option><option value="debug">Debug project</option><option value="dependencies">Dependency review</option></select></div><div className="prompt-row"><textarea value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="Example: Build a modern student task manager with login screen, dashboard, task list and local data storage…"/><div className="prompt-buttons"><button className="primary-btn" onClick={() => void generateProject()} disabled={busy}>{busy ? "Working…" : <><Sparkles size={14}/>{mode === "modify" ? "Improve project" : "Build project"}</>}</button><button className="subtle-btn" onClick={() => void editCurrentFile()} disabled={busy || !active}>Edit current file</button><button className="subtle-btn" onClick={() => void askAssistant()} disabled={busy || !files.length}>Ask AI</button></div></div></div>}</div>
       </main>
     </div>
     <footer className="statusbar"><span>● Phase 2 · Advanced Project Builder</span><span><Smartphone size={12}/> Mobile-first</span><span>UTF-8</span><span className="status-spacer"/><button onClick={() => void checkEngine()}>Check local engine</button></footer>
