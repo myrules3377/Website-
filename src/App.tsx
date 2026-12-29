@@ -212,7 +212,7 @@ export default function App() {
     if (prompt.trim().length < 8) { setAiReply("Describe your application in at least 8 characters."); return; }
     if (mode === "modify" && !files.length) { setAiReply("Load a saved project before using Improve project."); return; }
     const submittedPrompt = prompt.trim();
-    const localWebTemplateSupported = target === "web" && mode === "create" && /\\b(calculator|calculater|calc|to.?do|task list|task manager)\\b/i.test(submittedPrompt);
+    const localWebTemplateSupported = target === "web" && mode === "create" && /\\b(calculator|calculater|calc|to.?do|task list|task manager|notes?\\s*(manager|app|organizer)?|note.?taking)\\b/i.test(submittedPrompt);
     setChatMessages(old => [...old, { role: "user", text: submittedPrompt }]);
     setBusy(true);
     setAiReply(engineMode === "offline" ? "Offline local generator is checking supported project templates…" : "Request received. Connecting to the selected AI engine…");
@@ -222,7 +222,7 @@ export default function App() {
     };
     const makeOffline = () => {
       if (!localWebTemplateSupported) {
-        setAiReply("Offline mode is active, but this prompt is not covered by the installed local templates. Full offline AI model generation is not installed on this device yet. Switch to Online or Auto mode, or use a supported Calculator / To-Do template.");
+        setAiReply("Offline mode is active, but this prompt is not covered by the installed local templates. Full offline AI model generation is not installed on this device yet. Switch to Online or Auto mode, or use a supported Calculator / To-Do / Notes Manager template.");
         return false;
       }
       const generated = generateBrowserWebsite(project, submittedPrompt);
