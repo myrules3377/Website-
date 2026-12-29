@@ -84,7 +84,7 @@ jobs:
           cat > artifacts/smoke-data/benchmark.jsonl <<'EOF'
           {"prompt":"def add(a, b):","language":"python","expected_contains":["def add"]}
           {"prompt":"const greeting =","language":"javascript","expected_contains":["const"]}
-          {"prompt":"{\\"ok\\":","language":"json","expected_contains":["ok"]}
+          {"prompt":"{\"ok\":","language":"json","expected_contains":["ok"]}
           EOF
           PYTHONPATH=engine python -m own_model.benchmark \
             --model-dir artifacts/own-model-smoke-pass-1 \
