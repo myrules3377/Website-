@@ -1,4 +1,5 @@
 import { detectExtendedTarget, generateExtendedProject, type ExtendedTarget } from "./extendedPlatformGenerator";
+import { detectExtendedTarget, generateExtendedProject, type ExtendedTarget } from "./extendedPlatformGenerator";
 import type { BrowserFile } from "./browserGenerator";
 export type UniversalTarget = "android-kotlin" | "web" | ExtendedTarget;
 const clean = (s: string) => s.replace(/[^a-zA-Z0-9 ]/g, " ").trim().replace(/\s+/g, " ").slice(0, 48) || "My Project";
