@@ -8,6 +8,8 @@ import { javascript } from "@codemirror/lang-javascript";
 import { css } from "@codemirror/lang-css";
 import { python } from "@codemirror/lang-python";
 import { json } from "@codemirror/lang-json";
+import { generateBrowserWebsite } from "./browserGenerator";
+import { strToU8, zipSync } from "fflate";
 import { Activity, Bot, ChevronDown, ChevronRight, Code2, Crown, Download, FileCode2, Folder, FolderPlus, Github, Globe2, LayoutDashboard, Menu, Play, Plus, RefreshCw, Search, Settings2, Smartphone, Sparkles, TerminalSquare } from "lucide-react";
 
 type FileItem = { name: string; path: string; language: string; content: string };
@@ -57,6 +59,7 @@ export default function App() {
   const [assistAction, setAssistAction] = useState<AssistAction>("analyze");
   const [aiReply, setAiReply] = useState("Write what you want to build. The request is sent only to the local model configured on your own device.");
   const [busy, setBusy] = useState(false);
+  const [chatMessages, setChatMessages] = useState<{role:"user"|"assistant";text:string}[]>([]);
   const [showAi, setShowAi] = useState(true);
   const [showFiles, setShowFiles] = useState(true);
   const [preview, setPreview] = useState(false);
@@ -184,7 +187,21 @@ export default function App() {
           setAiReply(`Offline multi-file starter created: ${fallback.file_count} files. ${fallback.summary} This is a deterministic scaffold, not intelligent AI requirement understanding. Review files, then save the project locally.`);
           setPrompt("");
         } catch (fallbackError) {
-          setAiReply(fallbackError instanceof Error ? fallbackError.message : (e instanceof Error ? e.message : "Could not generate the project."));
+          if (target === "web" && mode === "create") {
+            const generated = generateBrowserWebsite(project, prompt);
+            setFiles(generated); setMode("modify");
+            setAiReply("Browser website starter is being written into the editor. This is local starter generation, not a trained AI response.");
+            for (const file of generated) {
+              setActivePath(file.path);
+              for (let cursor = 0; cursor < file.content.length; cursor += 140) {
+                setCode(file.content.slice(0, cursor + 140));
+                await new Promise(resolve => window.setTimeout(resolve, 6));
+              }
+            }
+            setActivePath(generated[0].path); setCode(generated[0].content); setPrompt("");
+          } else {
+            setAiReply(fallbackError instanceof Error ? fallbackError.message : (e instanceof Error ? e.message : "Could not generate the project."));
+          }
         }
       } else {
         setAiReply(e instanceof Error ? e.message : "Could not generate the project.");
