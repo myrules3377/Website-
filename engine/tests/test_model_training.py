@@ -4,7 +4,7 @@ torch = pytest.importorskip("torch")
 
 from own_model.model import SmallCausalLM
 from own_model.tokenizer import ByteTokenizer
-from own_model.train import measure_validation_loss
+from own_model.train import file_sha256, measure_validation_loss, train_accumulated_step
 
 
 def test_validation_loss_is_finite_and_records_heldout_tokens():
@@ -15,3 +15,39 @@ def test_validation_loss_is_finite_and_records_heldout_tokens():
     assert result["tokens_scored"] > 0
     assert result["average_cross_entropy"] > 0
     assert model.training is False
+
+
+
+def test_gradient_accumulation_performs_optimizer_step_and_returns_finite_loss():
+    tokenizer = ByteTokenizer()
+    model = SmallCausalLM(vocab_size=tokenizer.vocab_size, context_length=8, width=16, layers=1, heads=2)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3)
+    before = model.token_embedding.weight.detach().clone()
+    tokens = tokenizer.encode("A small training sample for gradient accumulation.")
+    loss = train_accumulated_step(
+        model, optimizer, tokens, context=8, micro_batch_size=1,
+        accumulation_steps=3, device=torch.device("cpu"),
+    )
+    assert loss > 0
+    assert torch.isfinite(torch.tensor(loss))
+    assert not torch.equal(before, model.token_embedding.weight.detach())
+
+
+def test_gradient_accumulation_rejects_invalid_batch_settings():
+    tokenizer = ByteTokenizer()
+    model = SmallCausalLM(vocab_size=tokenizer.vocab_size, context_length=8, width=16, layers=1, heads=2)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3)
+    with pytest.raises(ValueError, match="positive"):
+        train_accumulated_step(
+            model, optimizer, tokenizer.encode("enough sample tokens"), context=8,
+            micro_batch_size=1, accumulation_steps=0, device=torch.device("cpu"),
+        )
+
+
+def test_dataset_sha256_changes_when_dataset_changes(tmp_path):
+    dataset = tmp_path / "training.jsonl"
+    dataset.write_text('{"text":"first"}\\n', encoding="utf-8")
+    first = file_sha256(dataset)
+    assert file_sha256(dataset) == first
+    dataset.write_text('{"text":"second"}\\n', encoding="utf-8")
+    assert file_sha256(dataset) != first
