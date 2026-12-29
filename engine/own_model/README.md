@@ -37,6 +37,25 @@ python -m own_model.train \
 
 This is only a smoke-scale experiment. Increase data, model size, training time and evaluation coverage on suitable hardware before making any capability claim. Never commit private datasets or large checkpoint files to the public repository.
 
+Training can be resumed from a checkpoint created by this trainer. Keep the exact same training dataset and model dimensions; the trainer checks the dataset SHA-256 fingerprint and refuses a mismatched dataset.
+
+```bash
+python -m own_model.train \
+  --data own_model/curriculum/multilingual_foundations.jsonl \
+  --resume-from models/own-model/checkpoint.pt \
+  --output models/own-model-resumed \
+  --steps 100 \
+  --batch-size 2 \
+  --gradient-accumulation-steps 4 \
+  --context 64 \
+  --width 64 \
+  --layers 2 \
+  --heads 2 \
+  --dataset-source "Same project-authored curriculum"
+```
+
+The checkpoint retains optimizer state and the cumulative step count. Resuming writes a new output directory, so the source checkpoint is not overwritten.
+
 ## 4. Evaluate on a separate held-out JSONL file
 
 ```bash
