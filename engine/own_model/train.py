@@ -154,6 +154,7 @@ def main() -> int:
         width=args.width, layers=args.layers, heads=args.heads,
     ).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate)
+    training_data_sha256 = file_sha256(args.data)
     starting_step = 0
     if args.resume_from:
         resume_path = args.resume_from.resolve()
@@ -165,6 +166,8 @@ def main() -> int:
             parser.error("Resume checkpoint model configuration does not match requested dimensions.")
         if "model_state" not in resumed or "optimizer_state" not in resumed:
             parser.error("Resume checkpoint must contain model_state and optimizer_state.")
+        if resumed.get("training_data_sha256") != training_data_sha256:
+            parser.error("Resume checkpoint training dataset fingerprint does not match --data.")
         model.load_state_dict(resumed["model_state"])
         optimizer.load_state_dict(resumed["optimizer_state"])
         starting_step = int(resumed.get("step", 0))
@@ -190,6 +193,7 @@ def main() -> int:
         "optimizer_state": optimizer.state_dict(),
         "config": model.config,
         "step": starting_step + args.steps,
+        "training_data_sha256": training_data_sha256,
     }, temporary_checkpoint)
     temporary_checkpoint.replace(checkpoint)
     digest = hashlib.sha256(checkpoint.read_bytes()).hexdigest()
@@ -200,7 +204,7 @@ def main() -> int:
         "model_config": model.config,
         "tokenizer": tokenizer.to_dict(),
         "training_origin": "random_initialization",
-        "training_data": {"path_name": args.data.name, "sha256": file_sha256(args.data), "examples": len(texts), "source_and_license": args.dataset_source},
+        "training_data": {"path_name": args.data.name, "sha256": training_data_sha256, "examples": len(texts), "source_and_license": args.dataset_source},
         "validation_data": ({"path_name": args.validation_data.name, "sha256": file_sha256(args.validation_data)} if args.validation_data else None),
         "training": {"steps": starting_step + args.steps, "steps_this_run": args.steps, "total_steps": starting_step + args.steps, "resumed_from_step": starting_step, "micro_batch_size": args.batch_size, "gradient_accumulation_steps": args.gradient_accumulation_steps, "effective_batch_size": args.batch_size * args.gradient_accumulation_steps, "learning_rate": args.learning_rate, "seed": args.seed, "device": str(device)},
         "validation": validation,
