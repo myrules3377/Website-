@@ -1,0 +1,52 @@
+export type LocalRuntimeStatus = {
+  engine_ready: boolean;
+  compatible_model_server_connected: boolean;
+  owned_model: {
+    manifest_valid: boolean;
+    weights_present: boolean;
+    checkpoint_verified: boolean;
+    ready: boolean;
+    manifest_error?: string | null;
+  };
+  generation_ready: boolean;
+};
+
+export type OwnModelResult = {
+  model_name: string;
+  architecture: string;
+  training_steps?: number;
+  output: string;
+  warning: string;
+};
+
+export function normalizeEngineUrl(value: string): string {
+  const parsed = new URL(value.trim());
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error("Local engine URL must use HTTP or HTTPS.");
+  }
+  return parsed.toString().replace(/\/$/, "");
+}
+
+export async function getLocalRuntimeStatus(baseUrl: string): Promise<LocalRuntimeStatus> {
+  const base = normalizeEngineUrl(baseUrl);
+  const response = await fetch(base + "/runtime/status", { method: "GET", headers: { Accept: "application/json" } });
+  if (!response.ok) throw new Error("Local engine status request failed (" + response.status + ").");
+  const data = await response.json() as LocalRuntimeStatus;
+  if (!data || typeof data.engine_ready !== "boolean" || !data.owned_model) {
+    throw new Error("Local engine returned an invalid status response.");
+  }
+  return data;
+}
+
+export async function runOwnedModel(baseUrl: string, prompt: string): Promise<OwnModelResult> {
+  const base = normalizeEngineUrl(baseUrl);
+  const response = await fetch(base + "/own-model/generate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ prompt, max_new_tokens: 256, temperature: 0.7, top_k: 40 }),
+  });
+  const data = await response.json().catch(() => ({})) as Partial<OwnModelResult> & { detail?: string };
+  if (!response.ok) throw new Error(data.detail || "Owned model generation failed (" + response.status + ").");
+  if (typeof data.output !== "string" || !data.output.trim()) throw new Error("Owned model returned an empty response.");
+  return data as OwnModelResult;
+}
