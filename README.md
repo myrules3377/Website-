@@ -90,3 +90,8 @@ The remaining project scope is consolidated into one final phase: [FINAL MASTER 
 
 ## Original model starter implementation
 The repository now includes a UTF-8 byte tokenizer, a compact randomly initialized decoder-only Transformer, and a reproducible starter training CLI. See [the final build prompt](docs/FINAL-PROJECT-PROMPT.md), [training guide](docs/OWN-MODEL-TRAINING.md), and [experiment guide](docs/OWN-MODEL-EXPERIMENTS.md), and [measured experiment report](docs/OWN-MODEL-EXPERIMENT-REPORT.md). A GitHub Actions CPU smoke experiment trains a tiny randomly initialized model on synthetic multilingual/code strings, reloads its checkpoint, runs inference, and uploads the result as an artifact. This proves the training/inference pipeline only; it is not a useful coding model. A real model still needs a sizeable, legally permitted dataset and measured training/evaluation.
+
+
+## Browser-only website workspace
+
+The Website target can create an editable starter project in the browser when the local generation backend is unavailable. Project ZIP export is created client-side with fflate. The editor includes code copy and share actions. This fallback is a deterministic starter generator, not a trained coding model; Python, Android, full-stack and desktop generation still require the configured generation backend.
