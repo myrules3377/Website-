@@ -56,3 +56,18 @@ def test_unknown_target_rejected():
     import pytest
     with pytest.raises(ValueError):
         generate_project("unknown", "Demo", "test")
+
+
+
+def test_fullstack_target_contains_frontend_and_api_backend():
+    result = generate_project("fullstack", "Portal", "A portal with an API")
+    paths = {item["path"] for item in result["files"]}
+    assert {"frontend/index.html", "frontend/app.js", "backend/main.py", "backend/requirements.txt", "README.md"} <= paths
+
+
+def test_desktop_target_is_a_tkinter_gui_scaffold():
+    result = generate_project("desktop", "Desktop Tool", "A small desktop tool")
+    files = {item["path"]: item["content"] for item in result["files"]}
+    assert "main.py" in files
+    assert "tkinter" in files["main.py"]
+    assert "mainloop()" in files["main.py"]

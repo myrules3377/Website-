@@ -45,14 +45,29 @@ def generate_project(target, project_name, prompt):
     target = target.strip().lower()
     name, request = _clean(project_name, 80) or "New Project", _clean(prompt)
     slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "project"
-    if target in ("web", "fullstack"):
+    if target == "web":
         files = [
             {"path":"index.html","content":'<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+name+'</title><link rel="stylesheet" href="style.css"></head><body><main class="card"><p>PROJECT STARTER</p><h1>'+name+'</h1><p>'+request+'</p><button id="action">Try it</button><p id="result" aria-live="polite"></p></main><script src="app.js"></script></body></html>\n'},
             {"path":"style.css","content":":root{font-family:system-ui,sans-serif;color:#172033;background:#eef2f8}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px}.card{width:min(100%,620px);padding:40px;border-radius:24px;background:white;box-shadow:0 20px 60px #1c2b4618}button{border:0;border-radius:12px;padding:12px 20px;background:#172033;color:white;font:inherit;cursor:pointer}"},
             {"path":"app.js","content":"const button=document.querySelector('#action');\nconst result=document.querySelector('#result');\nbutton?.addEventListener('click',()=>{if(result)result.textContent='Your project is running locally.';});\n"},
             {"path":"README.md","content":"# "+name+"\n\n"+request+"\n\n## Run\nOpen index.html in a modern browser. No install or internet connection is required.\n\nThis is an offline starter scaffold, not a full AI implementation.\n"}
         ]
-    elif target in ("python", "desktop"):
+    elif target == "fullstack":
+        files = [
+            {"path":"frontend/index.html","content":'<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+name+'</title><link rel="stylesheet" href="style.css"></head><body><main><h1>'+name+'</h1><p>'+request+'</p><button id="load">Check backend</button><pre id="result">Ready</pre></main><script src="app.js"></script></body></html>\n'},
+            {"path":"frontend/style.css","content":"body{font-family:system-ui,sans-serif;margin:0;padding:32px;background:#f1f5f9;color:#172033}main{max-width:720px;margin:auto;background:white;padding:32px;border-radius:20px}button{padding:10px 16px;border:0;border-radius:10px;background:#172033;color:white}pre{white-space:pre-wrap}"},
+            {"path":"frontend/app.js","content":"const button=document.querySelector('#load');\nconst result=document.querySelector('#result');\nbutton?.addEventListener('click',async()=>{try{const response=await fetch('http://127.0.0.1:8000/api/status');if(!response.ok)throw new Error('Backend returned '+response.status);const data=await response.json();if(result)result.textContent=JSON.stringify(data,null,2);}catch(error){if(result)result.textContent='Backend unavailable. Start the FastAPI server first.';}});\n"},
+            {"path":"backend/main.py","content":'from fastapi import FastAPI\nfrom fastapi.middleware.cors import CORSMiddleware\n\napp = FastAPI(title="'+name+' API", version="1.0.0")\napp.add_middleware(CORSMiddleware, allow_origins=["http://127.0.0.1:5500", "http://localhost:5500"], allow_methods=["GET"], allow_headers=["*"])\n\n@app.get("/api/status")\ndef status():\n    return {"status": "ok", "project": "'+name+'"}\n'},
+            {"path":"backend/requirements.txt","content":"fastapi>=0.115,<1.0\nuvicorn[standard]>=0.34,<1.0\n"},
+            {"path":"README.md","content":"# "+name+"\n\n"+request+"\n\n## Run locally\n\n1. Backend: change to backend, create a virtual environment, install requirements, then run uvicorn main:app --reload --host 127.0.0.1 --port 8000.\n2. Frontend: in another terminal change to frontend and run python -m http.server 5500 --bind 127.0.0.1.\n3. Open http://127.0.0.1:5500.\n\nThis is a runnable frontend/API starter. Add real domain logic, persistence, authentication, and tests before production use.\n"}
+        ]
+    elif target == "desktop":
+        files = [
+            {"path":"main.py","content":'import tkinter as tk\nfrom tkinter import ttk\n\nclass App(tk.Tk):\n    def __init__(self):\n        super().__init__()\n        self.title("'+name+'")\n        self.geometry("720x480")\n        ttk.Label(self, text="'+name+'", font=("Arial", 22, "bold")).pack(pady=24)\n        ttk.Label(self, text="'+request+'", wraplength=620).pack(padx=24, pady=12)\n        ttk.Button(self, text="Get started", command=self.show_message).pack(pady=12)\n    def show_message(self):\n        ttk.Label(self, text="Your desktop app is running.").pack(pady=8)\n\nif __name__ == "__main__":\n    App().mainloop()\n'},
+            {"path":"README.md","content":"# "+name+"\n\n"+request+"\n\n## Run\nRequires Python 3.10+ with Tk support. Run python main.py.\n\nThis is a desktop GUI starter. Extend it with your application's actual features.\n"},
+            {"path":"requirements.txt","content":"# Uses Python standard library tkinter; no pip packages required.\n"}
+        ]
+    elif target == "python":
         files = [
             {"path":"main.py","content":'"""'+name+' - '+request+'"""\n\ndef main():\n    print("Welcome to '+name+'")\n\nif __name__ == "__main__":\n    main()\n'},
             {"path":"README.md","content":"# "+name+"\n\n"+request+"\n\nRequires Python 3.10+. Run with python main.py. Standard library only.\n"},
