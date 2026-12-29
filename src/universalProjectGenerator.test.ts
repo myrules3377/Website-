@@ -21,6 +21,19 @@ describe("universal project scaffold routing", () => {
     expect(result.files.map(file => file.path)).toEqual(["index.html", "style.css", "app.js", "README.md"]);
     expect(result.files.find(file => file.path === "app.js")?.content).toContain("addEventListener");
   });
+  it.each([
+    ["Create a Flutter app", "flutter"],
+    ["Build an iOS SwiftUI app", "ios-swift"],
+    ["Create a Windows desktop app", "desktop-electron"],
+    ["Build a 2D game", "game-canvas"],
+    ["Create a REST API backend", "backend-node"],
+    ["Design a SQLite database", "database-sql"]
+  ] as const)("routes extended target: %s", (prompt, target) => {
+    const result = generateUniversalProject("Demo", prompt);
+    expect(result.target).toBe(target);
+    expect(result.files.some(file => file.path === "README.md")).toBe(true);
+  });
+
 });
 
 
