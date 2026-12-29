@@ -59,8 +59,8 @@ export default function App() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ files, project })); } catch { setAiReply("Browser storage is full. Save your project to the local engine."); }
   }, [files, project]);
 
-  async function api(path: string, init?: RequestInit) {
-    const response = await fetch(`${ENGINE}${path}`, { ...init, signal: AbortSignal.timeout(30000) });
+  async function api(path: string, init?: RequestInit, timeoutMs = 30000) {
+    const response = await fetch(`${ENGINE}${path}`, { ...init, signal: AbortSignal.timeout(timeoutMs) });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.detail || `Request failed (${response.status})`);
     return data;
@@ -134,7 +134,7 @@ export default function App() {
       const data = await api("/generate-project", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt, project_name: project, target, mode, existing_files: files.map(f => ({ path: f.path, content: f.path === activePath ? code : f.content })) })
-      });
+      }, 250000);
       const generated: FileItem[] = data.files.map((file: { path: string; content: string }) => ({ name: file.path.split("/").pop() || file.path, path: file.path, language: languageFor(file.path), content: file.content }));
       setFiles(generated);
       setActivePath(generated[0].path);
@@ -150,7 +150,7 @@ export default function App() {
     if (!prompt.trim() || !active) return;
     setBusy(true);
     try {
-      const data = await api("/generate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt, language: active.language, current_file: active.path, current_code: code }) });
+      const data = await api("/generate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt, language: active.language, current_file: active.path, current_code: code }) }, 250000);
       setCode(data.code);
       setAiReply("The local model returned an updated file. Review it, then save the project.");
       setPrompt("");
