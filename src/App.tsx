@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { strToU8, zipSync } from "fflate";
 import { Activity, ChevronDown, ChevronRight, Code2, Crown, Download, FileCode2, Folder, Globe2, Menu, Plus, Save, Smartphone, Sparkles, X } from "lucide-react";
 import { generateBrowserWebsite } from "./browserGenerator";
-import { generateUniversalProject } from "./universalProjectGenerator";
+import { generateUniversalProject, isLegacyTemplatePrompt } from "./universalProjectGenerator";
 const CodeEditor = lazy(() => import("./CodeEditor"));
 
 type FileItem = { name: string; path: string; language: string; content: string };
@@ -118,7 +118,7 @@ export default function App() {
     if (mode === "modify") { setAiReply("Offline mode mein AI-based code rewriting available nahi. Existing code editor mein manually edit karein; aapki changes automatically save hongi."); return; }
     setBusy(true);
     try {
-      const legacySupported = /\b(calculator|calculater|calc|to.?do|task list|task manager|notes?\s*(manager|app|organizer)?|note.?taking)\b/i.test(prompt);
+      const legacySupported = isLegacyTemplatePrompt(prompt);
       if (legacySupported) {
         const generated = generateBrowserWebsite(project, prompt);
         setFiles(generated); setActivePath(generated[0].path); setCode(generated[0].content);
