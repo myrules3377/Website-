@@ -1,430 +1,216 @@
-// @ts-nocheck
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
-const CodeEditor = lazy(() => import("./CodeEditor"));
-import { generateBrowserWebsite } from "./browserGenerator";
 import { strToU8, zipSync } from "fflate";
-import { Activity, Bot, ChevronDown, ChevronRight, Code2, Crown, Download, FileCode2, Folder, FolderPlus, Github, Globe2, LayoutDashboard, Menu, Play, Plus, RefreshCw, Search, Settings2, Smartphone, Sparkles, TerminalSquare } from "lucide-react";
+import { Activity, ChevronDown, ChevronRight, Code2, Crown, Download, FileCode2, Folder, Github, Globe2, Menu, Plus, Save, Smartphone, Sparkles } from "lucide-react";
+import { generateBrowserWebsite } from "./browserGenerator";
+const CodeEditor = lazy(() => import("./CodeEditor"));
 
 type FileItem = { name: string; path: string; language: string; content: string };
-type Target = "web" | "python" | "android" | "fullstack" | "desktop";
-type AssistAction = "explain" | "analyze" | "debug" | "dependencies";
-type Project = { name: string; path: string; file_count: number };
 type WorkspaceTab = { id: string; name: string };
-const DEFAULT_ENGINE = "http://127.0.0.1:8765";
-const STORAGE_KEY = "my-own-ai-code-studio-v2";
+const STORAGE_KEY = "my-own-ai-code-studio-offline-v1";
+const SAVED_KEY = STORAGE_KEY + ":saved-projects";
 const starterFiles: FileItem[] = [
-  { name: "index.html", path: "src/index.html", language: "html", content: '<main class="hero">\n  <h1>Hello, Code Studio</h1>\n  <p>Your project starts here.</p>\n</main>' },
-  { name: "app.js", path: "src/app.js", language: "javascript", content: 'const greeting = "Hello from your workspace";\nconsole.log(greeting);' },
-  { name: "style.css", path: "src/style.css", language: "css", content: 'body {\n  margin: 0;\n  font-family: system-ui, sans-serif;\n  background: #090b10;\n  color: #f5f7fb;\n}' }
+  { name: "index.html", path: "src/index.html", language: "html", content: '<main class="hero">\n  <h1>Welcome to VIP Code Studio</h1>\n  <p>Choose an offline template or edit this file.</p>\n</main>' },
+  { name: "app.js", path: "src/app.js", language: "javascript", content: 'console.log("VIP Code Studio is ready.");' },
+  { name: "style.css", path: "src/style.css", language: "css", content: 'body { margin: 0; font-family: system-ui, sans-serif; }' }
 ];
-const languageFor = (path: string) => path.endsWith(".py") ? "python" : path.endsWith(".css") ? "css" : path.endsWith(".html") || path.endsWith(".htm") ? "html" : path.endsWith(".json") ? "json" : "javascript";
-
-function readDraft() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const saved = JSON.parse(raw) as { files?: FileItem[]; project?: string; projectContext?: string };
-      if (Array.isArray(saved.files) && saved.files.length) return { files: saved.files, project: saved.project || "My First Project", projectContext: saved.projectContext || "" };
-    }
-  } catch { /* Ignore an invalid local draft and start with a clean workspace. */ }
-  return { files: starterFiles, project: "My First Project", projectContext: "" };
-}
+const languageFor = (path: string) => path.endsWith(".py") ? "python" : path.endsWith(".css") ? "css" : path.endsWith(".html") || path.endsWith(".htm") ? "html" : path.endsWith(".json") ? "json" : path.endsWith(".md") ? "markdown" : "javascript";
+const safeRead = (key: string, fallback: any) => { try { const value = JSON.parse(localStorage.getItem(key) || "null"); return value ?? fallback; } catch { return fallback; } };
+const safeWrite = (key: string, value: unknown) => { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; } };
 
 export default function App() {
-  const [draft] = useState(readDraft);
-  const [workspaceTabs, setWorkspaceTabs] = useState<WorkspaceTab[]>(() => { try { const saved = JSON.parse(localStorage.getItem(STORAGE_KEY + ":tabs") || "[]"); return Array.isArray(saved) && saved.length ? saved : [{ id: "workspace-1", name: "My First Project" }]; } catch { return [{ id: "workspace-1", name: "My First Project" }]; } });
-  const [activeWorkspaceId, setActiveWorkspaceId] = useState(() => { try { return localStorage.getItem(STORAGE_KEY + ":active-tab") || "workspace-1"; } catch { return "workspace-1"; } });
-  const [uiLanguage, setUiLanguage] = useState<"roman" | "en" | "ur">(() => (localStorage.getItem("studio-ui-language") as "roman" | "en" | "ur") || "roman");
-  const copy = {
-    roman: { explorer:"PROJECT EXPLORER", save:"Save draft", export:"Export ZIP", saveLocal:"Save project locally", workbench:"AI WORKBENCH", build:"Build project", improve:"Improve project", edit:"Edit current file", askAI:"Ask AI", working:"Kaam ho raha hai…", language:"Zaban" },
-    en: { explorer:"PROJECT EXPLORER", save:"Save draft", export:"Export ZIP", saveLocal:"Save project locally", workbench:"AI WORKBENCH", build:"Build project", improve:"Improve project", edit:"Edit current file", askAI:"Ask AI", working:"Working…", language:"Language" },
-    ur: { explorer:"پروجیکٹ ایکسپلورر", save:"ڈرافٹ محفوظ کریں", export:"ZIP برآمد کریں", saveLocal:"پروجیکٹ محفوظ کریں", workbench:"اے آئی ورک بینچ", build:"پروجیکٹ بنائیں", improve:"پروجیکٹ بہتر کریں", edit:"موجودہ فائل میں ترمیم", askAI:"اے آئی سے پوچھیں", working:"کام جاری ہے…", language:"زبان" }
-  }[uiLanguage];
-  const setLanguage = (value: "roman" | "en" | "ur") => { setUiLanguage(value); localStorage.setItem("studio-ui-language", value); };
-
-  const [files, setFiles] = useState<FileItem[]>(draft.files);
-  const [activePath, setActivePath] = useState(draft.files[0].path);
-  const [code, setCode] = useState(draft.files[0].content);
-  const [project, setProject] = useState(draft.project);
-  const [projectContext, setProjectContext] = useState(draft.projectContext);
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [prompt, setPrompt] = useState("");
-  const [target, setTarget] = useState<Target>("web");
-  const [mode, setMode] = useState<"create" | "modify">("create");
-  const [assistAction, setAssistAction] = useState<AssistAction>("analyze");
-  const [aiReply, setAiReply] = useState("Write what you want to build. The request is sent only to the local model configured on your own device.");
-  const [busy, setBusy] = useState(false);
-  const [chatMessages, setChatMessages] = useState<{role:"user"|"assistant";text:string}[]>([]);
-  const [showAi, setShowAi] = useState(true);
+  const [workspaceTabs, setWorkspaceTabs] = useState<WorkspaceTab[]>(() => safeRead(STORAGE_KEY + ":tabs", [{ id: "workspace-1", name: "My First Project" }]));
+  const [activeWorkspaceId, setActiveWorkspaceId] = useState(() => localStorage.getItem(STORAGE_KEY + ":active") || "workspace-1");
+  const initial = safeRead(STORAGE_KEY + ":workspace:" + (localStorage.getItem(STORAGE_KEY + ":active") || "workspace-1"), null) || safeRead(STORAGE_KEY + ":draft", { files: starterFiles, activePath: starterFiles[0].path, code: starterFiles[0].content, project: "My First Project", prompt: "", mode: "create", chatMessages: [] });
+  const [files, setFiles] = useState<FileItem[]>(Array.isArray(initial.files) ? initial.files : starterFiles);
+  const [activePath, setActivePath] = useState(initial.activePath || starterFiles[0].path);
+  const [code, setCode] = useState(initial.code ?? starterFiles[0].content);
+  const [project, setProject] = useState(initial.project || "My First Project");
+  const [prompt, setPrompt] = useState(initial.prompt || "");
+  const [mode, setMode] = useState<"create" | "modify">(initial.mode || "create");
+  const [uiLanguage, setUiLanguage] = useState<"roman" | "en" | "ur">(() => (localStorage.getItem("studio-ui-language") as any) || "roman");
   const [showFiles, setShowFiles] = useState(true);
   const [preview, setPreview] = useState(false);
-  const [engine, setEngine] = useState("Checking engine connection…");
-  const [engineBase, setEngineBase] = useState(() => localStorage.getItem("studio-engine-url") || DEFAULT_ENGINE);
-  const [engineMode, setEngineMode] = useState<"online" | "offline" | "auto">(() => (localStorage.getItem("studio-engine-mode") as "online" | "offline" | "auto") || "auto");
-  const active = files.find(f => f.path === activePath) ?? files[0];
-  const groups = useMemo(() => files.reduce<Record<string, FileItem[]>>((acc, file) => {
-    const group = file.path.includes("/") ? file.path.split("/")[0] : "root";
-    (acc[group] ??= []).push(file);
-    return acc;
-  }, {}), [files]);
+  const [busy, setBusy] = useState(false);
+  const [aiReply, setAiReply] = useState("Offline workspace tayyar hai. Supported local templates se website banayein, ya files ko manually edit karein.");
+  const [chatMessages, setChatMessages] = useState<{role:"user"|"assistant";text:string}[]>(initial.chatMessages || []);
+  const [savedProjects, setSavedProjects] = useState<Record<string, FileItem[]>>(() => safeRead(SAVED_KEY, {}));
+  const copy = {
+    roman: { explorer:"PROJECT EXPLORER", save:"Save draft", export:"ZIP", workbench:"OFFLINE WORKBENCH", build:"Build offline project", working:"Kaam ho raha hai…", language:"Zaban" },
+    en: { explorer:"PROJECT EXPLORER", save:"Save draft", export:"ZIP", workbench:"OFFLINE WORKBENCH", build:"Build offline project", working:"Working…", language:"Language" },
+    ur: { explorer:"پروجیکٹ ایکسپلورر", save:"ڈرافٹ محفوظ کریں", export:"ZIP", workbench:"آف لائن ورک بینچ", build:"آف لائن پروجیکٹ بنائیں", working:"کام جاری ہے…", language:"زبان" }
+  }[uiLanguage];
+  const active = files.find(file => file.path === activePath) || files[0];
+  const groups = useMemo(() => files.reduce<Record<string, FileItem[]>>((acc, file) => { const group = file.path.includes("/") ? file.path.split("/")[0] : "root"; (acc[group] ??= []).push(file); return acc; }, {}), [files]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY + ":workspace:" + activeWorkspaceId, JSON.stringify({ files, activePath, code, project, projectContext, prompt, target, mode, chatMessages }));
-      localStorage.setItem(STORAGE_KEY + ":tabs", JSON.stringify(workspaceTabs));
-      localStorage.setItem(STORAGE_KEY + ":active-tab", activeWorkspaceId);
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ files, project, projectContext }));
-    } catch { setAiReply("Browser storage is full. Save your project to the local engine."); }
-  }, [files, activePath, code, project, projectContext, prompt, target, mode, chatMessages, activeWorkspaceId, workspaceTabs]);
+    const snapshot = { files, activePath, code, project, prompt, mode, chatMessages };
+    const ok = safeWrite(STORAGE_KEY + ":workspace:" + activeWorkspaceId, snapshot);
+    safeWrite(STORAGE_KEY + ":draft", snapshot);
+    safeWrite(STORAGE_KEY + ":tabs", workspaceTabs);
+    try { localStorage.setItem(STORAGE_KEY + ":active", activeWorkspaceId); } catch {}
+    if (!ok) setAiReply("Browser storage full hai. ZIP export karke backup bana lein.");
+  }, [files, activePath, code, project, prompt, mode, chatMessages, activeWorkspaceId, workspaceTabs]);
 
   useEffect(() => {
-    setWorkspaceTabs(old => {
-      const current = old.find(tab => tab.id === activeWorkspaceId);
-      if (!current || current.name === (project || "Untitled project")) return old;
-      return old.map(tab => tab.id === activeWorkspaceId ? { ...tab, name: project || "Untitled project" } : tab);
-    });
+    setWorkspaceTabs(old => old.map(tab => tab.id === activeWorkspaceId && tab.name !== (project || "Untitled project") ? { ...tab, name: project || "Untitled project" } : tab));
   }, [project, activeWorkspaceId]);
 
-  function saveCurrentWorkspaceSnapshot() {
-    try {
-      localStorage.setItem(STORAGE_KEY + ":workspace:" + activeWorkspaceId, JSON.stringify({ files, activePath, code, project, projectContext, prompt, target, mode, chatMessages }));
-    } catch { setAiReply("Browser storage is full. Export this project as ZIP."); }
+  function snapshotCurrent() {
+    safeWrite(STORAGE_KEY + ":workspace:" + activeWorkspaceId, { files, activePath, code, project, prompt, mode, chatMessages });
   }
-  function createNewTab() {
-    saveCurrentWorkspaceSnapshot();
+  function newWorkspace() {
+    snapshotCurrent();
     const id = "workspace-" + Date.now().toString(36);
     setWorkspaceTabs(old => [...old, { id, name: "New Project" }]);
-    setActiveWorkspaceId(id);
-    setProject("New Project"); setFiles([]); setProjectContext(""); setActivePath(""); setCode("");
-    setPrompt(""); setTarget("web"); setMode("create"); setChatMessages([]);
-    setAiReply("New independent workspace ready. Apna prompt likhein aur Build project dabayein.");
-    setPreview(false);
+    setActiveWorkspaceId(id); setProject("New Project"); setFiles([]); setActivePath(""); setCode(""); setPrompt(""); setMode("create"); setChatMessages([]);
+    setAiReply("Naya offline workspace tayyar hai."); setPreview(false);
   }
-  function switchWorkspaceTab(id: string) {
+  function switchWorkspace(id: string) {
     if (id === activeWorkspaceId) return;
-    saveCurrentWorkspaceSnapshot();
-    let saved: any = null;
-    try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY + ":workspace:" + id) || "null"); } catch { saved = null; }
+    snapshotCurrent();
+    const saved = safeRead(STORAGE_KEY + ":workspace:" + id, null);
     setActiveWorkspaceId(id);
-    if (saved) {
-      setFiles(Array.isArray(saved.files) ? saved.files : []);
-      setActivePath(saved.activePath || ""); setCode(saved.code || "");
-      setProject(saved.project || "New Project"); setProjectContext(saved.projectContext || "");
-      setPrompt(saved.prompt || ""); setTarget(saved.target || "web"); setMode(saved.mode || "create");
-      setChatMessages(Array.isArray(saved.chatMessages) ? saved.chatMessages : []);
-      setAiReply("Workspace restored. Is project ka data alag محفوظ hai.");
-    } else {
-      setFiles([]); setActivePath(""); setCode(""); setProject("New Project"); setProjectContext("");
-      setPrompt(""); setTarget("web"); setMode("create"); setChatMessages([]);
-      setAiReply("New independent workspace ready.");
-    }
-    setPreview(false);
+    setFiles(saved?.files || []); setActivePath(saved?.activePath || ""); setCode(saved?.code || ""); setProject(saved?.project || "New Project");
+    setPrompt(saved?.prompt || ""); setMode(saved?.mode || "create"); setChatMessages(saved?.chatMessages || []);
+    setAiReply("Workspace is device se restore ho gaya."); setPreview(false);
   }
-  function closeWorkspaceTab(id: string) {
+  function closeWorkspace(id: string) {
     if (workspaceTabs.length <= 1) { setAiReply("Kam az kam ek workspace tab khula rehna chahiye."); return; }
     const remaining = workspaceTabs.filter(tab => tab.id !== id);
-    if (id === activeWorkspaceId) {
-      const next = remaining.find(tab => tab.id !== id) || remaining[0];
-      switchWorkspaceTab(next.id);
-    }
+    if (id === activeWorkspaceId) switchWorkspace(remaining[0].id);
     try { localStorage.removeItem(STORAGE_KEY + ":workspace:" + id); } catch {}
     setWorkspaceTabs(remaining);
   }
-  async function api(path: string, init?: RequestInit, timeoutMs = 30000) {
-    const response = await fetch(`${engineBase.replace(/\/$/, "")}${path}`, { ...init, signal: AbortSignal.timeout(timeoutMs) });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.detail || `Request failed (${response.status})`);
-    return data;
+  function createProject() {
+    const name = project.trim() || "New Project";
+    setProject(name); setFiles([]); setActivePath(""); setCode(""); setMode("create");
+    setAiReply("Local project workspace create ho gaya. Ab supported offline template select karke build karein.");
   }
-  async function refreshProjects() {
-    const data = await api("/projects");
-    setProjects(data.projects || []);
+  function saveProject() {
+    if (!files.length) { setAiReply("Save karne se pehle project build karein ya files add karein."); return; }
+    const updated = { ...savedProjects, [project || "My First Project"]: files.map(file => file.path === activePath ? { ...file, content: code } : file) };
+    setSavedProjects(updated);
+    if (safeWrite(SAVED_KEY, updated)) setAiReply("Project isi device ke browser storage mein save ho gaya. Internet ya backend ki zaroorat nahi.");
+    else setAiReply("Browser storage full hai. ZIP export use karein.");
   }
-  async function checkEngine() {
-    try {
-      const data = await api("/runtime/status");
-      const owned = data.owned_model || {};
-      if (data.generation_ready) {
-        setEngine("Original model verified · generation ready");
-      } else if (owned.ready) {
-        setEngine("Original model verified · model server offline");
-      } else if (data.compatible_model_server_connected) {
-        setEngine("Model server found · owned weights not verified");
-      } else {
-        setEngine("Engine connected · original model not installed");
-      }
-      await refreshProjects();
-    } catch { setEngine("Local engine disconnected"); }
-  }
-  useEffect(() => { void checkEngine(); }, []);
-
-  async function createProject() {
-    const name = project.trim();
-    if (!name) { setAiReply("Enter a project name first."); return; }
-    setBusy(true);
-    try {
-      const data = await api("/projects", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) });
-      setProject(data.name);
-      setFiles([]);
-      setProjectContext("");
-      setActivePath("");
-      setCode("");
-      await refreshProjects();
-      setAiReply(`Workspace “${data.name}” created. Describe the app and choose Build project.`);
-    } catch (e) { setAiReply(e instanceof Error ? e.message : "Could not create the project."); }
-    finally { setBusy(false); }
-  }
-  async function loadProject(name: string) {
-    if (!name) return;
-    setBusy(true);
-    try {
-      const [data, contextData] = await Promise.all([api(`/projects/${encodeURIComponent(name)}/files`), api(`/projects/${encodeURIComponent(name)}/context`)]);
-      const loaded: FileItem[] = data.files.filter((file: { path: string }) => file.path !== ".studio-context.md").map((file: { path: string; content: string }) => ({ name: file.path.split("/").pop() || file.path, path: file.path, language: languageFor(file.path), content: file.content }));
-      setProject(data.project_name);
-      setProjectContext(contextData.content || "");
-      setFiles(loaded);
-      setActivePath(loaded[0]?.path || "");
-      setCode(loaded[0]?.content || "");
-      setMode("modify");
-      setAiReply(`Loaded ${data.file_count} files from “${data.project_name}”. You can edit them or ask the local AI to improve this project.`);
-      if (window.matchMedia("(max-width: 600px)").matches) setShowFiles(true);
-    } catch (e) { setAiReply(e instanceof Error ? e.message : "Could not load the project."); }
-    finally { setBusy(false); }
-  }
-  async function saveProject() {
-    const current = files.map(f => f.path === activePath ? { ...f, content: code } : f);
-    if (!current.length) { setAiReply("There are no files to save yet. Build a project first."); return; }
-    setBusy(true);
-    try {
-      const data = await api(`/projects/${encodeURIComponent(project)}/files`, {
-        method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ files: current.map(({ path, content }) => ({ path, content })) })
-      });
-      await api(`/projects/${encodeURIComponent(project)}/context`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ content: projectContext }) });
-      setFiles(current);
-      setMode("modify");
-      await refreshProjects();
-      setAiReply(`Saved ${data.file_count} files (${Math.ceil(data.total_bytes / 1024)} KB) in local project “${project}”.`);
-    } catch (e) { setAiReply(e instanceof Error ? e.message : "Could not save the project."); }
-    finally { setBusy(false); }
-  }
-  async function generateProject() {
-    if (prompt.trim().length < 8) { setAiReply("Describe your application in at least 8 characters."); return; }
-    if (mode === "modify" && !files.length) { setAiReply("Load a saved project before using Improve project."); return; }
-    const submittedPrompt = prompt.trim();
-    const localWebTemplateSupported = target === "web" && mode === "create" && /\\b(calculator|calculater|calc|to.?do|task list|task manager|notes?\\s*(manager|app|organizer)?|note.?taking)\\b/i.test(submittedPrompt);
-    setChatMessages(old => [...old, { role: "user", text: submittedPrompt }]);
-    setBusy(true);
-    setAiReply(engineMode === "offline" ? "Offline local generator is checking supported project templates…" : "Request received. Connecting to the selected AI engine…");
-    const applyFiles = (items: FileItem[], message: string) => {
-      setFiles(items); setActivePath(items[0].path); setCode(items[0].content);
-      setProject(project || "My First Project"); setMode("modify"); setAiReply(message); setPrompt("");
-    };
-    const makeOffline = () => {
-      if (!localWebTemplateSupported) {
-        setAiReply("Offline mode is active, but this prompt is not covered by the installed local templates. Full offline AI model generation is not installed on this device yet. Switch to Online or Auto mode, or use a supported Calculator / To-Do / Notes Manager template.");
-        return false;
-      }
-      const generated = generateBrowserWebsite(project, submittedPrompt);
-      applyFiles(generated, "Created with the built-in offline template generator. This is local rule-based generation, not a downloaded AI model. Review and test the files before exporting.");
-      return true;
-    };
-    try {
-      if (engineMode === "offline") {
-        makeOffline();
-        return;
-      }
-      try {
-        const data = await api("/generate-project", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ prompt: submittedPrompt, project_name: project, target, mode, project_context: projectContext, existing_files: files.map(f => ({ path: f.path, content: f.path === activePath ? code : f.content })) })
-        }, 250000);
-        const generated: FileItem[] = data.files.map((file: { path: string; content: string }) => ({ name: file.path.split("/").pop() || file.path, path: file.path, language: languageFor(file.path), content: file.content }));
-        applyFiles(generated, `Online model prepared ${data.file_count} files (${Math.ceil(data.total_bytes / 1024)} KB). ${data.summary} Review them, then tap Save project locally.`);
-      } catch (onlineError) {
-        if (engineMode === "auto" && makeOffline()) return;
-        throw onlineError;
-      }
-    } catch (e) {
-      const detail = e instanceof Error ? e.message : "Unknown generation error.";
-      setAiReply("Online AI engine could not complete this request. No generic landing page was substituted. Check the backend URL and model connection in Engine connection settings. Details: " + detail);
-    } finally { setBusy(false); }
-  }
-  async function askAssistant() {
-    if (!prompt.trim()) { setAiReply("Enter a question or describe the problem first."); return; }
-    if (!files.length) { setAiReply("Open or generate a project first."); return; }
-    setBusy(true);
-    setAiReply("The local model is reviewing your project context…");
-    try {
-      const data = await api("/assist", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: assistAction, prompt, target, project_context: projectContext, files: files.map(f => ({ path: f.path, content: f.path === activePath ? code : f.content })) })
-      }, 250000);
-      setAiReply(data.answer);
-      setPrompt("");
-    } catch (e) { setAiReply(e instanceof Error ? e.message : "Project assistance failed."); }
-    finally { setBusy(false); }
-  }
-  async function validateProject() {
-    if (!files.length) { setAiReply("Open or generate a project before checking syntax."); return; }
-    setBusy(true);
-    setAiReply("Running safe static syntax checks. Project code will not be executed…");
-    try {
-      const current = files.map(file => ({ path: file.path, content: file.path === activePath ? code : file.content }));
-      const data = await api("/validate", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ files: current.map(({ path, content }) => ({ path, content })) })
-      });
-      const report = (data.checks || []).map((item: { path: string; status: string; message: string }) => `${item.status.toUpperCase()}: ${item.path} — ${item.message}`).join("\\n");
-      setAiReply(`Static check complete: ${data.passed} passed, ${data.failed} failed, ${data.skipped} skipped. No code was executed.\\n\\n${report}\\n\\n${data.note}`);
-    } catch (e) { setAiReply(e instanceof Error ? e.message : "Static validation failed."); }
-    finally { setBusy(false); }
-  }
-  async function exportProject() {
-    if (!files.length) { setAiReply("There are no project files to export."); return; }
-    try {
-      const current = files.map(file => file.path === activePath ? { ...file, content: code } : file);
-      const archive = zipSync(Object.fromEntries(current.map(file => [file.path, strToU8(file.content)])));
-      const blob = new Blob([archive.buffer as ArrayBuffer], { type: "application/zip" });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a"); link.href = url;
-      link.download = (project.replace(/[^A-Za-z0-9._-]/g, "-") || "project") + ".zip";
-      document.body.appendChild(link); link.click(); link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 2000);
-      setAiReply("ZIP downloaded directly in this browser. " + current.length + " files included.");
-    } catch (e) { setAiReply(e instanceof Error ? e.message : "ZIP export failed."); }
-  }
-  async function editCurrentFile() {
-    if (!prompt.trim() || !active) return;
-    setBusy(true);
-    try {
-      const data = await api("/generate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt, language: active.language, current_file: active.path, current_code: code }) }, 250000);
-      setCode(data.code);
-      setAiReply("The local model returned an updated file. Review it, then save the project.");
-      setPrompt("");
-    } catch (e) { setAiReply(e instanceof Error ? e.message : "Could not edit this file."); }
-    finally { setBusy(false); }
-  }
-  function selectFile(file: FileItem) {
-    setActivePath(file.path); setCode(file.content);
-    if (window.matchMedia("(max-width: 600px)").matches) setShowFiles(false);
+  function loadProject(name: string) {
+    const loaded = savedProjects[name];
+    if (!loaded) return;
+    setProject(name); setFiles(loaded); setActivePath(loaded[0]?.path || ""); setCode(loaded[0]?.content || ""); setMode("modify");
+    setAiReply("Saved project device se load ho gaya.");
   }
   function saveDraft() {
-    setFiles(old => old.map(f => f.path === activePath ? { ...f, content: code } : f));
-    setAiReply("Current file saved in this browser draft. Use Save project locally to persist it to your device workspace.");
+    setFiles(old => old.map(file => file.path === activePath ? { ...file, content: code } : file));
+    setAiReply("Draft automatically is device par save ho raha hai.");
   }
   function addFile() {
-    const name = window.prompt("New file path (example: src/new.ts)");
-    if (!name?.trim()) return;
-    const path = name.trim().replace(/^\/+/, "");
-    if (files.some(f => f.path === path)) { setAiReply("A file with that path already exists."); return; }
-    if (path.split("/").some(part => !part || part === "." || part === "..")) { setAiReply("Use a safe relative file path."); return; }
+    const raw = window.prompt("New file path (example: src/new.js)");
+    if (!raw?.trim()) return;
+    const path = raw.trim().replace(/^\/+/, "");
+    if (files.some(file => file.path === path) || path.split("/").some(part => !part || part === "." || part === "..")) { setAiReply("File path invalid hai ya pehle se mojood hai."); return; }
     const file = { name: path.split("/").pop()!, path, language: languageFor(path), content: "" };
     setFiles(old => [...old, file]); setActivePath(path); setCode("");
   }
+  function selectFile(file: FileItem) { setActivePath(file.path); setCode(file.content); if (window.matchMedia("(max-width: 600px)").matches) setShowFiles(false); }
+  function generateProject() {
+    if (prompt.trim().length < 8) { setAiReply("Kam az kam 8 characters mein apna project idea likhein."); return; }
+    if (mode === "modify") { setAiReply("Offline mode mein AI-based code rewriting available nahi. Existing code editor mein manually edit karein; aapki changes automatically save hongi."); return; }
+    const supported = /\b(calculator|calculater|calc|to.?do|task list|task manager|notes?\s*(manager|app|organizer)?|note.?taking)\b/i.test(prompt);
+    if (!supported) { setAiReply("Yeh prompt abhi built-in offline templates mein available nahi. Filhal Calculator, To-Do aur Premium Notes Manager templates supported hain. Koi generic landing page generate nahi kiya gaya."); return; }
+    setBusy(true);
+    try {
+      const generated = generateBrowserWebsite(project, prompt);
+      setFiles(generated); setActivePath(generated[0].path); setCode(generated[0].content); setMode("modify");
+      setChatMessages(old => [...old, { role: "user", text: prompt }]);
+      setAiReply("Project browser ke andar offline template se generate ho gaya. Files edit, preview, save aur ZIP export kar sakte hain.");
+      setPrompt("");
+    } catch (error) { setAiReply(error instanceof Error ? error.message : "Offline template generation fail ho gayi."); }
+    finally { setBusy(false); }
+  }
+  function analyzeProject() {
+    if (!files.length) { setAiReply("Pehle project build ya open karein."); return; }
+    const current = files.map(file => file.path === activePath ? { ...file, content: code } : file);
+    const empty = current.filter(file => !file.content.trim()).map(file => file.path);
+    const html = current.filter(file => /\.html?$/i.test(file.path)).length;
+    const js = current.filter(file => /\.js$/i.test(file.path)).length;
+    const css = current.filter(file => /\.css$/i.test(file.path)).length;
+    setAiReply("Local project analysis (no network): " + current.length + " files. HTML: " + html + ", CSS: " + css + ", JavaScript: " + js + ". " + (empty.length ? "Empty files: " + empty.join(", ") : "No empty files found.") + " This is a basic file audit, not AI code review.");
+  }
+  function validateProject() {
+    if (!files.length) { setAiReply("Pehle project build karein."); return; }
+    const current = files.map(file => file.path === activePath ? { ...file, content: code } : file);
+    const issues = current.filter(file => !file.content.trim()).map(file => file.path + " is empty");
+    const htmlFiles = current.filter(file => /\.html?$/i.test(file.path));
+    htmlFiles.forEach(file => { if (!/<!doctype\s+html/i.test(file.content)) issues.push(file.path + " is missing a doctype declaration"); });
+    setAiReply(issues.length ? "Basic offline checks found: " + issues.join("; ") : "Basic offline checks passed: no empty files and HTML doctype declarations are present where applicable. This is not a full compiler or runtime test.");
+  }
+  function exportProject() {
+    if (!files.length) { setAiReply("Export karne ke liye pehle project banayein."); return; }
+    const current = files.map(file => file.path === activePath ? { ...file, content: code } : file);
+    const archive = zipSync(Object.fromEntries(current.map(file => [file.path, strToU8(file.content)])));
+    const blob = new Blob([archive], { type: "application/zip" });
+    const url = URL.createObjectURL(blob); const link = document.createElement("a");
+    link.href = url; link.download = (project.replace(/[^A-Za-z0-9._-]/g, "-") || "project") + ".zip";
+    document.body.appendChild(link); link.click(); link.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+    setAiReply("ZIP file is device par download ho gayi. " + current.length + " files included.");
+  }
   const previewFiles = files.map(file => file.path === activePath ? { ...file, content: code } : file);
-  const previewHtmlFile = previewFiles.find(file => file.path === activePath && /\.html?$/i.test(file.path))
-    || previewFiles.find(file => /(^|\/)index\.html?$/i.test(file.path))
-    || previewFiles.find(file => /\.html?$/i.test(file.path));
-  const previewCssFile = previewFiles.find(file => /\.css$/i.test(file.path));
-  const previewJsFile = previewFiles.find(file => /\.js$/i.test(file.path));
-  const previewDoc = previewHtmlFile ? (() => {
-    let documentText = previewHtmlFile.content
-      .replace(/<link\b[^>]*href=["'][^"']+\.css(?:\?[^"']*)?["'][^>]*>/gi, "")
-      .replace(/<script\b[^>]*src=["'][^"']+\.js(?:\?[^"']*)?["'][^>]*>\s*<\/script>/gi, "");
-    const styleTag = previewCssFile ? "<style>" + previewCssFile.content.replace(/<\/style/gi, "<\\/style") + "</style>" : "";
-    const scriptTag = previewJsFile ? "<script>" + previewJsFile.content.replace(/<\/script/gi, "<\\/script") + "</script>" : "";
-    documentText = documentText.includes("</head>") ? documentText.replace("</head>", styleTag + "</head>") : styleTag + documentText;
-    documentText = documentText.includes("</body>") ? documentText.replace("</body>", scriptTag + "</body>") : documentText + scriptTag;
-    return documentText;
-  })() : '<main style="font-family:system-ui;padding:24px;color:#111"><h2>Live preview</h2><p>Add an HTML file to preview your page.</p></main>';
+  const htmlFile = previewFiles.find(file => file.path === activePath && /\.html?$/i.test(file.path)) || previewFiles.find(file => /(^|\/)index\.html?$/i.test(file.path)) || previewFiles.find(file => /\.html?$/i.test(file.path));
+  const cssFile = previewFiles.find(file => /\.css$/i.test(file.path));
+  const jsFile = previewFiles.find(file => /\.js$/i.test(file.path));
+  let previewDoc = htmlFile?.content || '<main style="font-family:system-ui;padding:24px;color:#111"><h2>Live preview</h2><p>Add an HTML file to preview.</p></main>';
+  if (htmlFile) {
+    previewDoc = previewDoc.replace(/<link\b[^>]*href=["'][^"']+\.css(?:\?[^"']*)?["'][^>]*>/gi, "").replace(/<script\b[^>]*src=["'][^"']+\.js(?:\?[^"']*)?["']>\s*<\/script>/gi, "");
+    const styleTag = cssFile ? "<style>" + cssFile.content.replace(/<\/style/gi, "<\\/style") + "</style>" : "";
+    const scriptTag = jsFile ? "<script>" + jsFile.content.replace(/<\/script/gi, "<\\/script") + "</script>" : "";
+    previewDoc = previewDoc.includes("</head>") ? previewDoc.replace("</head>", styleTag + "</head>") : styleTag + previewDoc;
+    previewDoc = previewDoc.includes("</body>") ? previewDoc.replace("</body>", scriptTag + "</body>") : previewDoc + scriptTag;
+  }
 
   return <div className="app-shell">
     <header className="topbar">
       <div className="brand-mark vip-mark"><Crown size={20}/><span>VIP</span></div>
-      <div className="brand-copy"><strong>MY OWN <i className="vip-word">VIP</i><span> / AI CODE STUDIO</span></strong><small>YOUR PRIVATE DEVELOPMENT WORKSPACE</small></div>
+      <div className="brand-copy"><strong>MY OWN <i className="vip-word">VIP</i><span> / AI CODE STUDIO</span></strong><small>YOUR PRIVATE OFFLINE DEVELOPMENT WORKSPACE</small></div>
       <div className="top-spacer"/>
-      <div className="engine-status"><i className={engine.includes("connected") || engine.includes("ready") ? "status-dot online" : "status-dot"}/><span>{engine}</span><button onClick={() => void checkEngine()} title="Check engine"><RefreshCw size={14}/></button></div>
-      <div className="language-control"><span>{copy.language}</span><select value={uiLanguage} onChange={e => setLanguage(e.target.value as "roman" | "en" | "ur")} aria-label="Interface language"><option value="roman">Roman Urdu</option><option value="en">English</option><option value="ur">اردو</option></select></div>
-      <button className="new-workspace-top" onClick={createNewTab} title="Open a separate project workspace"><Plus size={15}/> New tab</button>
-      <a className="github-link" href="https://github.com/myrules3377/Website-" target="_blank" rel="noreferrer"><Github size={16}/> GitHub</a>
+      <div className="engine-status"><i className="status-dot online"/><span>Offline mode · On this device</span></div>
+      <div className="language-control"><span>{copy.language}</span><select value={uiLanguage} onChange={event => { setUiLanguage(event.target.value as any); localStorage.setItem("studio-ui-language", event.target.value); }} aria-label="Interface language"><option value="roman">Roman Urdu</option><option value="en">English</option><option value="ur">اردو</option></select></div>
+      <button className="new-workspace-top" onClick={newWorkspace} title="New workspace"><Plus size={15}/> New tab</button>
     </header>
-    <nav className="workspace-tabs" aria-label="Open project workspaces">
+    <nav className="workspace-tabs" aria-label="Project workspaces">
       {workspaceTabs.map(tab => <div className={tab.id === activeWorkspaceId ? "workspace-tab active" : "workspace-tab"} key={tab.id}>
-        <button className="workspace-tab-select" onClick={() => switchWorkspaceTab(tab.id)} title={tab.name}><Code2 size={13}/><span>{tab.name}</span></button>
-        {workspaceTabs.length > 1 && <button className="workspace-tab-close" onClick={() => closeWorkspaceTab(tab.id)} aria-label={"Close " + tab.name}>×</button>}
+        <button className="workspace-tab-select" onClick={() => switchWorkspace(tab.id)} title={tab.name}><Code2 size={13}/><span>{tab.name}</span></button>
+        {workspaceTabs.length > 1 && <button className="workspace-tab-close" onClick={() => closeWorkspace(tab.id)} aria-label={"Close " + tab.name}>×</button>}
       </div>)}
-      <button className="workspace-tab-add" onClick={createNewTab} aria-label="New project tab" title="New project tab"><Plus size={15}/></button>
+      <button className="workspace-tab-add" onClick={newWorkspace} aria-label="New project tab"><Plus size={15}/></button>
     </nav>
     <div className="workspace">
       {showFiles && <aside className="file-sidebar">
         <div className="side-heading"><span>{copy.explorer}</span><button onClick={addFile} title="Add file"><Plus size={15}/></button></div>
-        <div className="project-row"><Folder size={15}/><input aria-label="Project name" value={project} onChange={e => setProject(e.target.value)} /></div>
-        <div className="project-actions">
-          <button disabled={busy} onClick={() => void createProject()}><FolderPlus size={14}/> New</button>
-          <button disabled={busy} onClick={() => void refreshProjects()}><RefreshCw size={14}/> Refresh</button>
-        </div>
-        <select className="project-picker" aria-label="Open saved project" value="" onChange={e => void loadProject(e.target.value)}>
-          <option value="">Open saved project…</option>
-          {projects.map(item => <option key={item.name} value={item.name}>{item.name} ({item.file_count})</option>)}
-        </select>
-        {Object.entries(groups).map(([group, items]) => <div className="file-group" key={group}>
-          <div className="group-label"><ChevronDown size={13}/><Folder size={13}/>{group.toUpperCase()}</div>
-          {items.map(file => <button className={file.path === activePath ? "file-row selected" : "file-row"} key={file.path} onClick={() => selectFile(file)}><FileCode2 size={14}/>{file.name}</button>)}
-        </div>)}
-        {!files.length && <div className="empty-workspace"><Code2 size={24}/><p>Abhi project files nahi hain. Neeche prompt likh kar Build project dabayein.</p></div>}
-        <div className="sidebar-foot"><Smartphone size={13}/> Mobile-first workspace</div>
+        <div className="project-row"><Folder size={15}/><input aria-label="Project name" value={project} onChange={event => setProject(event.target.value)}/></div>
+        <div className="project-actions"><button onClick={createProject}><Plus size={13}/> New</button><button onClick={saveProject}><Save size={13}/> Save local</button></div>
+        <select className="project-picker" aria-label="Open saved project" value="" onChange={event => loadProject(event.target.value)}><option value="">Open saved project…</option>{Object.keys(savedProjects).map(name => <option key={name} value={name}>{name} ({savedProjects[name].length})</option>)}</select>
+        {Object.entries(groups).map(([group, items]) => <div className="file-group" key={group}><div className="group-label"><ChevronDown size={13}/><Folder size={13}/>{group.toUpperCase()}</div>{items.map(file => <button className={file.path === activePath ? "file-row selected" : "file-row"} key={file.path} onClick={() => selectFile(file)}><FileCode2 size={14}/>{file.name}</button>)}</div>)}
+        {!files.length && <div className="empty-workspace"><Code2 size={24}/><p>Prompt likhein aur supported offline template se project build karein.</p></div>}
+        <div className="sidebar-foot"><Smartphone size={13}/> Local device storage · No backend</div>
       </aside>}
       <main className="main-area">
-        <div className="project-toolbar">
-          <div className="crumb"><button className="icon-btn mobile-only" onClick={() => setShowFiles(!showFiles)}><Menu size={17}/></button><span>Project</span><ChevronRight size={13}/><b>{project || "Untitled project"}</b><ChevronRight size={13}/><span>{active?.name || "No file selected"}</span></div>
-          <div className="toolbar-actions">
-            <button className="subtle-btn" disabled={busy || !files.length} onClick={saveDraft}>Save draft</button>
-            <button className="subtle-btn" disabled={busy || !files.length} onClick={() => void saveProject()}>Save project</button>
-            <button className="subtle-btn" disabled={!files.length} onClick={() => void navigator.clipboard.writeText(code).then(() => setAiReply("Current file code copied."), () => setAiReply("Clipboard unavailable; select and copy the editor text."))}>Copy code</button><button className="subtle-btn" disabled={!files.length} onClick={() => { const text=files.map(file => "--- "+file.path+" --- "+(file.path===activePath?code:file.content)).join(" | "); if(navigator.share) void navigator.share({title:project,text}).catch(()=>{}); else void navigator.clipboard.writeText(text).then(()=>setAiReply("Project source copied for sharing.")); }}>Share</button><button className="primary-btn" disabled={busy || !files.length} onClick={() => void exportProject()}><Download size={14}/> ZIP</button>
-          </div>
+        <div className="project-toolbar"><div className="crumb"><button className="icon-btn mobile-only" onClick={() => setShowFiles(!showFiles)}><Menu size={17}/></button><span>Project</span><ChevronRight size={13}/><b>{project || "Untitled project"}</b><ChevronRight size={13}/><span>{active?.name || "No file selected"}</span></div>
+          <div className="toolbar-actions"><button className="subtle-btn" disabled={!files.length} onClick={saveDraft}>Save draft</button><button className="subtle-btn" disabled={!files.length} onClick={saveProject}>Save project</button><button className="subtle-btn" disabled={!active} onClick={() => void navigator.clipboard?.writeText(code).then(() => setAiReply("Code copied."), () => setAiReply("Clipboard permission unavailable."))}>Copy code</button><button className="primary-btn" disabled={!files.length} onClick={exportProject}><Download size={14}/> ZIP</button></div>
         </div>
         <div className="editor-tabs"><div className="tab-active"><FileCode2 size={14}/>{active?.name || "Welcome"}</div><div className="tab-fill"/><button className="subtle-btn" onClick={() => setPreview(!preview)}><Globe2 size={13}/>{preview ? "Hide preview" : "Preview"}</button></div>
-        <div className={preview ? "editor-preview split" : "editor-preview"}>
-          <section className="editor-pane">
-            {active ? <><div className="pane-label"><span><Code2 size={13}/>{active.path}</span><span>Editable source</span></div><Suspense fallback={<div className="editor-loading" role="status">Loading code editor…</div>}><CodeEditor value={code} language={active.language} onChange={setCode}/></Suspense></> :
-              <div className="empty-workspace"><Crown size={32}/><h2>MY OWN VIP CODE STUDIO</h2><p>Apna idea neeche likhein. Build project button se multi-file project generate karne ki request bhejein.</p></div>}
-          </section>
+        <div className={preview ? "editor-preview split" : "editor-preview"}><section className="editor-pane">{active ? <><div className="pane-label"><span><Code2 size={13}/>{active.path}</span><span>Editable source · Auto-saved locally</span></div><Suspense fallback={<div className="editor-loading">Loading editor…</div>}><CodeEditor value={code} language={active.language} onChange={setCode}/></Suspense></> : <div className="empty-workspace"><Crown size={32}/><h2>MY OWN VIP CODE STUDIO</h2><p>Apna idea likhein. Offline templates ke liye Build offline project dabayein.</p></div>}</section>
           {preview && <section className="preview-pane"><div className="pane-label"><span><Globe2 size={13}/>Live preview</span></div><iframe title="Project preview" sandbox="allow-scripts" srcDoc={previewDoc}/></section>}
         </div>
-        <section className="bottom-panel">
-          <div className="panel-title"><Bot size={15}/> {copy.workbench}<span className="muted">· AI coding assistant</span><span className="tab-fill"/><span className="local-pill">MODEL CONNECTION REQUIRED</span></div>
-          <div className="assistant-panel">
-            <div className="assistant-head"><div className="ai-icon"><Sparkles size={17}/></div><div><strong>Code likhwane ke liye apna prompt yahan dein</strong><small>Complete app, new feature, bug fix ya current file edit.</small></div></div>
-            <div className="conversation-feed" aria-live="polite">{chatMessages.map((message,index)=><div className={"chat-message "+message.role} key={index}><strong>{message.role === "user" ? "You" : "Code Studio"}</strong><p>{message.text}</p></div>)}{!busy && <div className="chat-message assistant"><strong>Code Studio</strong><p>{aiReply}</p></div>}{busy && <div className="chat-message assistant"><strong>Code Studio</strong><p>{aiReply}</p></div>}</div>
-            <div className="prompt-controls">
-              <label htmlFor="target-select">Platform</label>
-              <select id="target-select" value={target} onChange={e => setTarget(e.target.value as Target)}><option value="web">Website</option><option value="android">Android / Kotlin</option><option value="python">Python</option><option value="fullstack">Full-stack</option><option value="desktop">Desktop</option></select>
-              <label htmlFor="mode-select">Mode</label>
-              <select id="mode-select" value={mode} onChange={e => setMode(e.target.value as "create" | "modify")}><option value="create">New project</option><option value="modify">Modify project</option></select>
-            </div>
-            <div className="prompt-row">
-              <textarea value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="Misal: Roman Urdu mein samjho aur ek modern shopping website banao. Home, products, cart, login aur README ki files generate karo…" aria-label="AI coding prompt"/>
-              <div className="prompt-buttons">
-                <button className="primary-btn" disabled={busy} onClick={() => void generateProject()}><Sparkles size={14}/>{busy ? copy.working : copy.build}</button>
-                <button className="subtle-btn" disabled={busy || !files.length} onClick={() => {setMode("modify"); void generateProject();}}>{copy.improve}</button>
-                <button className="subtle-btn" disabled={busy || !files.length} onClick={() => void editCurrentFile()}>{copy.edit}</button>
-              </div>
-              <div className="prompt-buttons">
-                <select aria-label="Assistant action" value={assistAction} onChange={e => setAssistAction(e.target.value as AssistAction)}><option value="analyze">Analyze project</option><option value="explain">Explain code</option><option value="debug">Debug</option><option value="dependencies">Check dependencies</option></select>
-                <button className="subtle-btn" disabled={busy || !files.length} onClick={() => void askAssistant()}>{copy.askAI}</button>\n                <button className="subtle-btn" disabled={busy || !files.length} onClick={() => void validateProject()}>Check syntax</button>
-              </div>
-            </div>
-            <details className="context-details"><summary>Engine connection settings</summary>
-              <label htmlFor="engine-url">Backend API URL</label>
-              <input id="engine-url" value={engineBase} onChange={e => setEngineBase(e.target.value)} placeholder="https://your-engine.example.com" />
-              <div className="prompt-buttons"><button className="subtle-btn" onClick={() => {localStorage.setItem("studio-engine-url",engineBase.trim().replace(/\/$/,""));setAiReply("Backend URL saved in this browser. Test connection to check it.");}}>Save connection</button><button className="primary-btn" onClick={() => void checkEngine()}>Test connection</button></div>
-              <p>Online AI ke liye running backend aur compatible model server chahiye. Offline local templates phone par internet ke baghair chalte hain, lekin abhi sirf Calculator aur To-Do web templates supported hain. Full offline AI model abhi install nahi hai. Automatic mode pehle Online try karta hai, phir supported local template par fallback karta hai.</p>
-            </details>
+        <section className="bottom-panel"><div className="panel-title"><Code2 size={15}/> {copy.workbench}<span className="muted">· Local template builder</span><span className="tab-fill"/><span className="local-pill">NO INTERNET / NO BACKEND</span></div>
+          <div className="assistant-panel"><div className="assistant-head"><div className="ai-icon"><Sparkles size={17}/></div><div><strong>Apna project idea yahan likhein</strong><small>Generation supported offline templates se hoti hai. Aapki files isi device par rehti hain.</small></div></div>
+            <div className="conversation-feed" aria-live="polite">{chatMessages.map((message,index)=><div className={"chat-message "+message.role} key={index}><strong>{message.role === "user" ? "You" : "Code Studio"}</strong><p>{message.text}</p></div>)}<div className="chat-message assistant"><strong>Code Studio</strong><p>{aiReply}</p></div></div>
+            <div className="prompt-controls"><label htmlFor="target-select">Platform</label><select id="target-select" value="web" disabled><option value="web">Website · Offline</option></select><label htmlFor="mode-select">Mode</label><select id="mode-select" value={mode} onChange={event => setMode(event.target.value as any)}><option value="create">New project</option><option value="modify">Manual edit</option></select></div>
+            <div className="prompt-row"><textarea value={prompt} onChange={event => setPrompt(event.target.value)} placeholder="Misal: Create a complete Premium Notes Manager Website with search, categories, pinning and localStorage…" aria-label="Offline project prompt"/><div className="prompt-buttons"><button className="primary-btn" disabled={busy} onClick={generateProject}><Sparkles size={14}/>{busy ? copy.working : copy.build}</button><button className="subtle-btn" disabled={!files.length} onClick={analyzeProject}>Analyze project</button><button className="subtle-btn" disabled={!files.length} onClick={validateProject}>Check files</button></div></div>
+            <details className="context-details"><summary>Offline mode information</summary><p>Backend URL, HTTP/HTTPS API connection, Termux service aur online model requests remove kar diye gaye hain. Supported local templates browser mein bante hain. Full general-purpose AI model is build mein included nahi hai. Pehli website visit par browser ko app files download karni hongi; service worker cache hone ke baad Studio offline open ho sakta hai.</p></details>
           </div>
         </section>
       </main>
     </div>
-    <footer className="statusbar"><span>● VIP Coding Workspace</span><span><Activity size={12}/> {engine}</span><span className="status-spacer"/><span>{files.length} files · {mode === "create" ? "New project" : "Modify project"}</span></footer>
+    <footer className="statusbar"><span>● VIP Offline Coding Workspace</span><span><Activity size={12}/> Local storage active</span><span className="status-spacer"/><span>{files.length} files · {mode === "create" ? "New project" : "Manual edit"}</span></footer>
   </div>;
 }
