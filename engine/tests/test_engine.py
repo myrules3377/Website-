@@ -460,3 +460,32 @@ def test_owned_model_project_modify_requires_existing_files():
         "existing_files": [],
     })
     assert response.status_code == 400
+
+
+def test_owned_model_modify_preserves_unmentioned_existing_files(monkeypatch):
+    import json
+    import sys
+    import types
+
+    fake = types.ModuleType("own_model.inference")
+    fake.load_owned_model = lambda model_home, device="cpu": (
+        object(), object(), {"model_name": "test", "checkpoint": {"sha256": "c" * 64}}
+    )
+    fake.generate_text = lambda *args, **kwargs: json.dumps({
+        "project_name": "Demo",
+        "files": [{"path": "index.html", "content": "<h1>Updated</h1>"}],
+    })
+    monkeypatch.setitem(sys.modules, "own_model.inference", fake)
+    response = client.post("/own-model/project", json={
+        "prompt": "Update the homepage title but keep the helper file.",
+        "project_name": "Demo",
+        "mode": "modify",
+        "existing_files": [
+            {"path": "index.html", "content": "<h1>Old</h1>"},
+            {"path": "src/helper.js", "content": "export const safe = true;"},
+        ],
+    })
+    assert response.status_code == 200
+    files = {item["path"]: item["content"] for item in response.json()["files"]}
+    assert files["index.html"] == "<h1>Updated</h1>"
+    assert files["src/helper.js"] == "export const safe = true;"
