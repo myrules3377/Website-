@@ -175,7 +175,7 @@ A complete offline-friendly notes application built with plain HTML, CSS and Jav
 - Responsive premium white-and-gold interface
 
 ## Run
-Open `index.html` in a modern browser. No API, login, external service, package installation or internet connection is required. Notes are stored in this browser's localStorage; clearing browser site data will remove them, so export/backup important information.
+Open index.html in a modern browser. No API, login, external service, package installation or internet connection is required. Notes are stored in this browser local storage; clearing browser site data will remove them, so export/backup important information.
 
 ## Original request
 ${request}
