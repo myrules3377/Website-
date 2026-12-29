@@ -88,3 +88,6 @@ The server binds to loopback only. Keep the Termux session open while using the 
 - A real Android emulator, Android APK build pipeline, dependency installer and autonomous test runner are not part of Phase 2.
 
 See `docs/PHASE-1.md` and `docs/PHASE-2.md` for scope and verification details.
+
+## Final Master Phase — Original AI Model + Complete Studio
+The remaining project scope is consolidated into one final phase: [FINAL MASTER PHASE](docs/FINAL-MASTER-PHASE.md). It covers original model architecture and tokenizer, lawful training data, training/evaluation, multilingual coding, documentation-aware library support, safe project generation/testing/ZIP export, online inference service, Android offline inference, website integration, and release verification. The phase is **defined, not completed**; actual model weights, training, deployment, and acceptance tests must still be produced and verified.
