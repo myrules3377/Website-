@@ -82,6 +82,13 @@ class GenerateRequest(BaseModel):
     current_code: str = Field(default="", max_length=100_000)
 
 
+class OwnModelGenerateRequest(BaseModel):
+    prompt: str = Field(min_length=1, max_length=8000)
+    max_new_tokens: int = Field(default=128, ge=1, le=512)
+    temperature: float = Field(default=0.8, gt=0.0, le=2.0)
+    top_k: int = Field(default=40, ge=0, le=259)
+
+
 class ProjectGenerateRequest(BaseModel):
     project_context: str = Field(default="", max_length=20000)
     prompt: str = Field(min_length=8, max_length=12000)
@@ -242,6 +249,38 @@ async def runtime_status():
         },
         "generation_ready": owned_model_ready and server_connected,
         "note": "A compatible model server alone does not prove that model weights were trained from random initialization.",
+    }
+
+
+@app.post("/own-model/generate")
+async def generate_with_owned_model(request: OwnModelGenerateRequest):
+    """Run bounded inference only with a locally installed, hash-verified project checkpoint."""
+    try:
+        from own_model.inference import generate_text, load_owned_model
+        model, tokenizer, manifest = load_owned_model(MODEL_HOME, device="cpu")
+        output = generate_text(
+            model,
+            tokenizer,
+            request.prompt,
+            max_new_tokens=request.max_new_tokens,
+            temperature=request.temperature,
+            top_k=request.top_k,
+        )
+    except ImportError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="PyTorch is not installed in this engine. Install engine/requirements-training.txt to enable owned-model inference.",
+        ) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail="No owned-model checkpoint is installed. Add a trained checkpoint and its manifest first.") from exc
+    except (OSError, ValueError, KeyError, RuntimeError) as exc:
+        raise HTTPException(status_code=503, detail=f"Owned-model inference is unavailable: {exc}") from exc
+    return {
+        "model_name": manifest.get("model_name", "MY OWN Coding Model"),
+        "architecture": manifest.get("architecture"),
+        "training_steps": manifest.get("training", {}).get("steps"),
+        "output": output,
+        "warning": manifest.get("warning", "Evaluate model quality before relying on generated output."),
     }
 
 
