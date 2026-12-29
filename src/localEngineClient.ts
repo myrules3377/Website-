@@ -50,3 +50,34 @@ export async function runOwnedModel(baseUrl: string, prompt: string): Promise<Ow
   if (typeof data.output !== "string" || !data.output.trim()) throw new Error("Owned model returned an empty response.");
   return data as OwnModelResult;
 }
+
+export type OwnModelProjectResult = {
+  project_name: string;
+  summary: string;
+  files: Array<{ path: string; content: string }>;
+  file_count: number;
+  total_bytes: number;
+  model_name: string;
+  checkpoint_sha256: string;
+  saved: false;
+  executed: false;
+  warning: string;
+};
+
+export async function generateOwnedModelProject(
+  baseUrl: string,
+  request: { prompt: string; project_name: string; target: "web" | "python" | "android" | "fullstack" | "desktop"; mode: "create" | "modify"; existing_files: Array<{ path: string; content: string }> },
+): Promise<OwnModelProjectResult> {
+  const base = normalizeEngineUrl(baseUrl);
+  const response = await fetch(base + "/own-model/project", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ ...request, max_new_tokens: 512 }),
+  });
+  const data = await response.json().catch(() => ({})) as Partial<OwnModelProjectResult> & { detail?: string };
+  if (!response.ok) throw new Error(data.detail || "Original model project generation failed (" + response.status + ").");
+  if (!Array.isArray(data.files) || data.files.length === 0 || data.executed !== false || data.saved !== false) {
+    throw new Error("Original model returned an invalid or unsafe project response.");
+  }
+  return data as OwnModelProjectResult;
+}
