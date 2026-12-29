@@ -1,4 +1,3 @@
-from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from app.main import app, safe_path
@@ -31,12 +30,62 @@ def test_path_traversal_is_rejected(tmp_path, monkeypatch):
     assert response.status_code == 400
 
 
+def test_project_create_save_and_load_round_trip(tmp_path, monkeypatch):
+    import app.main as main
+    monkeypatch.setattr(main, "WORKSPACE", tmp_path.resolve())
+    created = client.post("/projects", json={"name": "Study Planner"})
+    assert created.status_code == 200
+    payload = {"files": [
+        {"path": "index.html", "content": "<h1>Planner</h1>"},
+        {"path": "src/app.js", "content": "console.log('ready')"}
+    ]}
+    saved = client.put("/projects/Study%20Planner/files", json=payload)
+    assert saved.status_code == 200
+    assert saved.json()["file_count"] == 2
+    loaded = client.get("/projects/Study%20Planner/files")
+    assert loaded.status_code == 200
+    assert {item["path"]: item["content"] for item in loaded.json()["files"]} == {
+        "index.html": "<h1>Planner</h1>",
+        "src/app.js": "console.log('ready')"
+    }
+    projects = client.get("/projects").json()["projects"]
+    assert any(item["name"] == "Study Planner" and item["file_count"] == 2 for item in projects)
+
+
+def test_project_save_rejects_duplicate_and_unsafe_paths(tmp_path, monkeypatch):
+    import app.main as main
+    monkeypatch.setattr(main, "WORKSPACE", tmp_path.resolve())
+    duplicate = client.put("/projects/Demo/files", json={"files": [
+        {"path": "index.html", "content": "one"},
+        {"path": "index.html", "content": "two"}
+    ]})
+    assert duplicate.status_code == 400
+    unsafe = client.put("/projects/Demo/files", json={"files": [
+        {"path": "../outside.txt", "content": "no"}
+    ]})
+    assert unsafe.status_code == 422
+    assert not (tmp_path.parent / "outside.txt").exists()
+
+
+def test_project_save_enforces_total_size(tmp_path, monkeypatch):
+    import app.main as main
+    monkeypatch.setattr(main, "WORKSPACE", tmp_path.resolve())
+    main.MAX_PROJECT_BYTES = 8
+    response = client.put("/projects/Demo/files", json={"files": [
+        {"path": "a.txt", "content": "12345"},
+        {"path": "b.txt", "content": "67890"}
+    ]})
+    assert response.status_code == 413
+
+
 def test_generated_project_validates_files_and_does_not_save(monkeypatch, tmp_path):
     import app.main as main
     monkeypatch.setattr(main, "WORKSPACE", tmp_path.resolve())
 
     async def fake_model(messages, timeout=240):
-        return '{"project_name":"Demo","summary":"A small web app","files":[{"path":"index.html","content":"<h1>Hello</h1>"},{"path":"src/app.js","content":"console.log(1)"}]}'
+        return '```json
+{"project_name":"Demo","summary":"A small web app","files":[{"path":"index.html","content":"<h1>Hello</h1>"},{"path":"src/app.js","content":"console.log(1)"}]}
+```'
 
     monkeypatch.setattr(main, "call_local_model", fake_model)
     response = client.post("/generate-project", json={
@@ -50,6 +99,35 @@ def test_generated_project_validates_files_and_does_not_save(monkeypatch, tmp_pa
     assert data["saved"] is False
     assert [item["path"] for item in data["files"]] == ["index.html", "src/app.js"]
     assert not (tmp_path / "index.html").exists()
+
+
+def test_modify_mode_passes_existing_project_context(monkeypatch):
+    import app.main as main
+    captured = {}
+
+    async def fake_model(messages, timeout=240):
+        captured["messages"] = messages
+        return '{"project_name":"Demo","summary":"Updated UI","files":[{"path":"index.html","content":"<h1>Updated</h1>"}]}'
+
+    monkeypatch.setattr(main, "call_local_model", fake_model)
+    response = client.post("/generate-project", json={
+        "prompt": "Add a responsive navigation bar and keep the existing content.",
+        "project_name": "Demo",
+        "target": "web",
+        "mode": "modify",
+        "existing_files": [{"path": "index.html", "content": "<h1>Old</h1>"}]
+    })
+    assert response.status_code == 200
+    assert "Modify the existing project" in captured["messages"][0]["content"]
+    assert "Old" in captured["messages"][1]["content"]
+
+
+def test_modify_mode_requires_existing_files():
+    response = client.post("/generate-project", json={
+        "prompt": "Improve this project and add a settings page.",
+        "mode": "modify"
+    })
+    assert response.status_code == 400
 
 
 def test_generated_project_rejects_unsafe_paths(monkeypatch):
@@ -66,6 +144,6 @@ def test_generated_project_rejects_unsafe_paths(monkeypatch):
 def test_project_name_is_sanitized(tmp_path, monkeypatch):
     import app.main as main
     monkeypatch.setattr(main, "WORKSPACE", tmp_path.resolve())
-    response = client.post("/projects", params={"name": "My Demo!"})
+    response = client.post("/projects", json={"name": "My Demo!"})
     assert response.status_code == 200
     assert (tmp_path / "My Demo").is_dir()
