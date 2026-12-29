@@ -123,3 +123,5 @@
  .vip-interview-card>select,.vip-interview-card>textarea{font-size:12px;padding:12px}
  .statusbar{padding:0 10px;font-size:9px}
 }
+
+.conversation-feed{display:grid;gap:8px;max-height:145px;overflow:auto;margin:10px 0}.chat-message{max-width:95%;padding:8px 11px;border:1px solid #57421c;border-radius:10px;background:#19150d}.chat-message.user{justify-self:end;background:#29200e}.chat-message.assistant{justify-self:start}.chat-message strong{font-size:10px;letter-spacing:.5px;color:#edcb72}.chat-message p{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45}@media(max-width:600px){.conversation-feed{max-height:110px}.toolbar-actions{gap:4px}.toolbar-actions .subtle-btn{padding:6px 7px;font-size:10px}}
