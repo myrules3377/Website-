@@ -87,7 +87,7 @@ export default function App() {
   function addFile() {
     const name = window.prompt("New file name (example: src/new.ts)");
     if (!name?.trim()) return;
-    const path = name.trim().replace(/^\\/+/, "");
+    const path = name.trim().replace(/^\/+/, "");
     if (files.some(f => f.path === path)) { setAiReply("A file with that path already exists."); return; }
     const file = { name: path.split("/").pop()!, path, language: languageFor(path), content: "" };
     setFiles(old => [...old, file]); setActivePath(path); setCode("");
