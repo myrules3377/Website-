@@ -238,3 +238,38 @@ def test_requirement_question_limit_validation():
         "question_limit": 10001
     })
     assert response.status_code == 422
+
+
+
+def test_runtime_status_does_not_mistake_generic_server_for_owned_model(monkeypatch, tmp_path):
+    import app.main as main
+
+    monkeypatch.setattr(main, "MODEL_HOME", tmp_path / "missing-model")
+    response = client.get("/runtime/status")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["engine_ready"] is True
+    assert data["owned_model"]["manifest_valid"] is False
+    assert data["owned_model"]["weights_present"] is False
+    assert data["owned_model"]["ready"] is False
+    assert data["generation_ready"] is False
+
+
+def test_runtime_status_requires_random_initialization_manifest_and_weights(monkeypatch, tmp_path):
+    import app.main as main
+
+    model_home = tmp_path / "own-model"
+    model_home.mkdir()
+    (model_home / "model-manifest.json").write_text(
+        '{"training_origin":"random_initialization","architecture":"test-transformer"}',
+        encoding="utf-8",
+    )
+    (model_home / "weights.safetensors").write_bytes(b"test-placeholder")
+    monkeypatch.setattr(main, "MODEL_HOME", model_home)
+    response = client.get("/runtime/status")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["owned_model"]["manifest_valid"] is True
+    assert data["owned_model"]["weights_present"] is True
+    assert data["owned_model"]["ready"] is True
+    assert data["generation_ready"] is False
