@@ -1,8 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { strToU8, zipSync } from "fflate";
 import { Activity, ChevronDown, ChevronRight, Code2, Crown, Download, FileCode2, Folder, Globe2, Menu, Plus, Save, Smartphone, Sparkles, X } from "lucide-react";
-import { generateBrowserWebsite } from "./browserGenerator";
-import { generateUniversalProject, inferUniversalTarget, isLegacyTemplatePrompt } from "./universalProjectGenerator";
+import { inferUniversalTarget } from "./universalProjectGenerator";
 import { getModelConnectionState, resolveCapabilities } from "./capabilityRegistry";
 import { diagnoseProject } from "./projectDiagnostics";
 import { generateOwnedModelProject, getLocalRuntimeStatus, runOwnedModel, type LocalRuntimeStatus } from "./localEngineClient";
@@ -173,26 +172,9 @@ export default function App() {
       setAiReply(error instanceof Error ? error.message : "Original model project generation failed.");
     } finally { setBusy(false); }
   }
-  function generateProject() {
-    if (prompt.trim().length < 8) { setAiReply("Kam az kam 8 characters mein apna project idea likhein."); return; }
-    if (mode === "modify") { setAiReply("Offline mode mein AI-based code rewriting available nahi. Existing code editor mein manually edit karein; aapki changes automatically save hongi."); return; }
-    setBusy(true);
-    try {
-      const legacySupported = isLegacyTemplatePrompt(prompt);
-      if (legacySupported) {
-        const generated = generateBrowserWebsite(project, prompt);
-        setFiles(generated); setActivePath(generated[0].path); setCode(generated[0].content);
-        setAiReply("Existing offline tool template generate ho gaya. Files edit, preview, save aur ZIP export kar sakte hain.");
-      } else {
-        const result = generateUniversalProject(project, prompt);
-        setFiles(result.files); setActivePath(result.files[0].path); setCode(result.files[0].content);
-        setAiReply(result.target === "android-kotlin" ? "Android Kotlin project scaffold generate ho gaya: Gradle, manifest aur Media3 local media-player source included. Ye VLC ka complete clone nahi; README mein missing advanced features diye gaye hain. ZIP export karke Android Studio mein build karein." : "Universal web project scaffold generate ho gaya. Ye generic landing page ke bajaye editable multi-file app workspace deta hai. Advanced product logic abhi extend karni hogi; ye trained universal AI model nahi hai.");
-      }
-      setMode("modify");
-      setChatMessages(old => [...old, { role: "user", text: prompt }]);
-      setPrompt("");
-    } catch (error) { setAiReply(error instanceof Error ? error.message : "Universal project generation fail ho gayi."); }
-    finally { setBusy(false); }
+  async function generateProject() {
+    // Never silently substitute a fixed template for the user's requested AI project.
+    await generateProjectWithOriginalModel();
   }
   function analyzeProject() {
     if (!files.length) { setAiReply("Pehle project build ya open karein."); return; }
@@ -272,7 +254,7 @@ export default function App() {
             <div className="conversation-feed" aria-live="polite">{chatMessages.map((message,index)=><div className={"chat-message "+message.role} key={index}><strong>{message.role === "user" ? "You" : "Code Studio"}</strong><p>{message.text}</p></div>)}<div className="chat-message assistant"><strong>Code Studio</strong><p>{aiReply}</p></div></div>
             <div className="prompt-controls"><label htmlFor="engine-url">Local engine</label><input id="engine-url" value={engineUrl} onChange={event => setEngineUrl(event.target.value)} aria-label="Local engine URL" placeholder="http://127.0.0.1:8000"/><button className="subtle-btn" onClick={() => void connectLocalEngine()}>Connect</button><span className="muted">{engineStatus?.owned_model.ready ? "Owned model checkpoint verified" : engineStatus ? "Engine connected · model weights not ready" : "Engine not connected"}</span><label htmlFor="target-select">Platform</label><select id="target-select" value="auto" disabled><option value="auto">Auto detect · Web / Android / Flutter / iOS / Desktop / Games / Backend / SQLite</option></select><label htmlFor="mode-select">Mode</label><select id="mode-select" value={mode} onChange={event => setMode(event.target.value as any)}><option value="create">New project</option><option value="modify">Manual edit</option></select></div>
             <div className="prompt-row"><textarea value={prompt} onChange={event => setPrompt(event.target.value)} placeholder="Misal: Create a complete Premium Notes Manager Website with search, categories, pinning and localStorage…" aria-label="Offline project prompt"/><div className="prompt-buttons"><button className="primary-btn" disabled={busy} onClick={generateProject}><Sparkles size={14}/>{busy ? copy.working : copy.build}</button><button className="subtle-btn" disabled={busy || !engineStatus?.owned_model.ready || prompt.trim().length < 3} onClick={() => void runOriginalModel()}>Run original model</button><button className="subtle-btn" disabled={busy || !engineStatus?.owned_model.ready || prompt.trim().length < 8} onClick={() => void generateProjectWithOriginalModel()}>Generate with original model</button><button className="subtle-btn" disabled={!files.length} onClick={analyzeProject}>Analyze project</button><button className="subtle-btn" disabled={!files.length} onClick={validateProject}>Check files</button></div></div>
-            <details className="context-details"><summary>Offline mode & capability status</summary><p>Backend API connection settings aur online model requests remove kar diye gaye hain. Shipped deterministic generators starter-level project files banate hain; ye trained AI inference nahi hain. Full general-purpose AI model is build mein connected nahi hai. Pehli website visit par browser ko app files download karni hongi; service worker cache hone ke baad Studio offline open ho sakta hai.</p><ul>{capabilityList.map(item => <li key={item.id}><strong>{item.label}:</strong> {item.level} — {item.evidence}</li>)}</ul></details>
+            <details className="context-details"><summary>Offline mode & capability status</summary><p>Backend API connection settings aur online model requests remove kar diye gaye hain. Generate Project ab sirf verified local original-model endpoint use karta hai; fixed templates ko AI output ke roop mein silently use nahi karta. Model checkpoint na ho to generation disabled rahegi. Full general-purpose AI model is build mein connected nahi hai. Pehli website visit par browser ko app files download karni hongi; service worker cache hone ke baad Studio offline open ho sakta hai.</p><ul>{capabilityList.map(item => <li key={item.id}><strong>{item.label}:</strong> {item.level} — {item.evidence}</li>)}</ul></details>
           </div>
         </section>
       </main>
