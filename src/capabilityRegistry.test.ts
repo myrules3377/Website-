@@ -8,9 +8,12 @@ const goodManifest: ModelManifest = {
 };
 
 describe("truthful model capability registry", () => {
-  it("does not promote planned features to implemented capabilities", () => {
-    expect(baselineCapabilities.find(item => item.id === "games")?.level).toBe("unavailable");
-    expect(baselineCapabilities.find(item => item.id === "web")?.level).toBe("starter");
+  it("marks shipped cross-platform generators as starter, not unavailable or verified", () => {
+    for (const id of ["web", "android", "flutter", "ios", "desktop", "games", "backend", "database", "debugging"] as const) {
+      expect(baselineCapabilities.find(item => item.id === id)?.level).toBe("starter");
+    }
+    expect(baselineCapabilities.find(item => item.id === "project-editing")?.level).toBe("unavailable");
+    expect(baselineCapabilities.find(item => item.id === "testing")?.level).toBe("unavailable");
   });
   it("does not trust capability claims without a loaded, verified, benchmarked checkpoint", () => {
     expect(getModelConnectionState(null)).toBe("not-connected");
@@ -22,6 +25,7 @@ describe("truthful model capability registry", () => {
     expect(getModelConnectionState(goodManifest)).toBe("verified");
     expect(result.find(item => item.id === "web")?.level).toBe("verified");
     expect(result.find(item => item.id === "android")?.level).toBe("starter");
-    expect(result.find(item => item.id === "games")?.level).toBe("unavailable");
+    expect(result.find(item => item.id === "games")?.level).toBe("starter");
+    expect(result.find(item => item.id === "project-editing")?.level).toBe("unavailable");
   });
 });
