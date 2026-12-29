@@ -215,6 +215,25 @@ export default function App() {
     setBusy(true);
     setAiReply("Request received. Preparing your project…");
     try {
+      // Use deterministic, feature-complete local templates for supported web app types.
+      // Do this before the remote starter endpoint, which may otherwise return a generic landing page.
+      if (target === "web" && mode === "create" && /\\b(to.?do|task list|task manager|calculator|calculater|calc)\\b/i.test(submittedPrompt)) {
+        const generated = generateBrowserWebsite(project, submittedPrompt);
+        setFiles(generated);
+        setMode("modify");
+        setAiReply("A functional browser project template is being written into the editor. Review the generated files and test the features before saving.");
+        for (const file of generated) {
+          setActivePath(file.path);
+          for (let cursor = 0; cursor < file.content.length; cursor += 180) {
+            setCode(file.content.slice(0, cursor + 180));
+            await new Promise(resolve => window.setTimeout(resolve, 3));
+          }
+        }
+        setActivePath(generated[0].path);
+        setCode(generated[0].content);
+        setPrompt("");
+        return;
+      }
       const data = await api("/generate-project", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt, project_name: project, target, mode, project_context: projectContext, existing_files: files.map(f => ({ path: f.path, content: f.path === activePath ? code : f.content })) })
