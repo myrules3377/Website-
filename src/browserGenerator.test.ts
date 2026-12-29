@@ -27,3 +27,37 @@ describe("browser calculator generation", () => {
     expect(() => new Function(byName("app.js"))).not.toThrow();
   });
 });
+
+describe("browser To-Do List generation", () => {
+  const files = generateBrowserWebsite(
+    "My First Project",
+    "Create a modern VIP To-Do List website with add, complete, edit, delete, filters, counters, localStorage and dark/light mode."
+  );
+  const byName = (name: string) => files.find(file => file.name === name)?.content ?? "";
+
+  it("generates the four real project files and required interface", () => {
+    expect(files.map(file => file.name)).toEqual(["index.html", "style.css", "app.js", "README.md"]);
+    expect(byName("index.html")).toContain('id="taskForm"');
+    expect(byName("index.html")).toContain('id="taskInput"');
+    expect(byName("index.html")).toContain('data-filter="all"');
+    expect(byName("index.html")).toContain('data-filter="active"');
+    expect(byName("index.html")).toContain('data-filter="completed"');
+    expect(byName("index.html")).toContain('id="totalCount"');
+    expect(byName("index.html")).toContain('id="completedCount"');
+  });
+
+  it("implements task operations, persistence, themes and responsive styling", () => {
+    expect(byName("app.js")).toContain('localStorage.setItem(KEY');
+    expect(byName("app.js")).toContain('textContent="Edit"');
+    expect(byName("app.js")).toContain('textContent="Delete"');
+    expect(byName("app.js")).toContain('t.done=cb.checked');
+    expect(byName("app.js")).toContain('filter=b.dataset.filter');
+    expect(byName("app.js")).toContain('theme.addEventListener');
+    expect(byName("style.css")).toContain('@media(max-width:560px)');
+    expect(byName("style.css")).toContain('body.light');
+  });
+
+  it("produces syntactically valid generated JavaScript", () => {
+    expect(() => new Function(byName("app.js"))).not.toThrow();
+  });
+});
