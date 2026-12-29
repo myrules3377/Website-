@@ -92,14 +92,6 @@ export default function App() {
     const file = { name: path.split("/").pop()!, path, language: languageFor(path), content: "" };
     setFiles(old => [...old, file]); setActivePath(path); setCode("");
   }
-  async function persistFile() {
-    try {
-      const res = await fetch(`${ENGINE}/files`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: activePath, content: code }) });
-      const data = await res.json(); if (!res.ok) throw new Error(data.detail || "Save failed");
-      setFiles(old => old.map(f => f.path === activePath ? { ...f, content: code } : f));
-      setAiReply("Current file saved to your local workspace.");
-    } catch (e) { setAiReply(e instanceof Error ? e.message : "Local save unavailable."); }
-  }
   async function persistProject() {
     setBusy(true);
     try {
