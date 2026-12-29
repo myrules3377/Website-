@@ -116,6 +116,7 @@ def main() -> int:
     parser.add_argument("--data", required=True, type=Path, help="Licensed/user-created training JSONL dataset")
     parser.add_argument("--validation-data", type=Path, help="Independent validation JSONL; must not overlap training data")
     parser.add_argument("--output", type=Path, default=Path("models/own-model"))
+    parser.add_argument("--resume-from", type=Path, help="Resume model and optimizer state from an existing checkpoint.")
     parser.add_argument("--steps", type=int, default=1000)
     parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument(
@@ -153,7 +154,24 @@ def main() -> int:
         width=args.width, layers=args.layers, heads=args.heads,
     ).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate)
-    for step in range(1, args.steps + 1):
+    starting_step = 0
+    if args.resume_from:
+        resume_path = args.resume_from.resolve()
+        if not resume_path.is_file() or resume_path.is_symlink():
+            parser.error("--resume-from must point to a regular checkpoint file")
+        resumed = torch.load(resume_path, map_location=device, weights_only=True)
+        saved_config = resumed.get("config")
+        if saved_config != model.config:
+            parser.error("Resume checkpoint model configuration does not match requested dimensions.")
+        if "model_state" not in resumed or "optimizer_state" not in resumed:
+            parser.error("Resume checkpoint must contain model_state and optimizer_state.")
+        model.load_state_dict(resumed["model_state"])
+        optimizer.load_state_dict(resumed["optimizer_state"])
+        starting_step = int(resumed.get("step", 0))
+        if starting_step < 0:
+            parser.error("Resume checkpoint contains an invalid step.")
+        print(f"Resuming from optimizer step {starting_step}")
+    for step in range(starting_step + 1, starting_step + args.steps + 1):
         mean_loss = train_accumulated_step(
             model, optimizer, tokens, context=args.context,
             micro_batch_size=args.batch_size,
@@ -166,7 +184,14 @@ def main() -> int:
     validation = measure_validation_loss(validation_texts, model, tokenizer, device) if validation_texts else None
     args.output.mkdir(parents=True, exist_ok=True)
     checkpoint = args.output / "checkpoint.pt"
-    torch.save({"model_state": model.state_dict(), "config": model.config, "step": args.steps}, checkpoint)
+    temporary_checkpoint = checkpoint.with_suffix(".pt.tmp")
+    torch.save({
+        "model_state": model.state_dict(),
+        "optimizer_state": optimizer.state_dict(),
+        "config": model.config,
+        "step": starting_step + args.steps,
+    }, temporary_checkpoint)
+    temporary_checkpoint.replace(checkpoint)
     digest = hashlib.sha256(checkpoint.read_bytes()).hexdigest()
     manifest = {
         "format_version": 1,
@@ -177,7 +202,7 @@ def main() -> int:
         "training_origin": "random_initialization",
         "training_data": {"path_name": args.data.name, "sha256": file_sha256(args.data), "examples": len(texts), "source_and_license": args.dataset_source},
         "validation_data": ({"path_name": args.validation_data.name, "sha256": file_sha256(args.validation_data)} if args.validation_data else None),
-        "training": {"steps": args.steps, "micro_batch_size": args.batch_size, "gradient_accumulation_steps": args.gradient_accumulation_steps, "effective_batch_size": args.batch_size * args.gradient_accumulation_steps, "learning_rate": args.learning_rate, "seed": args.seed, "device": str(device)},
+        "training": {"steps_this_run": args.steps, "total_steps": starting_step + args.steps, "resumed_from_step": starting_step, "micro_batch_size": args.batch_size, "gradient_accumulation_steps": args.gradient_accumulation_steps, "effective_batch_size": args.batch_size * args.gradient_accumulation_steps, "learning_rate": args.learning_rate, "seed": args.seed, "device": str(device)},
         "validation": validation,
         "checkpoint": {"file": checkpoint.name, "sha256": digest},
         "created_at": datetime.now(timezone.utc).isoformat(),
