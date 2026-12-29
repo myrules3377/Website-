@@ -397,3 +397,66 @@ def test_validate_endpoint_skips_unknown_languages():
     ]})
     assert response.status_code == 200
     assert response.json()["skipped"] == 1
+
+
+def test_owned_model_project_generation_returns_review_only_files(monkeypatch):
+    import json
+    import sys
+    import types
+
+    import app.main as main
+
+    fake = types.ModuleType("own_model.inference")
+    fake.load_owned_model = lambda model_home, device="cpu": (
+        object(), object(), {
+            "model_name": "MY OWN experimental model",
+            "checkpoint": {"sha256": "a" * 64},
+        }
+    )
+    fake.generate_text = lambda *args, **kwargs: json.dumps({
+        "project_name": "Owned Model Demo",
+        "summary": "A tiny generated demo",
+        "files": [{"path": "README.md", "content": "# Demo\\nReview this output."},
+                  {"path": "src/main.py", "content": "print('hello')"}],
+    })
+    monkeypatch.setitem(sys.modules, "own_model.inference", fake)
+    response = client.post("/own-model/project", json={
+        "prompt": "Create a small Python greeting project.",
+        "target": "python",
+    })
+    assert response.status_code == 200
+    data = response.json()
+    assert data["model_name"] == "MY OWN experimental model"
+    assert data["file_count"] == 2
+    assert data["saved"] is False
+    assert data["executed"] is False
+    assert data["checkpoint_sha256"] == "a" * 64
+    assert "not been compiled" in data["warning"]
+
+
+def test_owned_model_project_generation_rejects_unsafe_model_paths(monkeypatch):
+    import json
+    import sys
+    import types
+
+    fake = types.ModuleType("own_model.inference")
+    fake.load_owned_model = lambda model_home, device="cpu": (
+        object(), object(), {"model_name": "test", "checkpoint": {"sha256": "b" * 64}}
+    )
+    fake.generate_text = lambda *args, **kwargs: json.dumps({
+        "project_name": "Unsafe",
+        "files": [{"path": "../escape.py", "content": "no"}],
+    })
+    monkeypatch.setitem(sys.modules, "own_model.inference", fake)
+    response = client.post("/own-model/project", json={"prompt": "Create a safe project.", "target": "python"})
+    assert response.status_code == 502
+    assert "unsafe segment" in response.json()["detail"]
+
+
+def test_owned_model_project_modify_requires_existing_files():
+    response = client.post("/own-model/project", json={
+        "prompt": "Modify the existing project to add a settings screen.",
+        "mode": "modify",
+        "existing_files": [],
+    })
+    assert response.status_code == 400
