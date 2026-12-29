@@ -91,3 +91,6 @@ See `docs/PHASE-1.md` and `docs/PHASE-2.md` for scope and verification details.
 
 ## Final Master Phase — Original AI Model + Complete Studio
 The remaining project scope is consolidated into one final phase: [FINAL MASTER PHASE](docs/FINAL-MASTER-PHASE.md). It covers original model architecture and tokenizer, lawful training data, training/evaluation, multilingual coding, documentation-aware library support, safe project generation/testing/ZIP export, online inference service, Android offline inference, website integration, and release verification. The phase is **defined, not completed**; actual model weights, training, deployment, and acceptance tests must still be produced and verified.
+
+## Original model starter implementation
+The repository now includes a UTF-8 byte tokenizer, a compact randomly initialized decoder-only Transformer, and a reproducible starter training CLI. See [the final build prompt](docs/FINAL-PROJECT-PROMPT.md) and training guide (added with the model implementation). Training requires a separately installed PyTorch environment and a documented, permitted JSONL dataset; no trained weights are committed to this public repository.
