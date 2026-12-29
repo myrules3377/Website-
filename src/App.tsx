@@ -167,6 +167,11 @@ export default function App() {
     if (!files.length) { setAiReply("There are no project files to export."); return; }
     setBusy(true);
     try {
+      const current = files.map(f => f.path === activePath ? { ...f, content: code } : f);
+      await api(`/projects/${encodeURIComponent(project)}/files`, {
+        method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ files: current.map(({ path, content }) => ({ path, content })) })
+      });
       const response = await fetch(`${ENGINE}/projects/${encodeURIComponent(project)}/export`, { signal: AbortSignal.timeout(30000) });
       if (!response.ok) {
         const data = await response.json().catch(() => ({}));
