@@ -1,0 +1,122 @@
+"""Reproducible starter training loop for the original model.
+
+Dataset: UTF-8 JSONL, one object per line: {"text": "..."}.
+Only use data you created or datasets whose licence permits the intended use.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import random
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+try:
+    import torch
+except ImportError as exc:  # pragma: no cover - optional dependency
+    raise SystemExit("PyTorch missing. Install with: pip install -r engine/requirements-training.txt") from exc
+
+from .model import SmallCausalLM
+from .tokenizer import ByteTokenizer
+
+
+def load_texts(path: Path) -> list[str]:
+    texts: list[str] = []
+    for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            item = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"Invalid JSON on line {line_number}") from exc
+        if not isinstance(item, dict) or not isinstance(item.get("text"), str) or not item["text"].strip():
+            raise ValueError(f"Line {line_number} must contain a non-empty string field named text")
+        texts.append(item["text"])
+    if not texts:
+        raise ValueError("Dataset contains no training examples")
+    return texts
+
+
+def make_batches(tokens: list[int], context: int, batch_size: int, device: torch.device):
+    if len(tokens) < context + 2:
+        raise ValueError(f"Dataset needs at least {context + 2} tokens; found {len(tokens)}")
+    starts = torch.randint(0, len(tokens) - context - 1, (batch_size,))
+    x = torch.stack([torch.tensor(tokens[i : i + context], dtype=torch.long) for i in starts.tolist()])
+    y = torch.stack([torch.tensor(tokens[i + 1 : i + context + 1], dtype=torch.long) for i in starts.tolist()])
+    return x.to(device), y.to(device)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Train a small original coding language model from random initialization.")
+    parser.add_argument("--data", required=True, type=Path, help="Licensed/user-created JSONL dataset")
+    parser.add_argument("--output", type=Path, default=Path("models/own-model"))
+    parser.add_argument("--steps", type=int, default=1000)
+    parser.add_argument("--batch-size", type=int, default=8)
+    parser.add_argument("--context", type=int, default=128)
+    parser.add_argument("--width", type=int, default=128)
+    parser.add_argument("--layers", type=int, default=4)
+    parser.add_argument("--heads", type=int, default=4)
+    parser.add_argument("--learning-rate", type=float, default=3e-4)
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--device", choices=["auto", "cpu", "cuda"], default="auto")
+    parser.add_argument("--dataset-source", required=True, help="Human-readable provenance/licence note")
+    args = parser.parse_args()
+    if min(args.steps, args.batch_size, args.context, args.width, args.layers, args.heads) <= 0:
+        parser.error("Training dimensions and steps must be positive")
+    if args.width % args.heads:
+        parser.error("--width must be divisible by --heads")
+
+    random.seed(args.seed)
+    torch.manual_seed(args.seed)
+    device = torch.device("cuda" if args.device == "auto" and torch.cuda.is_available() else ("cpu" if args.device == "auto" else args.device))
+    if device.type == "cuda" and not torch.cuda.is_available():
+        parser.error("CUDA requested but unavailable")
+
+    texts = load_texts(args.data)
+    tokenizer = ByteTokenizer()
+    tokens = [token for text in texts for token in tokenizer.encode(text)]
+    model = SmallCausalLM(
+        vocab_size=tokenizer.vocab_size, context_length=args.context,
+        width=args.width, layers=args.layers, heads=args.heads,
+    ).to(device)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate)
+    model.train()
+    for step in range(1, args.steps + 1):
+        inputs, targets = make_batches(tokens, args.context, args.batch_size, device)
+        _, loss = model(inputs, targets)
+        optimizer.zero_grad(set_to_none=True)
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        optimizer.step()
+        if step == 1 or step % max(1, args.steps // 20) == 0:
+            print(f"step={step}/{args.steps} loss={loss.item():.4f} device={device}")
+
+    args.output.mkdir(parents=True, exist_ok=True)
+    checkpoint = args.output / "checkpoint.pt"
+    torch.save({"model_state": model.state_dict(), "config": model.config, "step": args.steps}, checkpoint)
+    digest = hashlib.sha256(checkpoint.read_bytes()).hexdigest()
+    manifest = {
+        "format_version": 1,
+        "model_name": "MY OWN Coding Model — starter checkpoint",
+        "architecture": model.config["architecture"],
+        "model_config": model.config,
+        "tokenizer": tokenizer.to_dict(),
+        "training_origin": "random_initialization",
+        "training_data": {"path_name": args.data.name, "examples": len(texts), "source_and_license": args.dataset_source},
+        "training": {"steps": args.steps, "batch_size": args.batch_size, "learning_rate": args.learning_rate, "seed": args.seed, "device": str(device)},
+        "checkpoint": {"file": checkpoint.name, "sha256": digest},
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "warning": "Starter checkpoint only. Evaluate on held-out coding tasks before claiming useful coding capability.",
+    }
+    (args.output / "model-manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    (args.output / "tokenizer.json").write_text(json.dumps(tokenizer.to_dict(), indent=2) + "\n", encoding="utf-8")
+    print(f"Saved checkpoint: {checkpoint}")
+    print(f"Manifest: {args.output / 'model-manifest.json'}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
