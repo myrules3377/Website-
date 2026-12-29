@@ -72,7 +72,7 @@ export async function generateOwnedModelProject(
   const response = await fetch(base + "/own-model/project", {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ ...request, max_new_tokens: 512 }),
+    body: JSON.stringify({ ...request, max_new_tokens: 2048 }),
   });
   const data = await response.json().catch(() => ({})) as Partial<OwnModelProjectResult> & { detail?: string };
   if (!response.ok) throw new Error(data.detail || "Original model project generation failed (" + response.status + ").");
