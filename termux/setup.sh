@@ -17,7 +17,7 @@ python -m venv .venv
 .venv/bin/python -m pip install -r engine/requirements-android.txt
 
 echo "[4/4] Building the local mobile website..."
-npm run build
+npm run build:local
 
 echo
 echo "Setup complete."
