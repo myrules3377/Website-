@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ClipboardList, MessageCircleQuestion, Send } from "lucide-react";
+import { parseQuestionLimit } from "./questionLimits";
 
 type RequirementQuestion = { id: string; question: string };
 type Props = {
@@ -23,8 +24,8 @@ export default function RequirementsInterview({ idea, target, onApply, disabled 
       setMessage("Pehle apna project idea likhein (kam az kam 8 characters).");
       return;
     }
-    const count = limit === "custom" ? Number(customLimit) : Number(limit);
-    if (!Number.isSafeInteger(count) || count < 0 || count > 10000) {
+    const count = parseQuestionLimit(limit, customLimit);
+    if (count === null) {
       setMessage("Custom limit 0 se 10,000 ke darmiyan honi chahiye.");
       return;
     }
