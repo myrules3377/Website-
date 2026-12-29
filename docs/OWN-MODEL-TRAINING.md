@@ -55,3 +55,22 @@ The model must be trained first. Randomly initialized weights will produce meani
 - No held-out evaluation threshold has yet been achieved or claimed.
 - No online inference deployment or Android native/offline runtime integration is completed by these files alone.
 - Quantization, efficient KV caching, retrieval of versioned library documentation, and sandboxed code execution remain implementation work in the final master phase.
+
+
+## Use the owned-model API
+
+After installing the training extra and placing a trained checkpoint plus its manifest under the configured `OWN_MODEL_HOME` directory (default: `engine/models/own-model` when starting the API from the `engine` folder), the FastAPI engine exposes:
+
+```http
+POST /own-model/generate
+Content-Type: application/json
+
+{
+  "prompt": "def add(a, b):",
+  "max_new_tokens": 64,
+  "temperature": 0.8,
+  "top_k": 40
+}
+```
+
+The route loads the project checkpoint through the SHA-256/provenance-verifying loader and runs bounded CPU inference. It returns the model identity, training-step metadata, generated output, and the manifest warning. If PyTorch or a valid checkpoint is missing, it returns HTTP 503 with a clear reason. This endpoint is a low-level text-generation route; it does not turn the tiny smoke model into an instruction-following coding assistant.
