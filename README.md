@@ -1,97 +1,49 @@
-# MY OWN AI CODE STUDIO
+# MY OWN VIP — Offline Code Studio
 
-A mobile-first coding workspace with a local-first project engine. The browser UI is a frontend; the FastAPI engine and compatible local model run separately on a device or computer controlled by the user.
+A mobile-first, browser-based coding workspace designed to work offline after its first successful load.
 
-## Lightweight offline central engine
+## Offline-first behavior
 
-The FastAPI engine now includes a small deterministic language-pack generator that uses only the Python standard library. It currently ships 12 starter packs: Python, JavaScript, TypeScript, HTML, CSS, Java, Kotlin, C, C++, Dart, SQL and PHP.
+- No AI backend URL, local HTTP API, online model connection, or terminal service is required by the website.
+- Project drafts, workspace tabs, and saved projects are stored in this browser using localStorage.
+- Website preview runs inside a sandboxed browser frame.
+- Project ZIP files are created in the browser and downloaded directly to the device.
+- The service worker caches the Studio shell and same-origin assets so it can reopen offline after the first successful visit and cache installation.
 
-- `GET /engine/languages` lists the built-in packs.
-- `POST /engine/generate` accepts `language`, `project_name` and `prompt`, then returns a language-specific starter file.
-- This path does not call Render, a hosted API, PyTorch or an external model server.
-- It is intentionally a scaffold/template engine: it can produce valid starting structures, but it does not yet understand complex natural-language requirements or replace a trained coding model.
+## Built-in offline project templates
 
-Example request:
-```json
-{"language":"python","project_name":"Study Planner","prompt":"Create a simple offline study planner"}
-```
+The browser generator currently includes complete starter projects for:
+- Premium Notes Manager
+- Calculator
+- To-Do / Task Manager
 
-## Phase 1 foundation
-- Responsive IDE workspace with project explorer, editor tabs, CodeMirror language modes and sandboxed HTML preview.
-- Local FastAPI service and loopback local-model adapter.
-- No third-party AI APIs or hosted model dependency.
+These are deterministic local templates, not a general-purpose trained AI model. Unsupported requests are reported honestly; the Studio will not substitute a generic landing page.
 
-## Phase 2 — Advanced AI + multi-file project builder
-- Prompt-to-project generation for Web, Python, Android/Kotlin, Full-stack and Desktop targets.
-- Local-model project modification mode with the current project's file contents as context.
-- Structured JSON response parsing and validation of safe relative paths, duplicates, file count, per-file size and total project size.
-- Local project create, list, open, save and reload APIs.
-- Save generated/edited files only after user review and explicit save.
-- Browser draft persistence so editor changes survive a page refresh on the same browser.
-- Per-project memory and knowledge notes stored with the project and passed into generation and review prompts.
-- Local AI assistance for explaining code, analyzing architecture/security/quality, debugging from source context and reviewing dependency configuration.
-- Downloadable project ZIP export, including saved project context notes.
-- Long-running model requests have an extended client timeout.
-- Hosted GitHub Pages origin is included in the local engine's default CORS allowlist; additional origins can be configured explicitly.
+## Use the Studio
 
-The project generator currently uses a compatible OpenAI-style local model server. Separately, the FastAPI engine now exposes `POST /own-model/generate` for bounded CPU text generation from a locally installed, hash-verified project checkpoint. That low-level endpoint is not yet wired into the multi-file coding-agent workflow, and the tiny synthetic smoke checkpoint is not a capable coding model. Project generation quality and speed still depend on a suitable instruction-following model server.
+1. Open the GitHub Pages website while connected to the internet for the initial load.
+2. Keep it open briefly so the service worker can install and cache the app files.
+3. After that, reopen the Studio from the same browser; it should work offline when the cached app shell is available.
+4. Choose a supported offline template and select **Build offline project**.
+5. Edit files in the workspace. Drafts save automatically to this browser.
+6. Use **Save project** to keep a named local copy, or **ZIP** to export the complete source project.
 
-## Run the web interface
-Requires Node.js 20+:
+## Important limitations
+
+- GitHub Pages is the initial static host, so the first visit and future published updates require internet access.
+- Offline access is available only after the website's files have been cached by the browser. Clearing browser site data may remove the cache and locally saved projects.
+- The built-in generator supports only the listed templates. General-purpose AI code generation, AI debugging, and arbitrary project modification are not included in this offline-only build.
+- Browser localStorage has limited capacity. Export important work as ZIP backups.
+
+## Development
+
+Requires Node.js 20+ on a development machine:
+
 ```bash
 npm install
-npm run dev
+npm run typecheck
+npm test
+npm run build
 ```
 
-## Run the local engine
-Requires Python 3.11+:
-```bash
-cd engine
-python -m venv .venv
-# activate the virtual environment, then:
-pip install -r requirements.txt
-uvicorn app.main:app --host 127.0.0.1 --port 8765
-```
-
-Configure the local model server:
-- `LOCAL_MODEL_URL`: OpenAI-compatible local endpoint, e.g. `http://127.0.0.1:8080/v1`.
-- `LOCAL_MODEL_NAME`: model identifier served by that endpoint.
-- `WORKSPACE_ROOT`: local folder where projects are stored.
-- `STUDIO_ALLOWED_ORIGINS`: comma-separated browser origins permitted to call the local engine. The default includes localhost development and this repository's GitHub Pages site.
-
-The compatible model endpoint must expose `GET /models` and `POST /chat/completions`. The owned-model route is `POST /own-model/generate` and requires PyTorch plus a valid checkpoint/manifest in `OWN_MODEL_HOME`. Keep the engine and any local model server bound to loopback; do not expose them to the public internet.
-
-## Use the studio
-1. Open the website on the same device that runs the local engine.
-2. Start the local engine and a compatible local model server.
-3. Check the engine status in the header.
-4. Enter a project name, choose a target and describe the application.
-5. Review generated files in the editor. Generated code is not executed automatically.
-6. Select **Save project locally**. Use the project picker to reopen saved work.
-7. Choose **Improve loaded project** to ask the model for changes with the current project files as context.
-
-## Mobile and browser security notes
-A hosted HTTPS page and a phone-local engine are separate processes. The hosted page can only use a model running on the same device if the browser allows access to the loopback service and the local engine is running. Android browser private-network permission or local-network restrictions may still block the request; a native Android wrapper or local-served UI is the reliable long-term route. GitHub Pages does not host the local engine or model weights.
-
-
-
-## Security and limitations
-- The local service binds to loopback by default.
-- Workspace and project file paths are validated and constrained to the configured root.
-- Generated files are returned for review; they are not saved or executed automatically.
-- The engine does not claim generated projects are tested or production-ready.
-- No model weights, API keys, passwords or private tokens belong in this public repository.
-- A real Android emulator, Android APK build pipeline, dependency installer and autonomous test runner are not part of Phase 2.
-
-See `docs/PHASE-1.md` and `docs/PHASE-2.md` for scope and verification details.
-
-## Final Master Phase — Original AI Model + Complete Studio
-The remaining project scope is consolidated into one final phase: [FINAL MASTER PHASE](docs/FINAL-MASTER-PHASE.md). It covers original model architecture and tokenizer, lawful training data, training/evaluation, multilingual coding, documentation-aware library support, safe project generation/testing/ZIP export, online inference service, Android offline inference, website integration, and release verification. The phase is **defined, not completed**; actual model weights, training, deployment, and acceptance tests must still be produced and verified.
-
-## Original model starter implementation
-The repository now includes a UTF-8 byte tokenizer, a compact randomly initialized decoder-only Transformer, and a reproducible starter training CLI. See [the final build prompt](docs/FINAL-PROJECT-PROMPT.md), [training guide](docs/OWN-MODEL-TRAINING.md), and [experiment guide](docs/OWN-MODEL-EXPERIMENTS.md), and [measured experiment report](docs/OWN-MODEL-EXPERIMENT-REPORT.md). A GitHub Actions CPU smoke experiment trains a tiny randomly initialized model on synthetic multilingual/code strings, reloads its checkpoint, runs inference, and uploads the result as an artifact. This proves the training/inference pipeline only; it is not a useful coding model. A real model still needs a sizeable, legally permitted dataset and measured training/evaluation.
-
-
-## Browser-only website workspace
-
-The Website target can create an editable starter project in the browser when the local generation backend is unavailable. Project ZIP export is created client-side with fflate. The editor includes code copy and share actions. This fallback is a deterministic starter generator, not a trained coding model; Python, Android, full-stack and desktop generation still require the configured generation backend.
+The deployed browser application does not require Node.js, Python, Termux, a local server, or an API backend to run its supported offline features.
