@@ -183,10 +183,42 @@ ${request}
   return [{name:"index.html",path:"index.html",language:"html",content:html},{name:"style.css",path:"style.css",language:"css",content:css},{name:"app.js",path:"app.js",language:"javascript",content:js},{name:"README.md",path:"README.md",language:"markdown",content:readme}];
 }
 
+
+function allInOneFiles(title: string, request: string): BrowserFile[] {
+  const tools = [
+    { id: "calculator", label: "Calculator", files: calculatorFiles(title, request) },
+    { id: "tasks", label: "To-Do", files: todoFiles(title, request) },
+    { id: "notes", label: "Notes", files: notesManagerFiles(title, request) }
+  ];
+  const escapeAttribute = (value: string) => value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const frames = tools.map(tool => {
+    const html = tool.files.find(file => file.name === "index.html")!.content;
+    const css = tool.files.find(file => file.name === "style.css")!.content;
+    const js = tool.files.find(file => file.name === "app.js")!.content;
+    const embedded = html.replace('<link rel="stylesheet" href="style.css">', "<style>" + css + "</style>")
+      .replace('<script src="app.js"></script>', "<script>" + js + "<" + "/script>");
+    return { id: tool.id, label: tool.label, srcdoc: escapeAttribute(embedded) };
+  });
+  const html = '<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#090909"><title>' + escapeHtml(title) + ' — All-in-One</title><link rel="stylesheet" href="style.css"></head><body><header><a class="brand" href="#">✦ ' + escapeHtml(title) + '</a><button id="theme" type="button">☼ Light mode</button></header><main><section class="hero"><small>YOUR PERSONAL PRODUCTIVITY SPACE</small><h1>One space. Three powerful tools.</h1><p>Calculator, task manager and notes — together in one responsive website.</p></section><nav class="tabs" aria-label="Tools">' + frames.map((f,i)=>'<button type="button" class="tab' + (i===0?' active':'') + '" data-tab="' + f.id + '">' + f.label + '</button>').join("") + '</nav>' + frames.map((f,i)=>'<section class="panel' + (i===0?' active':'') + '" id="panel-' + f.id + '"><iframe title="' + f.label + '" loading="' + (i===0?'eager':'lazy') + '" srcdoc="' + f.srcdoc + '"></iframe></section>').join("") + '<footer>Offline-friendly · Responsive · Your data stays in this browser</footer></main><script src="app.js"></script></body></html>';
+  const css = ':root{color-scheme:dark;--bg:#090909;--panel:#121212;--text:#f7f0df;--muted:#b6aa8c;--gold:#edc96e;--line:#d9b45a40}*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -20%,#45330d,transparent 45%),var(--bg);color:var(--text);font:15px system-ui,sans-serif}header{height:66px;padding:0 max(16px,calc((100% - 1050px)/2));display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}.brand{color:var(--gold);font-weight:850;text-decoration:none}.hero,main{width:min(1050px,calc(100% - 28px));margin:25px auto}.hero{padding:25px clamp(16px,4vw,35px);border:1px solid var(--line);border-radius:18px;background:linear-gradient(130deg,#211a0c,#121212)}.hero small{color:var(--gold);font-size:10px;font-weight:800;letter-spacing:2px}.hero h1{font-size:clamp(27px,5vw,42px);margin:10px 0}.hero p{color:var(--muted);margin:0}.tabs{display:flex;gap:8px;margin:18px 0}.tab,#theme{border:1px solid var(--line);border-radius:10px;background:#171717;color:var(--text);padding:10px 17px;font:inherit;cursor:pointer}.tab.active{background:linear-gradient(135deg,#f2d88e,#b98425);color:#1c1508;font-weight:800}.panel{display:none;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--panel)}.panel.active{display:block}.panel iframe{display:block;width:100%;height:780px;border:0;background:#090b12}footer{text-align:center;color:var(--muted);font-size:11px;padding:20px}@media(max-width:600px){.hero,main{margin:14px auto}.tabs{display:grid;grid-template-columns:repeat(3,1fr)}.tab{padding:10px 5px;font-size:13px}.panel iframe{height:850px}header{padding:0 14px}}body.light{color-scheme:light;--bg:#f2f2f2;--panel:#fff;--text:#1b1b1b;--muted:#666;background:radial-gradient(ellipse at 50% -20%,#f6e6c2,transparent 45%),var(--bg)}body.light .hero{background:linear-gradient(130deg,#fff8e8,#fff)}body.light .tab,body.light #theme{background:#fff;color:#222}body.light .tab.active{background:linear-gradient(135deg,#f2d88e,#b98425);color:#1c1508}';
+  const js = 'const buttons=[...document.querySelectorAll("[data-tab]")];buttons.forEach(button=>button.addEventListener("click",()=>{buttons.forEach(x=>x.classList.toggle("active",x===button));document.querySelectorAll(".panel").forEach(panel=>panel.classList.toggle("active",panel.id==="panel-"+button.dataset.tab))}));const key="vip-all-in-one-shell-theme";function setTheme(value){document.body.classList.toggle("light",value==="light");document.getElementById("theme").textContent=value==="light"?"☾ Dark mode":"☼ Light mode";try{localStorage.setItem(key,value)}catch{}}let theme="dark";try{theme=localStorage.getItem(key)||"dark"}catch{}setTheme(theme);document.getElementById("theme").addEventListener("click",()=>setTheme(document.body.classList.contains("light")?"dark":"light"));';
+  const readme = '# ' + title + ' — All-in-One\n\nOne website containing three separate working tools: Calculator, To-Do Manager and Notes Manager.\n\nEach tool includes its own complete HTML, CSS and JavaScript inside an isolated embedded workspace. Calculator supports arithmetic and keyboard input. To-Do supports add/edit/delete/complete/search/filter. Notes supports create/edit/delete/search/pin/sort. Each tool saves its own data in browser localStorage. The shell has responsive tabs and a theme switch. No external APIs or libraries are required.\n\nOpen index.html in a modern browser. Internet is not needed after the files are saved.\n\nOriginal request:\n' + request;
+  return [
+    {name:"index.html",path:"index.html",language:"html",content:html},
+    {name:"style.css",path:"style.css",language:"css",content:css},
+    {name:"app.js",path:"app.js",language:"javascript",content:js},
+    {name:"README.md",path:"README.md",language:"markdown",content:readme}
+  ];
+}
+
 export function generateBrowserWebsite(projectName: string, request: string): BrowserFile[] {
   const title = (projectName.trim() || "My Website").replace(/[<>]/g, "").slice(0, 60);
   const description = escapeHtml(request).slice(0, 400);
-  if (/\b(calculator|calculater|calc)\b/i.test(request)) return calculatorFiles(title, request);
+  const hasCalculator = /\b(calculator|calculater|calc)\b/i.test(request);
+  const hasTasks = /\b(to.?do|task list|task manager)\b/i.test(request);
+  const hasNotes = /\b(notes?\s*(manager|app|organizer)?|note.?taking)\b/i.test(request);
+  if (hasCalculator && hasTasks && hasNotes) return allInOneFiles(title, request);
+  if (hasCalculator) return calculatorFiles(title, request);
   if (/\b(to.?do|task list|task manager)\b/i.test(request)) return todoFiles(title, request);
   if (/\b(notes?\s*(manager|app|organizer)?|note.?taking)\b/i.test(request)) return notesManagerFiles(title, request);
   return [
