@@ -207,6 +207,21 @@ export default function App() {
     } catch (e) { setAiReply(e instanceof Error ? e.message : "Project assistance failed."); }
     finally { setBusy(false); }
   }
+  async function validateProject() {
+    if (!files.length) { setAiReply("Open or generate a project before checking syntax."); return; }
+    setBusy(true);
+    setAiReply("Running safe static syntax checks. Project code will not be executed…");
+    try {
+      const current = files.map(file => ({ path: file.path, content: file.path === activePath ? code : file.content }));
+      const data = await api("/validate", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ files: current.map(({ path, content }) => ({ path, content })) })
+      });
+      const report = (data.checks || []).map((item: { path: string; status: string; message: string }) => `${item.status.toUpperCase()}: ${item.path} — ${item.message}`).join("\\n");
+      setAiReply(`Static check complete: ${data.passed} passed, ${data.failed} failed, ${data.skipped} skipped. No code was executed.\\n\\n${report}\\n\\n${data.note}`);
+    } catch (e) { setAiReply(e instanceof Error ? e.message : "Static validation failed."); }
+    finally { setBusy(false); }
+  }
   async function exportProject() {
     if (!files.length) { setAiReply("There are no project files to export."); return; }
     setBusy(true);
@@ -330,7 +345,7 @@ export default function App() {
               </div>
               <div className="prompt-buttons">
                 <select aria-label="Assistant action" value={assistAction} onChange={e => setAssistAction(e.target.value as AssistAction)}><option value="analyze">Analyze project</option><option value="explain">Explain code</option><option value="debug">Debug</option><option value="dependencies">Check dependencies</option></select>
-                <button className="subtle-btn" disabled={busy || !files.length} onClick={() => void askAssistant()}>{copy.askAI}</button>
+                <button className="subtle-btn" disabled={busy || !files.length} onClick={() => void askAssistant()}>{copy.askAI}</button>\n                <button className="subtle-btn" disabled={busy || !files.length} onClick={() => void validateProject()}>Check syntax</button>
               </div>
             </div>
             <details className="context-details"><summary>Engine connection settings</summary>
