@@ -279,17 +279,17 @@ export default function App() {
     setFiles(old => [...old, file]); setActivePath(path); setCode("");
   }
   const previewFiles = files.map(file => file.path === activePath ? { ...file, content: code } : file);
-  const previewHtmlFile = previewFiles.find(file => file.path === activePath && /\\.html?$/i.test(file.path))
-    || previewFiles.find(file => /(^|\\/)index\\.html?$/i.test(file.path))
-    || previewFiles.find(file => /\\.html?$/i.test(file.path));
-  const previewCssFile = previewFiles.find(file => /\\.css$/i.test(file.path));
-  const previewJsFile = previewFiles.find(file => /\\.js$/i.test(file.path));
+  const previewHtmlFile = previewFiles.find(file => file.path === activePath && /\.html?$/i.test(file.path))
+    || previewFiles.find(file => /(^|\/)index\.html?$/i.test(file.path))
+    || previewFiles.find(file => /\.html?$/i.test(file.path));
+  const previewCssFile = previewFiles.find(file => /\.css$/i.test(file.path));
+  const previewJsFile = previewFiles.find(file => /\.js$/i.test(file.path));
   const previewDoc = previewHtmlFile ? (() => {
     let documentText = previewHtmlFile.content
-      .replace(/<link\\b[^>]*href=["'][^"']+\\.css(?:\\?[^"']*)?["'][^>]*>/gi, "")
-      .replace(/<script\\b[^>]*src=["'][^"']+\\.js(?:\\?[^"']*)?["'][^>]*>\\s*<\\/script>/gi, "");
-    const styleTag = previewCssFile ? "<style>" + previewCssFile.content.replace(/<\\/style/gi, "<\\\\/style") + "</style>" : "";
-    const scriptTag = previewJsFile ? "<script>" + previewJsFile.content.replace(/<\\/script/gi, "<\\\\/script") + "</script>" : "";
+      .replace(/<link\b[^>]*href=["'][^"']+\.css(?:\?[^"']*)?["'][^>]*>/gi, "")
+      .replace(/<script\b[^>]*src=["'][^"']+\.js(?:\?[^"']*)?["'][^>]*>\s*<\/script>/gi, "");
+    const styleTag = previewCssFile ? "<style>" + previewCssFile.content.replace(/<\/style/gi, "<\\/style") + "</style>" : "";
+    const scriptTag = previewJsFile ? "<script>" + previewJsFile.content.replace(/<\/script/gi, "<\\/script") + "</script>" : "";
     documentText = documentText.includes("</head>") ? documentText.replace("</head>", styleTag + "</head>") : styleTag + documentText;
     documentText = documentText.includes("</body>") ? documentText.replace("</body>", scriptTag + "</body>") : documentText + scriptTag;
     return documentText;
