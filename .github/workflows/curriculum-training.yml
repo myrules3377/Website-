@@ -48,6 +48,18 @@ jobs:
           assert counts["test"] >= 2, "Held-out test split is empty or too small"
           assert report["rejected"] == 0, "Curriculum contains rejected records"
           PY
+      - name: Verify the 200 coding problem-solving lessons are present
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          path = Path("engine/own_model/curriculum/multilingual_foundations.jsonl")
+          records = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+          lessons = [item for item in records if "Category: coding-problem-solving" in item.get("text", "")]
+          assert len(lessons) == 200, f"Expected exactly 200 coding lessons, found {len(lessons)}"
+          assert all(item.get("source") and item.get("license") for item in lessons)
+          print("CODING_PROBLEM_SOLVING_LESSONS_OK:", len(lessons))
+          PY
       - name: Train pass 1 on authored curriculum
         run: |
           PYTHONPATH=engine python -m own_model.train \
