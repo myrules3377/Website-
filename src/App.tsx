@@ -12,10 +12,10 @@ type FileItem = { name: string; path: string; language: string; content: string 
 type Target = "web" | "python" | "android" | "fullstack" | "desktop";
 const ENGINE = "http://127.0.0.1:8765";
 const starterFiles: FileItem[] = [
-  { name: "index.html", path: "src/index.html", language: "html", content: '<main class="hero">\\n  <h1>Hello, Code Studio</h1>\\n  <p>Your project starts here.</p>\\n</main>' },
-  { name: "app.js", path: "src/app.js", language: "javascript", content: 'const greeting = "Hello from your workspace";\\nconsole.log(greeting);' },
-  { name: "style.css", path: "src/style.css", language: "css", content: 'body {\\n  margin: 0;\\n  font-family: system-ui, sans-serif;\\n  background: #090b10;\\n  color: #f5f7fb;\\n}' },
-  { name: "main.py", path: "python/main.py", language: "python", content: 'def main():\\n    print("Hello from Python")\\n\\nif __name__ == "__main__":\\n    main()' }
+  { name: "index.html", path: "src/index.html", language: "html", content: '<main class="hero">\n  <h1>Hello, Code Studio</h1>\n  <p>Your project starts here.</p>\n</main>' },
+  { name: "app.js", path: "src/app.js", language: "javascript", content: 'const greeting = "Hello from your workspace";\nconsole.log(greeting);' },
+  { name: "style.css", path: "src/style.css", language: "css", content: 'body {\n  margin: 0;\n  font-family: system-ui, sans-serif;\n  background: #090b10;\n  color: #f5f7fb;\n}' },
+  { name: "main.py", path: "python/main.py", language: "python", content: 'def main():\n    print("Hello from Python")\n\nif __name__ == "__main__":\n    main()' }
 ];
 const languageFor = (path: string) => path.endsWith(".py") ? "python" : path.endsWith(".css") ? "css" : path.endsWith(".html") || path.endsWith(".htm") ? "html" : path.endsWith(".json") ? "json" : "javascript";
 const extFor = (lang: string) => lang === "html" ? [html()] : lang === "javascript" ? [javascript()] : lang === "css" ? [css()] : lang === "python" ? [python()] : lang === "json" ? [json()] : [];
@@ -105,7 +105,7 @@ export default function App() {
     try {
       const current = files.map(f => f.path === activePath ? { ...f, content: code } : f);
       for (const file of current) {
-        const res = await fetch(`${ENGINE}/files`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: file.path, content: file.content }) });
+        const res = await fetch(`${ENGINE}/files`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: `${project}/${file.path}`, content: file.content }) });
         const data = await res.json();
         if (!res.ok) throw new Error(`${file.path}: ${data.detail || "Save failed"}`);
       }
