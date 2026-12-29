@@ -4,6 +4,7 @@ import { Activity, ChevronDown, ChevronRight, Code2, Crown, Download, FileCode2,
 import { generateBrowserWebsite } from "./browserGenerator";
 import { generateUniversalProject, isLegacyTemplatePrompt } from "./universalProjectGenerator";
 import { getModelConnectionState, resolveCapabilities } from "./capabilityRegistry";
+import { diagnoseProject } from "./projectDiagnostics";
 const CodeEditor = lazy(() => import("./CodeEditor"));
 
 type FileItem = { name: string; path: string; language: string; content: string };
@@ -140,19 +141,18 @@ export default function App() {
   function analyzeProject() {
     if (!files.length) { setAiReply("Pehle project build ya open karein."); return; }
     const current = files.map(file => file.path === activePath ? { ...file, content: code } : file);
-    const empty = current.filter(file => !file.content.trim()).map(file => file.path);
-    const html = current.filter(file => /\.html?$/i.test(file.path)).length;
-    const js = current.filter(file => /\.js$/i.test(file.path)).length;
-    const css = current.filter(file => /\.css$/i.test(file.path)).length;
-    setAiReply("Local project analysis (no network): " + current.length + " files. HTML: " + html + ", CSS: " + css + ", JavaScript: " + js + ". " + (empty.length ? "Empty files: " + empty.join(", ") : "No empty files found.") + " This is a basic file audit, not AI code review.");
+    const diagnostics = diagnoseProject(current);
+    const errors = diagnostics.filter(item => item.severity === "error").length;
+    const warnings = diagnostics.filter(item => item.severity === "warning").length;
+    setAiReply("Offline static analysis: " + current.length + " files checked; " + errors + " errors, " + warnings + " warnings. " + (diagnostics.length ? diagnostics.slice(0, 8).map(item => item.file + ": " + item.message).join(" | ") : "No supported static issues found.") + " Note: this is not AI code review or compiler execution.");
   }
   function validateProject() {
     if (!files.length) { setAiReply("Pehle project build karein."); return; }
     const current = files.map(file => file.path === activePath ? { ...file, content: code } : file);
-    const issues = current.filter(file => !file.content.trim()).map(file => file.path + " is empty");
-    const htmlFiles = current.filter(file => /\.html?$/i.test(file.path));
-    htmlFiles.forEach(file => { if (!/<!doctype\s+html/i.test(file.content)) issues.push(file.path + " is missing a doctype declaration"); });
-    setAiReply(issues.length ? "Basic offline checks found: " + issues.join("; ") : "Basic offline checks passed: no empty files and HTML doctype declarations are present where applicable. This is not a full compiler or runtime test.");
+    const diagnostics = diagnoseProject(current);
+    const errors = diagnostics.filter(item => item.severity === "error");
+    const warnings = diagnostics.filter(item => item.severity === "warning");
+    setAiReply(diagnostics.length ? "Offline validation: " + errors.length + " errors, " + warnings.length + " warnings. " + diagnostics.slice(0, 10).map(item => item.file + ": " + item.message).join(" | ") : "Offline static validation passed: no supported issues found. This is not a full compiler, runtime or security test.");
   }
   function exportProject() {
     if (!files.length) { setAiReply("Export karne ke liye pehle project banayein."); return; }
