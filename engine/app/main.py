@@ -16,6 +16,8 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 WORKSPACE = Path(os.getenv("WORKSPACE_ROOT", "./workspace")).resolve()
 MODEL_URL = os.getenv("LOCAL_MODEL_URL", "http://127.0.0.1:8080/v1").rstrip("/")
 MODEL_NAME = os.getenv("LOCAL_MODEL_NAME", "local-coder")
+MODEL_HOME = Path(os.getenv("OWN_MODEL_HOME", "./models/own-model")).resolve()
+OWN_MODEL_WEIGHT_SUFFIXES = {".safetensors", ".gguf", ".pt", ".pth", ".bin"}
 MAX_PROJECT_FILES = 40
 MAX_PROJECT_BYTES = 2_000_000
 MAX_FILE_BYTES = 250_000
@@ -171,6 +173,55 @@ async def health():
     except httpx.HTTPError:
         pass
     return {"status": "ok", "model_ready": ready, "model_endpoint": "loopback-local"}
+
+
+@app.get("/runtime/status")
+async def runtime_status():
+    """Report real engine/model readiness without treating a generic server as our own model."""
+    server_connected = False
+    try:
+        async with httpx.AsyncClient(timeout=1.5) as client:
+            response = await client.get(f"{MODEL_URL}/models")
+            server_connected = response.is_success
+    except httpx.HTTPError:
+        pass
+
+    manifest_path = MODEL_HOME / "model-manifest.json"
+    manifest_valid = False
+    manifest_error = None
+    if manifest_path.is_file() and not manifest_path.is_symlink():
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest_valid = (
+                isinstance(manifest, dict)
+                and manifest.get("training_origin") == "random_initialization"
+                and isinstance(manifest.get("architecture"), str)
+                and bool(manifest.get("architecture").strip())
+            )
+        except (OSError, json.JSONDecodeError):
+            manifest_error = "Model manifest is unreadable or invalid."
+
+    weights_present = False
+    if MODEL_HOME.is_dir() and not MODEL_HOME.is_symlink():
+        weights_present = any(
+            item.is_file() and not item.is_symlink() and item.suffix.lower() in OWN_MODEL_WEIGHT_SUFFIXES
+            for item in MODEL_HOME.rglob("*")
+        )
+
+    owned_model_ready = manifest_valid and weights_present
+    return {
+        "engine_ready": True,
+        "compatible_model_server_connected": server_connected,
+        "owned_model": {
+            "manifest_valid": manifest_valid,
+            "weights_present": weights_present,
+            "ready": owned_model_ready,
+            "directory": "configured-local-model-directory",
+            "manifest_error": manifest_error,
+        },
+        "generation_ready": owned_model_ready and server_connected,
+        "note": "A compatible model server alone does not prove that model weights were trained from random initialization.",
+    }
 
 
 @app.get("/projects")
