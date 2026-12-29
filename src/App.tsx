@@ -1,13 +1,6 @@
 // @ts-nocheck
-import { useEffect, useMemo, useState } from "react";
-import CodeMirror from "@uiw/react-codemirror";
-import RequirementsInterview from "./RequirementsInterview";
-import { oneDark } from "@codemirror/theme-one-dark";
-import { html } from "@codemirror/lang-html";
-import { javascript } from "@codemirror/lang-javascript";
-import { css } from "@codemirror/lang-css";
-import { python } from "@codemirror/lang-python";
-import { json } from "@codemirror/lang-json";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+const CodeEditor = lazy(() => import("./CodeEditor"));
 import { generateBrowserWebsite } from "./browserGenerator";
 import { strToU8, zipSync } from "fflate";
 import { Activity, Bot, ChevronDown, ChevronRight, Code2, Crown, Download, FileCode2, Folder, FolderPlus, Github, Globe2, LayoutDashboard, Menu, Play, Plus, RefreshCw, Search, Settings2, Smartphone, Sparkles, TerminalSquare } from "lucide-react";
@@ -24,7 +17,6 @@ const starterFiles: FileItem[] = [
   { name: "style.css", path: "src/style.css", language: "css", content: 'body {\n  margin: 0;\n  font-family: system-ui, sans-serif;\n  background: #090b10;\n  color: #f5f7fb;\n}' }
 ];
 const languageFor = (path: string) => path.endsWith(".py") ? "python" : path.endsWith(".css") ? "css" : path.endsWith(".html") || path.endsWith(".htm") ? "html" : path.endsWith(".json") ? "json" : "javascript";
-const extFor = (lang: string) => lang === "html" ? [html()] : lang === "javascript" ? [javascript()] : lang === "css" ? [css()] : lang === "python" ? [python()] : lang === "json" ? [json()] : [];
 
 function readDraft() {
   try {
@@ -340,7 +332,7 @@ export default function App() {
         <div className="editor-tabs"><div className="tab-active"><FileCode2 size={14}/>{active?.name || "Welcome"}</div><div className="tab-fill"/><button className="subtle-btn" onClick={() => setPreview(!preview)}><Globe2 size={13}/>{preview ? "Hide preview" : "Preview"}</button></div>
         <div className={preview ? "editor-preview split" : "editor-preview"}>
           <section className="editor-pane">
-            {active ? <><div className="pane-label"><span><Code2 size={13}/>{active.path}</span><span>Editable source</span></div><CodeMirror value={code} height="100%" theme={oneDark} extensions={extFor(active.language)} onChange={value => setCode(value)} basicSetup={{lineNumbers:true,foldGutter:true,autocompletion:true}}/></> :
+            {active ? <><div className="pane-label"><span><Code2 size={13}/>{active.path}</span><span>Editable source</span></div><Suspense fallback={<div className="editor-loading" role="status">Loading code editor…</div>}><CodeEditor value={code} language={active.language} onChange={setCode}/></Suspense></> :
               <div className="empty-workspace"><Crown size={32}/><h2>MY OWN VIP CODE STUDIO</h2><p>Apna idea neeche likhein. Build project button se multi-file project generate karne ki request bhejein.</p></div>}
           </section>
           {preview && <section className="preview-pane"><div className="pane-label"><span><Globe2 size={13}/>Live preview</span></div><iframe title="Project preview" sandbox="allow-scripts" srcDoc={previewDoc}/></section>}
