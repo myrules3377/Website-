@@ -84,8 +84,17 @@ export default function App() {
   }
   async function checkEngine() {
     try {
-      const data = await api("/health");
-      setEngine(data.model_ready ? "Local engine + model ready" : "Engine connected · model not loaded");
+      const data = await api("/runtime/status");
+      const owned = data.owned_model || {};
+      if (data.generation_ready) {
+        setEngine("Original model verified · generation ready");
+      } else if (owned.ready) {
+        setEngine("Original model verified · model server offline");
+      } else if (data.compatible_model_server_connected) {
+        setEngine("Model server found · owned weights not verified");
+      } else {
+        setEngine("Engine connected · original model not installed");
+      }
       await refreshProjects();
     } catch { setEngine("Local engine disconnected"); }
   }
