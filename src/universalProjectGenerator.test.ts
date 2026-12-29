@@ -31,6 +31,8 @@ describe("legacy template intent detection", () => {
   it("recognizes direct requests for the three supported starter tools", () => {
     expect(isLegacyTemplatePrompt("Create a professional Notes Manager website with search")).toBe(true);
     expect(isLegacyTemplatePrompt("Build a calculator app")).toBe(true);
+    expect(isLegacyTemplatePrompt("Build a calculator")).toBe(true);
     expect(isLegacyTemplatePrompt("Make a To-Do list app")).toBe(true);
+    expect(isLegacyTemplatePrompt("Create a simple To-Do app")).toBe(true);
   });
 });
