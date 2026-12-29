@@ -364,3 +364,36 @@ def test_owned_model_generate_returns_clear_error_without_checkpoint(monkeypatch
     response = client.post("/own-model/generate", json={"prompt": "hello"})
     assert response.status_code == 503
     assert "No owned-model checkpoint is installed" in response.json()["detail"]
+
+
+
+def test_validate_endpoint_checks_python_json_and_javascript_without_execution():
+    response = client.post("/validate", json={"files": [
+        {"path": "main.py", "content": "def main():\n    return 1\n"},
+        {"path": "settings.json", "content": "{\\"ok\\": true}"},
+        {"path": "app.js", "content": "const value = 1;"},
+    ]})
+    assert response.status_code == 200
+    data = response.json()
+    assert data["execution_performed"] is False
+    assert data["failed"] == 0
+    assert data["passed"] >= 2
+
+
+def test_validate_endpoint_reports_invalid_python_and_json():
+    response = client.post("/validate", json={"files": [
+        {"path": "broken.py", "content": "def bad(:\n  pass"},
+        {"path": "broken.json", "content": "{bad json}"},
+    ]})
+    assert response.status_code == 200
+    data = response.json()
+    assert data["failed"] == 2
+    assert {item["status"] for item in data["checks"]} == {"failed"}
+
+
+def test_validate_endpoint_skips_unknown_languages():
+    response = client.post("/validate", json={"files": [
+        {"path": "MainActivity.kt", "content": "fun main() = Unit"}
+    ]})
+    assert response.status_code == 200
+    assert response.json()["skipped"] == 1

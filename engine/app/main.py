@@ -1,7 +1,11 @@
+import ast
 import hashlib
 import io
 import json
 import os
+import shutil
+import subprocess
+import tempfile
 import re
 import zipfile
 from pathlib import Path
@@ -94,6 +98,10 @@ class OwnModelGenerateRequest(BaseModel):
     max_new_tokens: int = Field(default=128, ge=1, le=512)
     temperature: float = Field(default=0.8, gt=0.0, le=2.0)
     top_k: int = Field(default=40, ge=0, le=259)
+
+
+class ValidationRequest(BaseModel):
+    files: list[ProjectFile] = Field(min_length=1, max_length=MAX_PROJECT_FILES)
 
 
 class ProjectGenerateRequest(BaseModel):
@@ -438,6 +446,59 @@ async def export_project(name: str):
         media_type="application/zip",
         headers={"Content-Disposition": f'attachment; filename="{filename}.zip"'},
     )
+
+
+@app.post("/validate")
+async def validate_project(request: ValidationRequest):
+    """Run non-executing syntax checks only; never runs generated project code."""
+    total = sum(len(item.content.encode("utf-8")) for item in request.files)
+    if total > MAX_PROJECT_BYTES:
+        raise HTTPException(status_code=413, detail="Project context is too large.")
+    results = []
+    for item in request.files:
+        suffix = Path(item.path).suffix.lower()
+        status, message = "skipped", "No safe built-in syntax checker is configured for this file type."
+        if suffix == ".py":
+            try:
+                ast.parse(item.content, filename=item.path)
+                status, message = "passed", "Python syntax is valid (AST parse only; code was not executed)."
+            except SyntaxError as exc:
+                status, message = "failed", f"Python syntax error at line {exc.lineno}: {exc.msg}"
+        elif suffix == ".json":
+            try:
+                json.loads(item.content)
+                status, message = "passed", "JSON syntax is valid."
+            except json.JSONDecodeError as exc:
+                status, message = "failed", f"JSON syntax error at line {exc.lineno}, column {exc.colno}."
+        elif suffix in {".js", ".mjs", ".cjs"}:
+            node = shutil.which("node")
+            if node:
+                try:
+                    with tempfile.TemporaryDirectory(prefix="studio-check-") as directory:
+                        source = Path(directory) / ("source" + suffix)
+                        source.write_text(item.content, encoding="utf-8")
+                        checked = subprocess.run(
+                            [node, "--check", str(source)], capture_output=True, text=True,
+                            timeout=5, check=False, cwd=directory,
+                            env={"PATH": os.environ.get("PATH", "")},
+                        )
+                    if checked.returncode == 0:
+                        status, message = "passed", "JavaScript syntax is valid (node --check; code was not executed)."
+                    else:
+                        status, message = "failed", (checked.stderr or checked.stdout or "JavaScript syntax check failed.")[-1200:]
+                except subprocess.TimeoutExpired:
+                    status, message = "failed", "JavaScript syntax check exceeded the 5-second limit."
+            else:
+                status, message = "skipped", "Node.js is not installed; JavaScript syntax check is unavailable."
+        results.append({"path": item.path, "status": status, "message": message})
+    return {
+        "checks": results,
+        "passed": sum(item["status"] == "passed" for item in results),
+        "failed": sum(item["status"] == "failed" for item in results),
+        "skipped": sum(item["status"] == "skipped" for item in results),
+        "execution_performed": False,
+        "note": "Static syntax checks only. This endpoint does not execute project code or prove runtime correctness.",
+    }
 
 
 @app.post("/assist")
