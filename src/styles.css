@@ -66,3 +66,60 @@
 .prompt-row textarea,.context-details textarea,.requirements-questions textarea{background:#090805;border-color:#55421e;color:#f5e8c5}
 .prompt-controls select,.requirements-limit select,.requirements-limit input{background:#17130b;border-color:#5a451d;color:#f3e4bd}
 @media(max-width:600px){.brand-copy strong{font-size:10px}.brand-copy small{display:block;font-size:7px;letter-spacing:.65px}.language-control{gap:4px;font-size:9px}.language-control select{max-width:100px;padding:7px 5px;font-size:10px}}
+
+
+/* VIP interface refinement */
+.app-shell{background:radial-gradient(ellipse at 50% -18%,rgba(190,145,48,.2),transparent 43%),linear-gradient(155deg,#0b0a07 0%,#080807 58%,#11100b 100%)}
+.topbar{height:76px;padding:0 clamp(14px,3vw,34px);gap:16px;box-shadow:0 12px 35px #0005}
+.brand-mark.vip-mark{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;flex:none}
+.brand-copy strong{font-size:14px;letter-spacing:1.4px}
+.brand-copy small{font-size:9px;letter-spacing:1.8px}
+.vip-word{font-style:normal;display:inline-block;margin:0 2px;padding:3px 6px;border:1px solid #9b7429;border-radius:5px;background:linear-gradient(135deg,#f8df91,#c18b27);color:#1a1205;font-size:9px;letter-spacing:1px;vertical-align:2px}
+.language-control select{border-radius:10px;min-height:38px}
+.github-link{border-radius:10px;padding:10px 13px}
+.main-area{background:transparent!important;overflow-y:auto}
+.vip-interview-card{width:min(100%,760px);margin:0 auto;padding:clamp(16px,4vw,30px)!important;border:1px solid rgba(218,177,83,.26);border-radius:22px;background:linear-gradient(145deg,rgba(30,25,15,.96),rgba(13,12,9,.98))!important;box-shadow:0 24px 80px #0009,inset 0 1px rgba(255,236,183,.07)}
+.vip-hero{position:relative;margin:-2px -2px 25px;padding:clamp(18px,4vw,30px);border:1px solid rgba(231,192,104,.23);border-radius:17px;overflow:hidden;background:radial-gradient(ellipse at 90% 0%,rgba(191,145,48,.22),transparent 48%),linear-gradient(135deg,#211a0d,#100e09 70%)}
+.vip-hero:after{content:"✦";position:absolute;right:25px;top:24px;color:rgba(240,203,118,.17);font-size:76px;line-height:1}
+.vip-hero-kicker{display:flex;align-items:center;gap:7px;color:#e5c36f;font-size:9px;font-weight:800;letter-spacing:2px}
+.vip-hero h1{position:relative;z-index:1;margin:17px 0 9px;color:#fff5d9;font-size:clamp(27px,5vw,42px);line-height:1.08;letter-spacing:-1.2px;font-weight:800}
+.vip-hero h1 span{background:linear-gradient(90deg,#fff0b4,#d5a33c);-webkit-background-clip:text;background-clip:text;color:transparent}
+.vip-hero>p{max-width:520px;margin:0;color:#bdb08d;font-size:13px;line-height:1.7}
+.vip-hero-stats{display:flex;flex-wrap:wrap;gap:9px;margin-top:22px}
+.vip-hero-stats span{display:flex;align-items:center;gap:7px;padding:8px 10px;border:1px solid rgba(222,181,91,.18);border-radius:9px;background:#0d0b08;color:#cfc19a;font-size:10px}
+.vip-hero-stats b{color:#edc969;font-size:11px}
+.assistant-head{gap:12px;margin-bottom:18px}
+.ai-icon{width:40px;height:40px;border:1px solid #745820;border-radius:12px}
+.assistant-head strong{font-size:15px;letter-spacing:.1px}
+.assistant-head small{font-size:11px;line-height:1.5}
+.vip-interview-card>label{display:block;margin:15px 0 8px;color:#e8d8ac;font-size:12px;font-weight:700}
+.vip-interview-card>select,.vip-interview-card>textarea{width:100%;border:1px solid #5a4722;border-radius:12px;background:#090805;color:#f7edcf;padding:13px 14px;font:inherit;font-size:13px;outline:none}
+.vip-interview-card>select:focus,.vip-interview-card>textarea:focus{border-color:#d7ad50;box-shadow:0 0 0 3px #d7ad501c}
+.vip-interview-card>textarea{resize:vertical;line-height:1.65}
+.requirements-card{border-radius:14px;padding:15px}
+.requirements-limit select,.requirements-limit input,.requirement-question textarea{border-radius:10px}
+.requirement-question{font-size:12px;line-height:1.5}
+.requirement-question textarea{min-height:68px}
+.requirements-message{padding:10px 12px;border:1px solid #57451f;border-radius:10px;background:#171208}
+.statusbar{height:32px;justify-content:space-between;padding:0 18px;font-size:10px;letter-spacing:.2px}
+@media(max-width:600px){
+ .topbar{height:64px;padding:0 10px;gap:8px}
+ .brand-mark.vip-mark{width:36px;height:36px;border-radius:11px}
+ .brand-copy strong{font-size:10px;letter-spacing:.7px}
+ .brand-copy small{font-size:7px;letter-spacing:.75px}
+ .vip-word{font-size:7px;padding:2px 4px}
+ .language-control>span{display:none}
+ .language-control select{max-width:88px;min-height:34px}
+ .github-link{padding:8px}
+ .main-area{padding:16px 11px!important}
+ .vip-interview-card{padding:13px!important;border-radius:17px}
+ .vip-hero{padding:18px 15px;margin-bottom:19px}
+ .vip-hero h1{font-size:29px;max-width:280px}
+ .vip-hero>p{font-size:12px;max-width:95%}
+ .vip-hero-stats{gap:6px;margin-top:17px}
+ .vip-hero-stats span{font-size:9px;padding:7px}
+ .vip-hero:after{right:13px;top:18px;font-size:55px}
+ .assistant-head strong{font-size:13px}
+ .vip-interview-card>select,.vip-interview-card>textarea{font-size:12px;padding:12px}
+ .statusbar{padding:0 10px;font-size:9px}
+}
