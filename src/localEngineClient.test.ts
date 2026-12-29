@@ -33,3 +33,30 @@ describe("local engine client", () => {
     await expect(runOwnedModel("http://127.0.0.1:8000", "Generate code")).rejects.toThrow("No owned-model checkpoint");
   });
 });
+
+
+describe("owned-model project generation", () => {
+  it("returns validated review-only project files", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      project_name: "Demo", summary: "Generated", files: [{ path: "README.md", content: "# Demo" }],
+      file_count: 1, total_bytes: 6, model_name: "MY OWN", checkpoint_sha256: "a".repeat(64),
+      saved: false, executed: false, warning: "Review before use",
+    }), { status: 200 })));
+    const { generateOwnedModelProject } = await import("./localEngineClient");
+    const result = await generateOwnedModelProject("http://127.0.0.1:8000", {
+      prompt: "Create a small demo", project_name: "Demo", target: "web", mode: "create", existing_files: [],
+    });
+    expect(result.files[0].path).toBe("README.md");
+    expect(result.executed).toBe(false);
+  });
+
+  it("rejects a response that claims automatic execution or saving", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      files: [{ path: "main.py", content: "print(1)" }], saved: true, executed: true,
+    }), { status: 200 })));
+    const { generateOwnedModelProject } = await import("./localEngineClient");
+    await expect(generateOwnedModelProject("http://127.0.0.1:8000", {
+      prompt: "Create a small demo", project_name: "Demo", target: "python", mode: "create", existing_files: [],
+    })).rejects.toThrow("invalid or unsafe");
+  });
+});
