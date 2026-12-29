@@ -66,6 +66,12 @@ class AssistRequest(BaseModel):
     files: list[ProjectFile] = Field(default_factory=list, max_length=MAX_PROJECT_FILES)
 
 
+class RequirementsQuestionRequest(BaseModel):
+    prompt: str = Field(min_length=8, max_length=12000)
+    target: Literal["web", "python", "android", "fullstack", "desktop"] = "web"
+    question_limit: int = Field(default=5, ge=0, le=10000)
+
+
 class GenerateRequest(BaseModel):
     prompt: str = Field(min_length=1, max_length=12000)
     language: str = Field(default="text", max_length=40)
@@ -326,6 +332,44 @@ async def generate(request: GenerateRequest):
         ]
     )
     return {"code": content}
+
+
+@app.post("/requirements/questions")
+async def generate_requirement_questions(request: RequirementsQuestionRequest):
+    if request.question_limit == 0:
+        return {"questions": [], "question_limit": 0}
+    raw = await call_local_model(
+        [
+            {
+                "role": "system",
+                "content": (
+                    "You are a software requirements analyst. Ask only useful, non-duplicate questions needed to build the requested project. "
+                    f"Return ONLY valid JSON in this shape: {{\\"questions\\":[{{\\"id\\":\\"q1\\",\\"question\\":\\"...\\"}}]}}. "
+                    f"Return no more than {request.question_limit} questions; returning fewer is allowed. "
+                    "Do not answer the questions or generate code yet."
+                ),
+            },
+            {
+                "role": "user",
+                "content": f"Project type: {request.target}\\nProject idea: {request.prompt}",
+            },
+        ]
+    )
+    try:
+        result = extract_json_object(raw)
+        raw_questions = result.get("questions")
+        if not isinstance(raw_questions, list):
+            raise ValueError("Questions must be a JSON array.")
+        questions = []
+        for index, item in enumerate(raw_questions[: request.question_limit]):
+            if not isinstance(item, dict):
+                continue
+            question = str(item.get("question", "")).strip()
+            if question:
+                questions.append({"id": f"q{index + 1}", "question": question[:1000]})
+        return {"questions": questions, "question_limit": request.question_limit}
+    except (ValueError, TypeError, json.JSONDecodeError) as exc:
+        raise HTTPException(status_code=502, detail=f"Could not validate requirement questions: {exc}") from exc
 
 
 @app.post("/generate-project")
