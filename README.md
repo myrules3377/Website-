@@ -1,22 +1,23 @@
-# Website — MY OWN AI CODE STUDIO
+# MY OWN AI CODE STUDIO
 
-A mobile-first, local-first coding studio. The web interface runs in a browser while the coding engine and model remain under the user's control.
+A mobile-first coding workspace with a local-first project engine. The browser UI is a frontend; the FastAPI engine and compatible local model run separately on a device or computer controlled by the user.
 
 ## Phase 1 foundation
-- Responsive IDE workspace with file explorer, editor tabs, project controls and preview panel.
-- CodeMirror editor with language modes for web, Python and Kotlin source files.
-- Local FastAPI workspace service and a local-model adapter.
-- No third-party AI APIs and no cloud model dependency.
+- Responsive IDE workspace with project explorer, editor tabs, CodeMirror language modes and sandboxed HTML preview.
+- Local FastAPI service and loopback local-model adapter.
+- No third-party AI APIs or hosted model dependency.
 
-## Phase 2 — Prompt-to-project foundation
-- Choose a project target: Web, Python, Android/Kotlin, Full-stack or Desktop.
-- Send a natural-language specification to the local model.
-- Request a structured multi-file project response with setup instructions.
-- Validate generated paths, duplicate names, file count and total size before showing files.
-- Review generated files in the editor and explicitly save them to the local workspace.
-- Existing single-file edit flow remains available.
+## Phase 2 — Advanced AI + multi-file project builder
+- Prompt-to-project generation for Web, Python, Android/Kotlin, Full-stack and Desktop targets.
+- Local-model project modification mode with the current project's file contents as context.
+- Structured JSON response parsing and validation of safe relative paths, duplicates, file count, per-file size and total project size.
+- Local project create, list, open, save and reload APIs.
+- Save generated/edited files only after user review and explicit save.
+- Browser draft persistence so editor changes survive a page refresh on the same browser.
+- Long-running model requests have an extended client timeout.
+- Hosted GitHub Pages origin is included in the local engine's default CORS allowlist; additional origins can be configured explicitly.
 
-The project generator is a local-model adapter. It does not bundle model weights, run code, or claim that generated projects have been tested. A compatible local model server must be installed and started separately.
+The generator is a local-model adapter, not a bundled model. Install and start a compatible OpenAI-style local model server separately. Project generation quality and speed depend on that model and the available device resources.
 
 ## Run the web interface
 Requires Node.js 20+:
@@ -35,16 +36,32 @@ pip install -r requirements.txt
 uvicorn app.main:app --host 127.0.0.1 --port 8765
 ```
 
-Set `LOCAL_MODEL_URL` to a local OpenAI-compatible endpoint, for example a llama.cpp server at `http://127.0.0.1:8080/v1`. Set `LOCAL_MODEL_NAME` to the model name exposed by that server.
+Configure the local model server:
+- `LOCAL_MODEL_URL`: OpenAI-compatible local endpoint, e.g. `http://127.0.0.1:8080/v1`.
+- `LOCAL_MODEL_NAME`: model identifier served by that endpoint.
+- `WORKSPACE_ROOT`: local folder where projects are stored.
+- `STUDIO_ALLOWED_ORIGINS`: comma-separated browser origins permitted to call the local engine. The default includes localhost development and this repository's GitHub Pages site.
 
-## Important mobile note
-A hosted HTTPS website and a phone-local model server are separate processes. Browser security (CORS, secure-context and local-network restrictions) can prevent a hosted page from calling a phone's localhost service. For dependable local inference, serve the UI from the local service or package the UI with a local Android shell. Do not expose the local engine to the public internet.
+The model endpoint must expose `GET /models` and `POST /chat/completions`. Keep both the engine and model server bound to loopback; do not expose them to the public internet.
 
-## Security
+## Use the studio
+1. Open the website on the same device that runs the local engine.
+2. Start the local engine and a compatible local model server.
+3. Check the engine status in the header.
+4. Enter a project name, choose a target and describe the application.
+5. Review generated files in the editor. Generated code is not executed automatically.
+6. Select **Save project locally**. Use the project picker to reopen saved work.
+7. Choose **Improve loaded project** to ask the model for changes with the current project files as context.
+
+## Mobile and browser security notes
+A hosted HTTPS page and a phone-local engine are separate processes. The hosted page can only use a model running on the same device if the browser allows access to the loopback service and the local engine is running. Android browser private-network permission or local-network restrictions may still block the request; a native Android wrapper or local-served UI is the reliable long-term route. GitHub Pages does not host the local engine or model weights.
+
+## Security and limitations
 - The local service binds to loopback by default.
-- File paths are restricted to the configured workspace root.
-- Generated code is returned for review and is not executed automatically.
-- Generated files are not saved automatically; the user must explicitly save them.
-- Never commit model weights, API keys, passwords or private tokens.
+- Workspace and project file paths are validated and constrained to the configured root.
+- Generated files are returned for review; they are not saved or executed automatically.
+- The engine does not claim generated projects are tested or production-ready.
+- No model weights, API keys, passwords or private tokens belong in this public repository.
+- A real Android emulator, Android APK build pipeline, dependency installer and autonomous test runner are not part of Phase 2.
 
-See `docs/PHASE-1.md` and `docs/PHASE-2.md` for scope and verification notes.
+See `docs/PHASE-1.md` and `docs/PHASE-2.md` for scope and verification details.
