@@ -9,6 +9,7 @@ type FileItem = { name: string; path: string; language: string; content: string 
 type Target = "web" | "python" | "android" | "fullstack" | "desktop";
 type AssistAction = "explain" | "analyze" | "debug" | "dependencies";
 type Project = { name: string; path: string; file_count: number };
+type WorkspaceTab = { id: string; name: string };
 const DEFAULT_ENGINE = "http://127.0.0.1:8765";
 const STORAGE_KEY = "my-own-ai-code-studio-v2";
 const starterFiles: FileItem[] = [
@@ -31,6 +32,8 @@ function readDraft() {
 
 export default function App() {
   const [draft] = useState(readDraft);
+  const [workspaceTabs, setWorkspaceTabs] = useState<WorkspaceTab[]>(() => { try { const saved = JSON.parse(localStorage.getItem(STORAGE_KEY + ":tabs") || "[]"); return Array.isArray(saved) && saved.length ? saved : [{ id: "workspace-1", name: "My First Project" }]; } catch { return [{ id: "workspace-1", name: "My First Project" }]; } });
+  const [activeWorkspaceId, setActiveWorkspaceId] = useState(() => { try { return localStorage.getItem(STORAGE_KEY + ":active-tab") || "workspace-1"; } catch { return "workspace-1"; } });
   const [uiLanguage, setUiLanguage] = useState<"roman" | "en" | "ur">(() => (localStorage.getItem("studio-ui-language") as "roman" | "en" | "ur") || "roman");
   const copy = {
     roman: { explorer:"PROJECT EXPLORER", save:"Save draft", export:"Export ZIP", saveLocal:"Save project locally", workbench:"AI WORKBENCH", build:"Build project", improve:"Improve project", edit:"Edit current file", askAI:"Ask AI", working:"Kaam ho raha hai…", language:"Zaban" },
@@ -301,6 +304,13 @@ export default function App() {
       <div className="language-control"><span>{copy.language}</span><select value={uiLanguage} onChange={e => setLanguage(e.target.value as "roman" | "en" | "ur")} aria-label="Interface language"><option value="roman">Roman Urdu</option><option value="en">English</option><option value="ur">اردو</option></select></div>
       <a className="github-link" href="https://github.com/myrules3377/Website-" target="_blank" rel="noreferrer"><Github size={16}/> GitHub</a>
     </header>
+    <nav className="workspace-tabs" aria-label="Open project workspaces">
+      {workspaceTabs.map(tab => <div className={tab.id === activeWorkspaceId ? "workspace-tab active" : "workspace-tab"} key={tab.id}>
+        <button className="workspace-tab-select" onClick={() => switchWorkspaceTab(tab.id)} title={tab.name}><Code2 size={13}/><span>{tab.name}</span></button>
+        {workspaceTabs.length > 1 && <button className="workspace-tab-close" onClick={() => closeWorkspaceTab(tab.id)} aria-label={"Close " + tab.name}>×</button>}
+      </div>)}
+      <button className="workspace-tab-add" onClick={createNewTab} aria-label="New project tab" title="New project tab"><Plus size={15}/></button>
+    </nav>
     <div className="workspace">
       {showFiles && <aside className="file-sidebar">
         <div className="side-heading"><span>{copy.explorer}</span><button onClick={addFile} title="Add file"><Plus size={15}/></button></div>
