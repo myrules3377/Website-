@@ -76,6 +76,14 @@ export default function App() {
     } catch { setAiReply("Browser storage is full. Save your project to the local engine."); }
   }, [files, activePath, code, project, projectContext, prompt, target, mode, chatMessages, activeWorkspaceId, workspaceTabs]);
 
+  useEffect(() => {
+    setWorkspaceTabs(old => {
+      const current = old.find(tab => tab.id === activeWorkspaceId);
+      if (!current || current.name === (project || "Untitled project")) return old;
+      return old.map(tab => tab.id === activeWorkspaceId ? { ...tab, name: project || "Untitled project" } : tab);
+    });
+  }, [project, activeWorkspaceId]);
+
   function saveCurrentWorkspaceSnapshot() {
     try {
       localStorage.setItem(STORAGE_KEY + ":workspace:" + activeWorkspaceId, JSON.stringify({ files, activePath, code, project, projectContext, prompt, target, mode, chatMessages }));
