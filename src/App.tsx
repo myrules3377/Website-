@@ -3,6 +3,7 @@ import { strToU8, zipSync } from "fflate";
 import { Activity, ChevronDown, ChevronRight, Code2, Crown, Download, FileCode2, Folder, Globe2, Menu, Plus, Save, Smartphone, Sparkles, X } from "lucide-react";
 import { generateBrowserWebsite } from "./browserGenerator";
 import { generateUniversalProject, isLegacyTemplatePrompt } from "./universalProjectGenerator";
+import { getModelConnectionState, resolveCapabilities } from "./capabilityRegistry";
 const CodeEditor = lazy(() => import("./CodeEditor"));
 
 type FileItem = { name: string; path: string; language: string; content: string };
@@ -41,6 +42,8 @@ export default function App() {
     ur: { explorer:"پروجیکٹ ایکسپلورر", save:"ڈرافٹ محفوظ کریں", export:"ZIP", workbench:"آف لائن ورک بینچ", build:"آف لائن پروجیکٹ بنائیں", working:"کام جاری ہے…", language:"زبان" }
   }[uiLanguage];
   const active = files.find(file => file.path === activePath) || files[0];
+  const modelConnection = getModelConnectionState(null);
+  const capabilitySummary = resolveCapabilities(null).filter(item => item.level !== "unavailable").length;
   const groups = useMemo(() => files.reduce<Record<string, FileItem[]>>((acc, file) => { const group = file.path.includes("/") ? file.path.split("/")[0] : "root"; (acc[group] ??= []).push(file); return acc; }, {}), [files]);
 
   useEffect(() => {
@@ -179,7 +182,7 @@ export default function App() {
       <div className="brand-mark vip-mark"><Crown size={20}/><span>VIP</span></div>
       <div className="brand-copy"><strong>MY OWN <i className="vip-word">VIP</i><span> / AI CODE STUDIO</span></strong><small>YOUR PRIVATE OFFLINE DEVELOPMENT WORKSPACE</small></div>
       <div className="top-spacer"/>
-      <div className="engine-status"><i className="status-dot online"/><span>Offline mode · On this device</span></div>
+      <div className="engine-status"><i className="status-dot"/><span>Offline workspace · Original model not connected</span></div>
       <div className="language-control"><span>{copy.language}</span><select value={uiLanguage} onChange={event => { setUiLanguage(event.target.value as any); localStorage.setItem("studio-ui-language", event.target.value); }} aria-label="Interface language"><option value="roman">Roman Urdu</option><option value="en">English</option><option value="ur">اردو</option></select></div>
       <button className="new-workspace-top" onClick={newWorkspace} title="New workspace"><Plus size={15}/> New tab</button>
     </header>
@@ -208,7 +211,7 @@ export default function App() {
         <div className={preview ? "editor-preview split" : "editor-preview"}><section className="editor-pane">{active ? <><div className="pane-label"><span><Code2 size={13}/>{active.path}</span><span>Editable source · Auto-saved locally</span></div><Suspense fallback={<div className="editor-loading">Loading editor…</div>}><CodeEditor value={code} language={active.language} onChange={setCode}/></Suspense></> : <div className="empty-workspace new-project-empty"><Crown size={32}/><h2>Start your new project</h2><p>Yeh workspace abhi blank hai. Apna idea neeche likhein ya File Explorer se pehli file banayein.</p><textarea value={prompt} onChange={event => setPrompt(event.target.value)} placeholder="Misal: Create a complete website with Calculator, To-Do and Notes Manager…" aria-label="New project prompt"/><button className="primary-btn" onClick={generateProject} disabled={busy || prompt.trim().length < 8}><Sparkles size={14}/>{busy ? copy.working : copy.build}</button><button className="subtle-btn first-file-button" onClick={addFile}><Plus size={14}/> Create first file</button></div>}</section>
           {preview && <section className="preview-pane"><div className="pane-label"><span><Globe2 size={13}/>Live preview</span></div><iframe title="Project preview" sandbox="allow-scripts" srcDoc={previewDoc}/></section>}
         </div>
-        <section className="bottom-panel"><div className="panel-title"><Code2 size={15}/> {copy.workbench}<span className="muted">· Universal scaffold engine</span><span className="tab-fill"/><span className="local-pill">NO INTERNET / NO BACKEND</span></div>
+        <section className="bottom-panel"><div className="panel-title"><Code2 size={15}/> {copy.workbench}<span className="muted">· {capabilitySummary} starter capabilities · model: {modelConnection}</span><span className="tab-fill"/><span className="local-pill">NO INTERNET / NO BACKEND</span></div>
           <div className="assistant-panel"><div className="assistant-head"><div className="ai-icon"><Sparkles size={17}/></div><div><strong>Apna project idea yahan likhein</strong><small>Web aur Android starter projects local generate hote hain. Aapki files isi device par rehti hain.</small></div></div>
             <div className="conversation-feed" aria-live="polite">{chatMessages.map((message,index)=><div className={"chat-message "+message.role} key={index}><strong>{message.role === "user" ? "You" : "Code Studio"}</strong><p>{message.text}</p></div>)}<div className="chat-message assistant"><strong>Code Studio</strong><p>{aiReply}</p></div></div>
             <div className="prompt-controls"><label htmlFor="target-select">Platform</label><select id="target-select" value="auto" disabled><option value="auto">Auto detect · Web / Android</option></select><label htmlFor="mode-select">Mode</label><select id="mode-select" value={mode} onChange={event => setMode(event.target.value as any)}><option value="create">New project</option><option value="modify">Manual edit</option></select></div>
