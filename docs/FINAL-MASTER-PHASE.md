@@ -161,3 +161,13 @@ If compute or device constraints prevent training or deployment, deliver the imp
 ## 13. Resource reality
 
 Training from scratch still requires suitable compute, time, and enough legally usable high-quality data. Android is the target for offline inference, not a realistic primary environment for training a capable coding model. Start with a small reproducible experiment, measure it, then scale only when resources justify it. No fixed parameter count, model size, or performance level is guaranteed in advance.
+
+
+## Latest automated evidence
+
+- [Two-pass frontend/backend CI](https://github.com/myrules3377/Website-/actions/runs/52563465207): passed both verification passes.
+- [Two-pass scratch-model training/inference](https://github.com/myrules3377/Website-/actions/runs/52563465157): passed both smoke passes and uploaded both checkpoints/manifests.
+- [Studio website deployment](https://github.com/myrules3377/Website-/actions/runs/52563465201): build and deployment passed.
+- [GitHub Pages preview](https://github.com/myrules3377/Website-/actions/runs/52563465108): completed successfully.
+
+These results verify the current code paths and repeatability. They do not satisfy the model quality, online service, Android runtime, or sandboxed execution gates.
