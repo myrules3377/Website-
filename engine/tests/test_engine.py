@@ -184,3 +184,14 @@ def test_project_zip_export_contains_saved_files(tmp_path, monkeypatch):
     with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
         assert set(archive.namelist()) == {"index.html", "src/app.js"}
         assert archive.read("index.html").decode() == "<h1>Export</h1>"
+
+
+def test_project_context_persists_and_reloads(tmp_path, monkeypatch):
+    import app.main as main
+    monkeypatch.setattr(main, "WORKSPACE", tmp_path.resolve())
+    client.post("/projects", json={"name": "Context Demo"})
+    saved = client.put("/projects/Context%20Demo/context", json={"content": "Use Kotlin and Compose. Keep functions small."})
+    assert saved.status_code == 200
+    loaded = client.get("/projects/Context%20Demo/context")
+    assert loaded.status_code == 200
+    assert "Kotlin and Compose" in loaded.json()["content"]
