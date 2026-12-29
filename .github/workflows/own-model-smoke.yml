@@ -79,6 +79,26 @@ jobs:
           print("Generated characters:", len(result))
           PY
           PYTHONPATH=engine python -m own_model.evaluate --model-dir artifacts/own-model-smoke-pass-1 --data artifacts/smoke-data/heldout.jsonl --output artifacts/own-model-smoke-pass-1/evaluation.json
+      - name: Verify resumable training and dataset fingerprint guard
+        run: |
+          PYTHONPATH=engine python -m own_model.train \
+            --data artifacts/smoke-data/train.jsonl \
+            --validation-data artifacts/smoke-data/heldout.jsonl \
+            --resume-from artifacts/own-model-smoke-pass-1/checkpoint.pt \
+            --output artifacts/own-model-smoke-resumed \
+            --steps 2 --batch-size 2 --context 64 \
+            --width 32 --layers 1 --heads 2 \
+            --learning-rate 0.001 --seed 42 --device cpu \
+            --dataset-source "Same synthetic smoke corpus; resume validation only."
+          PYTHONPATH=engine python - <<'PY'
+          import json
+          from pathlib import Path
+          manifest = json.loads(Path("artifacts/own-model-smoke-resumed/model-manifest.json").read_text())
+          assert manifest["training"]["steps"] == 14
+          assert manifest["training"]["resumed_from_step"] == 12
+          assert manifest["training"]["steps_this_run"] == 2
+          print("RESUMABLE_TRAINING_OK")
+          PY
       - name: Run held-out generation and syntax benchmark
         run: |
           cat > artifacts/smoke-data/benchmark.jsonl <<'EOF'
