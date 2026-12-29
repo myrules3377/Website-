@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { strToU8, zipSync } from "fflate";
 import { Activity, ChevronDown, ChevronRight, Code2, Crown, Download, FileCode2, Folder, Globe2, Menu, Plus, Save, Smartphone, Sparkles, X } from "lucide-react";
 import { generateBrowserWebsite } from "./browserGenerator";
+import { generateUniversalProject } from "./universalProjectGenerator";
 const CodeEditor = lazy(() => import("./CodeEditor"));
 
 type FileItem = { name: string; path: string; language: string; content: string };
@@ -115,16 +116,22 @@ export default function App() {
   function generateProject() {
     if (prompt.trim().length < 8) { setAiReply("Kam az kam 8 characters mein apna project idea likhein."); return; }
     if (mode === "modify") { setAiReply("Offline mode mein AI-based code rewriting available nahi. Existing code editor mein manually edit karein; aapki changes automatically save hongi."); return; }
-    const supported = /\b(calculator|calculater|calc|to.?do|task list|task manager|notes?\s*(manager|app|organizer)?|note.?taking)\b/i.test(prompt);
-    if (!supported) { setAiReply("Yeh prompt abhi built-in offline templates mein available nahi. Filhal Calculator, To-Do aur Premium Notes Manager templates supported hain. Koi generic landing page generate nahi kiya gaya."); return; }
     setBusy(true);
     try {
-      const generated = generateBrowserWebsite(project, prompt);
-      setFiles(generated); setActivePath(generated[0].path); setCode(generated[0].content); setMode("modify");
+      const legacySupported = /\b(calculator|calculater|calc|to.?do|task list|task manager|notes?\s*(manager|app|organizer)?|note.?taking)\b/i.test(prompt);
+      if (legacySupported) {
+        const generated = generateBrowserWebsite(project, prompt);
+        setFiles(generated); setActivePath(generated[0].path); setCode(generated[0].content);
+        setAiReply("Existing offline tool template generate ho gaya. Files edit, preview, save aur ZIP export kar sakte hain.");
+      } else {
+        const result = generateUniversalProject(project, prompt);
+        setFiles(result.files); setActivePath(result.files[0].path); setCode(result.files[0].content);
+        setAiReply(result.target === "android-kotlin" ? "Android Kotlin project scaffold generate ho gaya: Gradle, manifest aur Media3 local media-player source included. Ye VLC ka complete clone nahi; README mein missing advanced features diye gaye hain. ZIP export karke Android Studio mein build karein." : "Universal web project scaffold generate ho gaya. Ye generic landing page ke bajaye editable multi-file app workspace deta hai. Advanced product logic abhi extend karni hogi; ye trained universal AI model nahi hai.");
+      }
+      setMode("modify");
       setChatMessages(old => [...old, { role: "user", text: prompt }]);
-      setAiReply("Project browser ke andar offline template se generate ho gaya. Files edit, preview, save aur ZIP export kar sakte hain.");
       setPrompt("");
-    } catch (error) { setAiReply(error instanceof Error ? error.message : "Offline template generation fail ho gayi."); }
+    } catch (error) { setAiReply(error instanceof Error ? error.message : "Universal project generation fail ho gayi."); }
     finally { setBusy(false); }
   }
   function analyzeProject() {
