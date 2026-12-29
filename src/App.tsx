@@ -8,7 +8,7 @@ import { javascript } from "@codemirror/lang-javascript";
 import { css } from "@codemirror/lang-css";
 import { python } from "@codemirror/lang-python";
 import { json } from "@codemirror/lang-json";
-import { Activity, Bot, ChevronDown, ChevronRight, Code2, Download, FileCode2, Folder, FolderPlus, Github, Globe2, LayoutDashboard, Menu, Play, Plus, RefreshCw, Search, Settings2, Smartphone, Sparkles, TerminalSquare } from "lucide-react";
+import { Activity, Bot, ChevronDown, ChevronRight, Code2, Crown, Download, FileCode2, Folder, FolderPlus, Github, Globe2, LayoutDashboard, Menu, Play, Plus, RefreshCw, Search, Settings2, Smartphone, Sparkles, TerminalSquare } from "lucide-react";
 
 type FileItem = { name: string; path: string; language: string; content: string };
 type Target = "web" | "python" | "android" | "fullstack" | "desktop";
@@ -237,14 +237,15 @@ export default function App() {
 
   return <div className="app-shell">
     <header className="topbar">
-      <div className="brand-mark"><Code2 size={19}/></div>
-      <div className="brand-copy"><strong>MY OWN<span> / CODE STUDIO</span></strong><small>PHASE 3 · REQUIREMENTS ONLY</small></div>
+      <div className="brand-mark vip-mark"><Crown size={20}/><span>VIP</span></div>
+      <div className="brand-copy"><strong>MY OWN <i className="vip-word">VIP</i><span> / AI CODE STUDIO</span></strong><small>YOUR PRIVATE DEVELOPMENT WORKSPACE</small></div>
       <div className="top-spacer"/>
       <div className="language-control"><span>{copy.language}</span><select value={uiLanguage} onChange={e => setLanguage(e.target.value as "roman" | "en" | "ur")} aria-label="Interface language"><option value="roman">Roman Urdu</option><option value="en">English</option><option value="ur">اردو</option></select></div><a className="github-link" href="https://github.com/myrules3377/Website-" target="_blank" rel="noreferrer"><Github size={16}/> GitHub</a>
     </header>
     <main className="main-area" style={{maxWidth: "900px", width: "100%", margin: "0 auto", padding: "28px 18px"}}>
-      <section className="assistant-panel">
-        <div className="assistant-head"><div className="ai-icon"><Bot size={17}/></div><div><strong>App Requirements Interview</strong><small>Apna app idea likhein; sawalat foran screen par aayenge.</small></div></div>
+      <section className="assistant-panel vip-interview-card">
+        <div className="vip-hero"><div className="vip-hero-kicker"><Sparkles size={13}/> PREMIUM AI DEVELOPMENT STUDIO</div><h1>Build something <span>extraordinary.</span></h1><p>Apna idea share karein. Pehle requirements clear hongi, phir aglay phase mein project development shuru hoga.</p><div className="vip-hero-stats"><span><b>01</b> Describe idea</span><span><b>02</b> Answer questions</span><span><b>03</b> Prepare blueprint</span></div></div>
+        <div className="assistant-head"><div className="ai-icon"><Bot size={17}/></div><div><strong>Let’s understand your project</strong><small>Tell us what you want to create. We’ll clarify the details first.</small></div></div>
         <label htmlFor="phase3-target">App platform</label>
         <select id="phase3-target" value={target} onChange={e => setTarget(e.target.value as Target)}>
           <option value="web">Website / Web application</option><option value="android">Android application</option><option value="python">Python application</option><option value="fullstack">Full-stack application</option><option value="desktop">Desktop application</option>
