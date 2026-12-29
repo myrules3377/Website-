@@ -1,12 +1,11 @@
 import json
-from pathlib import Path
 
 from own_model.prepare_dataset import prepare_file, prepare_records
 
 
 def test_prepare_records_deduplicates_and_uses_disjoint_stable_splits():
-    records = [{"text": f"Category: python\\nLesson: sample {i}", "source": "Original classroom examples", "license": "CC0"} for i in range(300)]
-    records += [{"text": "Category: python\\nLesson: sample 1", "source": "Original classroom examples", "license": "CC0"}]
+    records = [{"text": f"Category: python\nLesson: sample {i}", "source": "Original classroom examples", "license": "CC0"} for i in range(300)]
+    records += [{"text": "Category: python\nLesson: sample 1", "source": "Original classroom examples", "license": "CC0"}]
     first, report = prepare_records(records)
     second, second_report = prepare_records(records)
     assert report["accepted"] == 300
@@ -35,7 +34,7 @@ def test_prepare_records_rejects_missing_provenance_and_secret_like_text():
 
 def test_prepare_file_writes_splits_and_auditable_report(tmp_path):
     source = tmp_path / "input.jsonl"
-    source.write_text("".join(json.dumps({"text": f"Category: javascript\\ncode example {i}", "source": "authored", "license": "CC0"}) + "\\n" for i in range(300)), encoding="utf-8")
+    source.write_text("".join(json.dumps({"text": f"Category: javascript\ncode example {i}", "source": "authored", "license": "CC0"}) + "\n" for i in range(300)), encoding="utf-8")
     report = prepare_file(source, tmp_path / "out")
     assert report["accepted"] == 300
     assert report["input_records"] == 300
