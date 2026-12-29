@@ -38,7 +38,7 @@ def generate_starter(language, project_name, prompt):
     }
     filename = "Main.java" if key == "java" else ("index" + ext if key in ("html", "css") else "main" + ext)
     return {"language": key, "language_name": LANGUAGES[key][1], "path": filename,
-            "content": templates[key].format(name=name, request=request),
+            "content": templates[key].replace("{name}", name).replace("{request}", request),
             "engine": "offline-template-v2", "quality_note": "Deterministic starter, not intelligent AI."}
 
 def generate_project(target, project_name, prompt):
