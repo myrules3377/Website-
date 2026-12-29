@@ -139,7 +139,11 @@ export default function App() {
     setBusy(true);
     try {
       const result = await runOwnedModel(engineUrl, prompt.trim());
-      setAiReply(result.model_name + " · " + result.architecture + "\\n\\n" + result.output + "\\n\\nWarning: " + result.warning);
+      setAiReply(result.model_name + " · " + result.architecture + "
+
+" + result.output + "
+
+Warning: " + result.warning);
       setChatMessages(old => [...old, { role: "user", text: prompt.trim() }, { role: "assistant", text: result.output }]);
     } catch (error) {
       setAiReply(error instanceof Error ? error.message : "Original model inference unavailable.");
@@ -159,7 +163,9 @@ export default function App() {
         : inferred === "database-sql" ? "database"
         : inferred;
       const result = await generateOwnedModelProject(engineUrl, {
-        prompt: prompt.trim() + "\\n\\n" + formatPromptPlan(plan), project_name: project || "Generated Project", target,
+        prompt: prompt.trim() + "
+
+" + formatPromptPlan(plan), project_name: project || "Generated Project", target,
         mode: mode === "modify" ? "modify" : "create",
         existing_files: mode === "modify" ? files.map(file => file.path === activePath ? { path: file.path, content: code } : { path: file.path, content: file.content }) : [],
       });
