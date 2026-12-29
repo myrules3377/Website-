@@ -147,3 +147,40 @@ def test_project_name_is_sanitized(tmp_path, monkeypatch):
     response = client.post("/projects", json={"name": "My Demo!"})
     assert response.status_code == 200
     assert (tmp_path / "My Demo").is_dir()
+
+
+def test_assist_returns_local_project_review(monkeypatch):
+    import app.main as main
+    captured = {}
+
+    async def fake_model(messages, timeout=240):
+        captured["messages"] = messages
+        return "The app uses a simple HTML entry point. Consider adding input validation."
+
+    monkeypatch.setattr(main, "call_local_model", fake_model)
+    response = client.post("/assist", json={
+        "action": "analyze",
+        "prompt": "Review this project for reliability.",
+        "files": [{"path": "index.html", "content": "<h1>Hello</h1>"}]
+    })
+    assert response.status_code == 200
+    assert response.json()["action"] == "analyze"
+    assert "input validation" in response.json()["answer"]
+    assert "Review architecture" in captured["messages"][0]["content"]
+
+
+def test_project_zip_export_contains_saved_files(tmp_path, monkeypatch):
+    import io
+    import zipfile
+    import app.main as main
+    monkeypatch.setattr(main, "WORKSPACE", tmp_path.resolve())
+    client.put("/projects/ExportDemo/files", json={"files": [
+        {"path": "index.html", "content": "<h1>Export</h1>"},
+        {"path": "src/app.js", "content": "console.log('zip')"}
+    ]})
+    response = client.get("/projects/ExportDemo/export")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("application/zip")
+    with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
+        assert set(archive.namelist()) == {"index.html", "src/app.js"}
+        assert archive.read("index.html").decode() == "<h1>Export</h1>"
