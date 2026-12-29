@@ -1,37 +1,40 @@
 import json
 from pathlib import Path
 
-import pytest
-
-from own_model.prepare_dataset import prepare_dataset
+from own_model.prepare_dataset import prepare_file, prepare_records
 
 
-def write_jsonl(path: Path, values: list[str]) -> None:
-    path.write_text("".join(json.dumps({"text": value}, ensure_ascii=False) + "\n" for value in values), encoding="utf-8")
+def test_prepare_records_deduplicates_and_uses_disjoint_stable_splits():
+    records = [{"text": f"sample {i}", "source": "Original classroom examples", "license": "CC0"} for i in range(300)]
+    records += [{"text": "sample 1", "source": "Original classroom examples", "license": "CC0"}]
+    first, report = prepare_records(records)
+    second, second_report = prepare_records(records)
+    assert report["accepted"] == 300
+    assert report["duplicates"] == 1
+    assert first == second
+    assert report["split_counts"] == second_report["split_counts"]
+    hashes = [item["content_sha256"] for split in first.values() for item in split]
+    assert len(hashes) == len(set(hashes)) == 300
+    assert all(report["split_counts"][name] > 0 for name in ("train", "validation", "test"))
 
 
-def test_prepare_dataset_deduplicates_and_creates_disjoint_splits(tmp_path):
-    source = tmp_path / "source.jsonl"
-    write_jsonl(source, [f"sample {i}" for i in range(30)] + ["sample 1", " sample   2 "])
-    report = prepare_dataset(source, tmp_path / "out", provenance="Original educational examples; authored for this test.")
-    assert report["unique_examples"] == 30
-    assert report["duplicates_removed"] == 2
-    splits = [json.loads(line)["text"] for name in ("train", "validation", "test") for line in (tmp_path / "out" / f"{name}.jsonl").read_text().splitlines()]
-    assert len(splits) == len(set(splits)) == 30
-    assert report["split_overlap"] is False
+def test_prepare_records_rejects_missing_provenance_and_secret_like_text():
+    splits, report = prepare_records([
+        {"text": "no provenance", "source": "", "license": "MIT"},
+        {"text": "token = 'ghp_abcdefghijklmnopqrstuvwxyz123456'", "source": "test", "license": "MIT"},
+        {"text": "valid safe text", "source": "authored test", "license": "CC0"},
+    ])
+    assert report["rejected"] == 2
+    assert report["secret_flagged"] == 1
+    assert sum(map(len, splits.values())) == 1
 
 
-def test_prepare_dataset_rejects_missing_provenance_and_tiny_data(tmp_path):
-    source = tmp_path / "source.jsonl"
-    write_jsonl(source, [f"sample {i}" for i in range(5)])
-    with pytest.raises(ValueError, match="source/licence"):
-        prepare_dataset(source, tmp_path / "out", provenance="")
-    with pytest.raises(ValueError, match="Need at least"):
-        prepare_dataset(source, tmp_path / "out", provenance="Original test corpus.")
-
-
-def test_prepare_dataset_rejects_invalid_records(tmp_path):
-    source = tmp_path / "source.jsonl"
-    source.write_text('{"text": ""}\n', encoding="utf-8")
-    with pytest.raises(ValueError, match="non-empty"):
-        prepare_dataset(source, tmp_path / "out", provenance="Original test corpus.")
+def test_prepare_file_writes_splits_and_report(tmp_path):
+    source = tmp_path / "input.jsonl"
+    source.write_text("".join(json.dumps({"text": f"code example {i}", "source": "authored", "license": "CC0"}) + "\n" for i in range(300)), encoding="utf-8")
+    report = prepare_file(source, tmp_path / "out")
+    assert report["accepted"] == 300
+    assert (tmp_path / "out" / "train.jsonl").is_file()
+    assert (tmp_path / "out" / "validation.jsonl").is_file()
+    assert (tmp_path / "out" / "test.jsonl").is_file()
+    assert (tmp_path / "out" / "dataset-report.json").is_file()
