@@ -169,7 +169,28 @@ export default function App() {
       setMode("modify");
       setAiReply(`Prepared ${data.file_count} files (${Math.ceil(data.total_bytes / 1024)} KB). ${data.summary} These changes are not saved yet—review them, then tap Save project locally.`);
       setPrompt("");
-    } catch (e) { setAiReply(e instanceof Error ? e.message : "Could not generate the project."); }
+    } catch (e) {
+      if (mode === "create") {
+        try {
+          const language = target === "python" || target === "desktop" ? "python" : target === "android" ? "kotlin" : target === "fullstack" ? "javascript" : "html";
+          const fallback = await api("/engine/generate", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ language, project_name: project, prompt })
+          });
+          const generated: FileItem[] = [{ name: fallback.path.split("/").pop() || fallback.path, path: fallback.path, language: languageFor(fallback.path), content: fallback.content }];
+          setFiles(generated);
+          setActivePath(generated[0].path);
+          setCode(generated[0].content);
+          setMode("modify");
+          setAiReply("Offline starter generated with the lightweight central engine. This is a language template, not full AI interpretation. Review it and save your project. For complex multi-file generation, connect a capable local coding model.");
+          setPrompt("");
+        } catch (fallbackError) {
+          setAiReply(fallbackError instanceof Error ? fallbackError.message : (e instanceof Error ? e.message : "Could not generate the project."));
+        }
+      } else {
+        setAiReply(e instanceof Error ? e.message : "Could not generate the project.");
+      }
+    }
     finally { setBusy(false); }
   }
   async function askAssistant() {
