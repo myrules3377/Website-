@@ -14,7 +14,7 @@ export type PromptPlan = {
 const splitRequirements = (prompt: string): string[] => {
   const normalized = prompt
     .replace(/\b(with|including|featuring|must have|should have|requirements?:)\b/gi, "|")
-    .replace(/[;\n]+/g, "|")
+    .replace(/[,;\n]+/g, "|")
     .split("|")
     .map(part => part.trim().replace(/^[,.:\-\s]+|[,.:\-\s]+$/g, ""))
     .filter(part => part.length >= 3);
