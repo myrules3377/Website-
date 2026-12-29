@@ -139,22 +139,24 @@ export default function App() {
     setBusy(true);
     try {
       const result = await runOwnedModel(engineUrl, prompt.trim());
-      setAiReply(result.model_name + " · " + result.architecture + "
-
-" + result.output + "
-
-Warning: " + result.warning);
+      setAiReply(result.model_name + " · " + result.architecture + "\n\n" + result.output + "\n\nWarning: " + result.warning);
       setChatMessages(old => [...old, { role: "user", text: prompt.trim() }, { role: "assistant", text: result.output }]);
     } catch (error) {
       setAiReply(error instanceof Error ? error.message : "Original model inference unavailable.");
     } finally { setBusy(false); }
   }
-  function analyzeCurrentPrompt() {\n    if (prompt.trim().length < 8) { setAiReply("Prompt kam az kam 8 characters ka likhein."); return; }\n    const plan = analyzePrompt(prompt, project);\n    setAiReply(formatPromptPlan(plan));\n  }\n  async function generateProjectWithOriginalModel() {
+  function analyzeCurrentPrompt() {
+    if (prompt.trim().length < 8) { setAiReply("Prompt kam az kam 8 characters ka likhein."); return; }
+    const plan = analyzePrompt(prompt, project);
+    setAiReply(formatPromptPlan(plan));
+  }
+  async function generateProjectWithOriginalModel() {
     if (!engineStatus?.owned_model.ready) { setAiReply("Original model checkpoint ready nahi. Pehle verified model install karein."); return; }
     if (prompt.trim().length < 8) { setAiReply("Project idea kam az kam 8 characters ka hona chahiye."); return; }
     setBusy(true);
     try {
-      const plan = analyzePrompt(prompt, project);\n      const inferred = inferUniversalTarget(prompt);
+      const plan = analyzePrompt(prompt, project);
+      const inferred = inferUniversalTarget(prompt);
       const target = inferred === "android-kotlin" ? "android"
         : inferred === "ios-swift" ? "ios"
         : inferred === "desktop-electron" ? "desktop"
@@ -163,9 +165,7 @@ Warning: " + result.warning);
         : inferred === "database-sql" ? "database"
         : inferred;
       const result = await generateOwnedModelProject(engineUrl, {
-        prompt: prompt.trim() + "
-
-" + formatPromptPlan(plan), project_name: project || "Generated Project", target,
+        prompt: prompt.trim() + "\n\n" + formatPromptPlan(plan), project_name: project || "Generated Project", target,
         mode: mode === "modify" ? "modify" : "create",
         existing_files: mode === "modify" ? files.map(file => file.path === activePath ? { path: file.path, content: code } : { path: file.path, content: file.content }) : [],
       });
