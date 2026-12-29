@@ -14,6 +14,9 @@ A mobile-first coding workspace with a local-first project engine. The browser U
 - Local project create, list, open, save and reload APIs.
 - Save generated/edited files only after user review and explicit save.
 - Browser draft persistence so editor changes survive a page refresh on the same browser.
+- Per-project memory and knowledge notes stored with the project and passed into generation and review prompts.
+- Local AI assistance for explaining code, analyzing architecture/security/quality, debugging from source context and reviewing dependency configuration.
+- Downloadable project ZIP export, including saved project context notes.
 - Long-running model requests have an extended client timeout.
 - Hosted GitHub Pages origin is included in the local engine's default CORS allowlist; additional origins can be configured explicitly.
 
