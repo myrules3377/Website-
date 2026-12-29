@@ -58,6 +58,7 @@ jobs:
         run: |
           PYTHONPATH=engine python -m own_model.train \
             --data artifacts/smoke-data/train.jsonl \
+            --validation-data artifacts/smoke-data/heldout.jsonl \
             --output artifacts/own-model-smoke-pass-1 \
             --steps 12 --batch-size 2 --context 64 \
             --width 32 --layers 1 --heads 2 \
@@ -78,10 +79,23 @@ jobs:
           print("Generated characters:", len(result))
           PY
           PYTHONPATH=engine python -m own_model.evaluate --model-dir artifacts/own-model-smoke-pass-1 --data artifacts/smoke-data/heldout.jsonl --output artifacts/own-model-smoke-pass-1/evaluation.json
+      - name: Run held-out generation and syntax benchmark
+        run: |
+          cat > artifacts/smoke-data/benchmark.jsonl <<'EOF'
+          {"prompt":"def add(a, b):","language":"python","expected_contains":["def add"]}
+          {"prompt":"const greeting =","language":"javascript","expected_contains":["const"]}
+          {"prompt":"{\\"ok\\":","language":"json","expected_contains":["ok"]}
+          EOF
+          PYTHONPATH=engine python -m own_model.benchmark \
+            --model-dir artifacts/own-model-smoke-pass-1 \
+            --tasks artifacts/smoke-data/benchmark.jsonl \
+            --max-new-tokens 8 \
+            --output artifacts/own-model-smoke-pass-1/benchmark.json
       - name: Repeat scratch training and inference — verification pass 2
         run: |
           PYTHONPATH=engine python -m own_model.train \
             --data artifacts/smoke-data/train.jsonl \
+            --validation-data artifacts/smoke-data/heldout.jsonl \
             --output artifacts/own-model-smoke-pass-2 \
             --steps 12 --batch-size 2 --context 64 \
             --width 32 --layers 1 --heads 2 \
