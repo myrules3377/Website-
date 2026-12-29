@@ -19,25 +19,24 @@ export type ModelManifest = {
   capabilities: Array<{ id: CapabilityId; benchmarkPassed: boolean }>;
 };
 
-/** Baseline reflects code that exists in this repository today, not planned features. */
+/** Describes shipped deterministic generators and checks, never AI intelligence. */
 export const baselineCapabilities: Capability[] = [
-  { id: "web", label: "Web project scaffolding", level: "starter", evidence: "Generic HTML/CSS/JavaScript scaffold" },
-  { id: "android", label: "Android project scaffolding", level: "starter", evidence: "Kotlin, Compose and Media3 starter files" },
-  { id: "flutter", label: "Flutter / iOS", level: "unavailable", evidence: "No generator or build verification" },
-  { id: "ios", label: "Native iOS", level: "unavailable", evidence: "No generator or build verification" },
-  { id: "desktop", label: "Desktop apps", level: "unavailable", evidence: "No desktop generator or build verification" },
-  { id: "games", label: "Game projects", level: "unavailable", evidence: "No game engine generator or runtime tests" },
-  { id: "backend", label: "Backend services", level: "unavailable", evidence: "No complete backend project generator" },
-  { id: "database", label: "Database projects", level: "unavailable", evidence: "No schema migration or database test workflow" },
-  { id: "debugging", label: "Automated debugging", level: "unavailable", evidence: "Current checks are basic static file audits" },
-  { id: "project-editing", label: "Prompt-based project editing", level: "unavailable", evidence: "Modify mode currently requires manual editing" },
-  { id: "testing", label: "Build and runtime testing", level: "unavailable", evidence: "No in-browser compiler or runtime test harness" },
+  { id: "web", label: "Web project scaffolding", level: "starter", evidence: "Generic HTML/CSS/JavaScript multi-file scaffold" },
+  { id: "android", label: "Android project scaffolding", level: "starter", evidence: "Kotlin, Compose and Media3 starter files; build not device-verified" },
+  { id: "flutter", label: "Flutter / Dart scaffolding", level: "starter", evidence: "Flutter starter files and routing; Flutter SDK build not verified" },
+  { id: "ios", label: "Native iOS scaffolding", level: "starter", evidence: "SwiftUI starter files and routing; Xcode build not verified" },
+  { id: "desktop", label: "Desktop app scaffolding", level: "starter", evidence: "Electron starter files and routing; packaged app not verified" },
+  { id: "games", label: "2D Canvas game scaffolding", level: "starter", evidence: "Browser Canvas starter files; gameplay QA not verified" },
+  { id: "backend", label: "Node.js backend scaffolding", level: "starter", evidence: "Node server, test starter and environment example; deployment not verified" },
+  { id: "database", label: "SQLite schema scaffolding", level: "starter", evidence: "SQL schema and seed files; migration/runtime integration not verified" },
+  { id: "debugging", label: "Offline static diagnostics", level: "starter", evidence: "Checks paths, empty files, duplicate paths and selected HTML references; not AI debugging" },
+  { id: "project-editing", label: "Prompt-based project editing", level: "unavailable", evidence: "Modify mode does not yet rewrite project files automatically" },
+  { id: "testing", label: "Build and runtime testing", level: "unavailable", evidence: "Generator unit tests run in CI; generated target projects do not yet have a universal build/runtime harness" },
 ];
 
 /**
- * Model claims are never trusted by themselves. A capability becomes verified
- * only when a checkpoint is loaded, its hash is verified, the model benchmark
- * passes, and that capability has its own passing benchmark.
+ * A model capability becomes verified only after a real checkpoint is loaded,
+ * its hash is verified, the overall benchmark passes, and its own benchmark passes.
  */
 export function resolveCapabilities(manifest?: ModelManifest | null): Capability[] {
   if (!manifest || !manifest.checkpointLoaded || !manifest.checkpointHashVerified || manifest.benchmarkStatus !== "passed") {
