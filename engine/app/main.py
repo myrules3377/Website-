@@ -9,6 +9,7 @@ from typing import Literal
 import httpx
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
@@ -396,3 +397,20 @@ async def generate_project(request: ProjectGenerateRequest):
         }
     except (ValueError, TypeError, json.JSONDecodeError, ValidationError) as exc:
         raise HTTPException(status_code=502, detail=f"Could not validate the generated project: {exc}") from exc
+
+
+# When the frontend has been built, serve it from this same local origin.
+# This is important on Android: the browser visits localhost and calls localhost,
+# rather than a hosted HTTPS page trying to reach a phone-local HTTP service.
+WEB_DIST = Path(__file__).resolve().parents[2] / "dist"
+if WEB_DIST.is_dir() and (WEB_DIST / "index.html").is_file():
+    app.mount("/", StaticFiles(directory=str(WEB_DIST), html=True), name="studio")
+else:
+    @app.get("/")
+    async def root():
+        return {
+            "service": "MY OWN AI CODE STUDIO",
+            "status": "ok",
+            "web_build": False,
+            "message": "Backend is running. Build the frontend with npm run build to serve the studio here.",
+        }
