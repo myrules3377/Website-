@@ -74,24 +74,6 @@ The compatible model endpoint must expose `GET /models` and `POST /chat/completi
 A hosted HTTPS page and a phone-local engine are separate processes. The hosted page can only use a model running on the same device if the browser allows access to the loopback service and the local engine is running. Android browser private-network permission or local-network restrictions may still block the request; a native Android wrapper or local-served UI is the reliable long-term route. GitHub Pages does not host the local engine or model weights.
 
 
-## Run the complete studio locally on Android
-
-The repository now includes a Termux setup for running both the website and the FastAPI project server on the same Android phone. This avoids the browser restriction that can affect a GitHub Pages HTTPS page calling a phone-local HTTP API.
-
-1. Install Termux from its official F-Droid distribution or official GitHub releases.
-2. In Termux, run:
-   ```sh
-   pkg install -y git
-   git clone https://github.com/myrules3377/Website-.git
-   cd Website-
-   bash termux/setup.sh
-   bash termux/start.sh
-   ```
-3. Open `http://127.0.0.1:8765` in the Android browser on that same phone.
-
-The server binds to loopback only. Keep the Termux session open while using the studio. Full instructions and troubleshooting notes are in [docs/ANDROID-LOCAL-SERVER.md](docs/ANDROID-LOCAL-SERVER.md).
-
-**Important:** this starts the local project/workspace backend and serves the UI. It does not install or bundle an LLM. The header reports whether a compatible local model server is available; AI generation remains unavailable until a supported model runtime is installed and connected. Model feasibility depends on the phone's RAM, storage and chipset.
 
 ## Security and limitations
 - The local service binds to loopback by default.
