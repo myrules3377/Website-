@@ -9,7 +9,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register(import.meta.env.BASE_URL + "sw.js", { scope: import.meta.env.BASE_URL })
+    (() => { const base = new URL("./", window.location.href); const script = new URL("sw.js", base); return navigator.serviceWorker.register(script.toString(), { scope: base.pathname }); })()
       .catch(() => { /* Offline cache is an enhancement; the workspace still works online. */ });
   });
 }
