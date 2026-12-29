@@ -30,8 +30,8 @@ export const baselineCapabilities: Capability[] = [
   { id: "backend", label: "Node.js backend scaffolding", level: "starter", evidence: "Node server, test starter and environment example; deployment not verified" },
   { id: "database", label: "SQLite schema scaffolding", level: "starter", evidence: "SQL schema and seed files; migration/runtime integration not verified" },
   { id: "debugging", label: "Offline static diagnostics", level: "starter", evidence: "Checks paths, empty files, duplicate paths and selected HTML references; not AI debugging" },
-  { id: "project-editing", label: "Prompt-based project editing", level: "unavailable", evidence: "Modify mode does not yet rewrite project files automatically" },
-  { id: "testing", label: "Build and runtime testing", level: "unavailable", evidence: "Generator unit tests run in CI; generated target projects do not yet have a universal build/runtime harness" },
+  { id: "project-editing", label: "Owned-model project editing", level: "starter", evidence: "Experimental local-checkpoint proposal endpoint; preserves unrelated files, but model quality is not production-verified" },
+  { id: "testing", label: "Static checks and model benchmarks", level: "starter", evidence: "CI unit tests, held-out syntax/completion diagnostics and Python/JSON/JavaScript syntax checks; target runtime builds remain unverified" },
 ];
 
 /**
