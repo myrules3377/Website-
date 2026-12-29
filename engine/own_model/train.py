@@ -41,6 +41,15 @@ def load_texts(path: Path) -> list[str]:
     return texts
 
 
+def file_sha256(path: Path) -> str:
+    """Return a stable digest so training runs can identify their exact data inputs."""
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def make_batches(tokens: list[int], context: int, batch_size: int, device: torch.device):
     if len(tokens) < context + 2:
         raise ValueError(f"Dataset needs at least {context + 2} tokens; found {len(tokens)}")
@@ -83,6 +92,10 @@ def main() -> int:
     parser.add_argument("--output", type=Path, default=Path("models/own-model"))
     parser.add_argument("--steps", type=int, default=1000)
     parser.add_argument("--batch-size", type=int, default=8)
+    parser.add_argument(
+        "--gradient-accumulation-steps", type=int, default=1,
+        help="Accumulate gradients across micro-batches to increase effective batch size with lower peak memory.",
+    )
     parser.add_argument("--context", type=int, default=128)
     parser.add_argument("--width", type=int, default=128)
     parser.add_argument("--layers", type=int, default=4)
@@ -92,7 +105,7 @@ def main() -> int:
     parser.add_argument("--device", choices=["auto", "cpu", "cuda"], default="auto")
     parser.add_argument("--dataset-source", required=True, help="Human-readable provenance/licence note")
     args = parser.parse_args()
-    if min(args.steps, args.batch_size, args.context, args.width, args.layers, args.heads) <= 0:
+    if min(args.steps, args.batch_size, args.context, args.width, args.layers, args.heads, args.gradient_accumulation_steps) <= 0:
         parser.error("Training dimensions and steps must be positive")
     if args.width % args.heads:
         parser.error("--width must be divisible by --heads")
@@ -116,14 +129,19 @@ def main() -> int:
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate)
     model.train()
     for step in range(1, args.steps + 1):
-        inputs, targets = make_batches(tokens, args.context, args.batch_size, device)
-        _, loss = model(inputs, targets)
         optimizer.zero_grad(set_to_none=True)
-        loss.backward()
+        accumulated_loss = 0.0
+        for _ in range(args.gradient_accumulation_steps):
+            inputs, targets = make_batches(tokens, args.context, args.batch_size, device)
+            _, loss = model(inputs, targets)
+            (loss / args.gradient_accumulation_steps).backward()
+            accumulated_loss += float(loss.detach().item())
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         optimizer.step()
+        mean_loss = accumulated_loss / args.gradient_accumulation_steps
         if step == 1 or step % max(1, args.steps // 20) == 0:
-            print(f"step={step}/{args.steps} loss={loss.item():.4f} device={device}")
+            effective_batch = args.batch_size * args.gradient_accumulation_steps
+            print(f"step={step}/{args.steps} loss={mean_loss:.4f} effective_batch={effective_batch} device={device}")
 
     validation = measure_validation_loss(validation_texts, model, tokenizer, device) if validation_texts else None
     args.output.mkdir(parents=True, exist_ok=True)
@@ -137,8 +155,9 @@ def main() -> int:
         "model_config": model.config,
         "tokenizer": tokenizer.to_dict(),
         "training_origin": "random_initialization",
-        "training_data": {"path_name": args.data.name, "examples": len(texts), "source_and_license": args.dataset_source},
-        "training": {"steps": args.steps, "batch_size": args.batch_size, "learning_rate": args.learning_rate, "seed": args.seed, "device": str(device)},
+        "training_data": {"path_name": args.data.name, "sha256": file_sha256(args.data), "examples": len(texts), "source_and_license": args.dataset_source},
+        "validation_data": ({"path_name": args.validation_data.name, "sha256": file_sha256(args.validation_data)} if args.validation_data else None),
+        "training": {"steps": args.steps, "micro_batch_size": args.batch_size, "gradient_accumulation_steps": args.gradient_accumulation_steps, "effective_batch_size": args.batch_size * args.gradient_accumulation_steps, "learning_rate": args.learning_rate, "seed": args.seed, "device": str(device)},
         "validation": validation,
         "checkpoint": {"file": checkpoint.name, "sha256": digest},
         "created_at": datetime.now(timezone.utc).isoformat(),
