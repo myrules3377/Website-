@@ -50,6 +50,32 @@ def file_sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def train_accumulated_step(
+    model: SmallCausalLM,
+    optimizer: torch.optim.Optimizer,
+    tokens: list[int],
+    *,
+    context: int,
+    micro_batch_size: int,
+    accumulation_steps: int,
+    device: torch.device,
+) -> float:
+    """Perform one optimizer step using multiple memory-bounded micro-batches."""
+    if micro_batch_size <= 0 or accumulation_steps <= 0:
+        raise ValueError("Batch size and accumulation steps must be positive")
+    model.train()
+    optimizer.zero_grad(set_to_none=True)
+    accumulated_loss = 0.0
+    for _ in range(accumulation_steps):
+        inputs, targets = make_batches(tokens, context, micro_batch_size, device)
+        _, loss = model(inputs, targets)
+        (loss / accumulation_steps).backward()
+        accumulated_loss += float(loss.detach().item())
+    torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+    optimizer.step()
+    return accumulated_loss / accumulation_steps
+
+
 def make_batches(tokens: list[int], context: int, batch_size: int, device: torch.device):
     if len(tokens) < context + 2:
         raise ValueError(f"Dataset needs at least {context + 2} tokens; found {len(tokens)}")
@@ -127,18 +153,12 @@ def main() -> int:
         width=args.width, layers=args.layers, heads=args.heads,
     ).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate)
-    model.train()
     for step in range(1, args.steps + 1):
-        optimizer.zero_grad(set_to_none=True)
-        accumulated_loss = 0.0
-        for _ in range(args.gradient_accumulation_steps):
-            inputs, targets = make_batches(tokens, args.context, args.batch_size, device)
-            _, loss = model(inputs, targets)
-            (loss / args.gradient_accumulation_steps).backward()
-            accumulated_loss += float(loss.detach().item())
-        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-        optimizer.step()
-        mean_loss = accumulated_loss / args.gradient_accumulation_steps
+        mean_loss = train_accumulated_step(
+            model, optimizer, tokens, context=args.context,
+            micro_batch_size=args.batch_size,
+            accumulation_steps=args.gradient_accumulation_steps, device=device,
+        )
         if step == 1 or step % max(1, args.steps // 20) == 0:
             effective_batch = args.batch_size * args.gradient_accumulation_steps
             print(f"step={step}/{args.steps} loss={mean_loss:.4f} effective_batch={effective_batch} device={device}")
