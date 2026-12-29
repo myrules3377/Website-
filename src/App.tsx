@@ -6,7 +6,7 @@ import { javascript } from "@codemirror/lang-javascript";
 import { css } from "@codemirror/lang-css";
 import { python } from "@codemirror/lang-python";
 import { json } from "@codemirror/lang-json";
-import { Activity, Bot, ChevronDown, ChevronRight, Code2, FileCode2, Folder, FolderPlus, Github, Globe2, LayoutDashboard, Menu, Play, Plus, Search, Settings2, Smartphone, Sparkles, TerminalSquare, X } from "lucide-react";
+import { Activity, Bot, ChevronDown, ChevronRight, Code2, FileCode2, Folder, FolderPlus, Github, Globe2, LayoutDashboard, Menu, Play, Plus, Search, Settings2, Smartphone, Sparkles, TerminalSquare } from "lucide-react";
 
 type FileItem = { name: string; path: string; language: string; content: string };
 const starterFiles: FileItem[] = [
