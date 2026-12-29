@@ -26,11 +26,11 @@ function readDraft() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
-      const saved = JSON.parse(raw) as { files?: FileItem[]; project?: string };
-      if (Array.isArray(saved.files) && saved.files.length) return { files: saved.files, project: saved.project || "My First Project" };
+      const saved = JSON.parse(raw) as { files?: FileItem[]; project?: string; projectContext?: string };
+      if (Array.isArray(saved.files) && saved.files.length) return { files: saved.files, project: saved.project || "My First Project", projectContext: saved.projectContext || "" };
     }
   } catch { /* Ignore an invalid local draft and start with a clean workspace. */ }
-  return { files: starterFiles, project: "My First Project" };
+  return { files: starterFiles, project: "My First Project", projectContext: "" };
 }
 
 export default function App() {
@@ -39,6 +39,7 @@ export default function App() {
   const [activePath, setActivePath] = useState(draft.files[0].path);
   const [code, setCode] = useState(draft.files[0].content);
   const [project, setProject] = useState(draft.project);
+  const [projectContext, setProjectContext] = useState(draft.projectContext);
   const [projects, setProjects] = useState<Project[]>([]);
   const [prompt, setPrompt] = useState("");
   const [target, setTarget] = useState<Target>("web");
@@ -58,8 +59,8 @@ export default function App() {
   }, {}), [files]);
 
   useEffect(() => {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ files, project })); } catch { setAiReply("Browser storage is full. Save your project to the local engine."); }
-  }, [files, project]);
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ files, project, projectContext })); } catch { setAiReply("Browser storage is full. Save your project to the local engine."); }
+  }, [files, project, projectContext]);
 
   async function api(path: string, init?: RequestInit, timeoutMs = 30000) {
     const response = await fetch(`${ENGINE}${path}`, { ...init, signal: AbortSignal.timeout(timeoutMs) });
@@ -88,6 +89,7 @@ export default function App() {
       const data = await api("/projects", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) });
       setProject(data.name);
       setFiles([]);
+      setProjectContext("");
       setActivePath("");
       setCode("");
       await refreshProjects();
@@ -99,9 +101,10 @@ export default function App() {
     if (!name) return;
     setBusy(true);
     try {
-      const data = await api(`/projects/${encodeURIComponent(name)}/files`);
-      const loaded: FileItem[] = data.files.map((file: { path: string; content: string }) => ({ name: file.path.split("/").pop() || file.path, path: file.path, language: languageFor(file.path), content: file.content }));
+      const [data, contextData] = await Promise.all([api(`/projects/${encodeURIComponent(name)}/files`), api(`/projects/${encodeURIComponent(name)}/context`)]);
+      const loaded: FileItem[] = data.files.filter((file: { path: string }) => file.path !== ".studio-context.md").map((file: { path: string; content: string }) => ({ name: file.path.split("/").pop() || file.path, path: file.path, language: languageFor(file.path), content: file.content }));
       setProject(data.project_name);
+      setProjectContext(contextData.content || "");
       setFiles(loaded);
       setActivePath(loaded[0]?.path || "");
       setCode(loaded[0]?.content || "");
@@ -120,6 +123,7 @@ export default function App() {
         method: "PUT", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ files: current.map(({ path, content }) => ({ path, content })) })
       });
+      await api(`/projects/${encodeURIComponent(project)}/context`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ content: projectContext }) });
       setFiles(current);
       setMode("modify");
       await refreshProjects();
@@ -135,7 +139,7 @@ export default function App() {
     try {
       const data = await api("/generate-project", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt, project_name: project, target, mode, existing_files: files.map(f => ({ path: f.path, content: f.path === activePath ? code : f.content })) })
+        body: JSON.stringify({ prompt, project_name: project, target, mode, project_context: projectContext, existing_files: files.map(f => ({ path: f.path, content: f.path === activePath ? code : f.content })) })
       }, 250000);
       const generated: FileItem[] = data.files.map((file: { path: string; content: string }) => ({ name: file.path.split("/").pop() || file.path, path: file.path, language: languageFor(file.path), content: file.content }));
       setFiles(generated);
@@ -156,7 +160,7 @@ export default function App() {
     try {
       const data = await api("/assist", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: assistAction, prompt, target, files: files.map(f => ({ path: f.path, content: f.path === activePath ? code : f.content })) })
+        body: JSON.stringify({ action: assistAction, prompt, target, project_context: projectContext, files: files.map(f => ({ path: f.path, content: f.path === activePath ? code : f.content })) })
       }, 250000);
       setAiReply(data.answer);
       setPrompt("");
@@ -244,7 +248,7 @@ export default function App() {
         <div className="editor-tabs"><div className="tab-active"><FileCode2 size={14}/>{active?.name || "Workspace"}<span className="tab-close">●</span></div><button className="tab-add" onClick={addFile}><Plus size={15}/></button><div className="tab-fill"/><button className="icon-btn" onClick={() => setPreview(v => !v)} title="Toggle preview"><Globe2 size={16}/></button></div>
         <div className={preview ? "editor-preview split" : "editor-preview"}><section className="editor-pane"><div className="pane-label"><span>{active?.path || "Create or open a project to start"}</span><span>{active?.language.toUpperCase() || "CODE"} · UTF-8</span></div>{active ? <CodeMirror value={code} height="100%" theme={oneDark} extensions={extFor(active.language)} onChange={setCode} basicSetup={{ lineNumbers: true, foldGutter: true, highlightActiveLine: true, autocompletion: true }}/> : <div className="empty-workspace"><Code2 size={34}/><h2>Your workspace is ready</h2><p>Create a project or describe an app to let your local AI build the starter files.</p></div>}</section>
           {preview && <section className="preview-pane"><div className="pane-label"><span><Globe2 size={13}/> LIVE PREVIEW</span><span>HTML</span></div><iframe title="Website preview" sandbox="allow-scripts" srcDoc={previewDoc}/></section>}</div>
-        <div className="bottom-panel"><div className="panel-title"><TerminalSquare size={14}/> AI WORKBENCH <span className="muted">· {mode === "modify" ? "Project modification" : "New project"}</span><button onClick={() => setShowAi(v => !v)}>{showAi ? "Hide assistant" : "Show assistant"}</button></div>{showAi && <div className="assistant-panel"><div className="assistant-head"><div className="ai-icon"><Bot size={17}/></div><div><strong>Local Mini AI · Project Builder</strong><small>{engine}</small></div><span className="local-pill">ON-DEVICE MODEL</span></div><p>{aiReply}</p><div className="prompt-controls"><label htmlFor="target-type">Project type</label><select id="target-type" value={target} onChange={e => setTarget(e.target.value as Target)}><option value="web">Web application</option><option value="python">Python application</option><option value="android">Android · Kotlin</option><option value="fullstack">Full-stack application</option><option value="desktop">Desktop application</option></select><label htmlFor="build-mode">Action</label><select id="build-mode" value={mode} onChange={e => setMode(e.target.value as "create" | "modify")}><option value="create">Build new project</option><option value="modify">Improve loaded project</option></select><label htmlFor="assist-mode">Review</label><select id="assist-mode" value={assistAction} onChange={e => setAssistAction(e.target.value as AssistAction)}><option value="analyze">Analyze project</option><option value="explain">Explain code</option><option value="debug">Debug project</option><option value="dependencies">Dependency review</option></select></div><div className="prompt-row"><textarea value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="Example: Build a modern student task manager with login screen, dashboard, task list and local data storage…"/><div className="prompt-buttons"><button className="primary-btn" onClick={() => void generateProject()} disabled={busy}>{busy ? "Working…" : <><Sparkles size={14}/>{mode === "modify" ? "Improve project" : "Build project"}</>}</button><button className="subtle-btn" onClick={() => void editCurrentFile()} disabled={busy || !active}>Edit current file</button><button className="subtle-btn" onClick={() => void askAssistant()} disabled={busy || !files.length}>Ask AI</button></div></div></div>}</div>
+        <div className="bottom-panel"><div className="panel-title"><TerminalSquare size={14}/> AI WORKBENCH <span className="muted">· {mode === "modify" ? "Project modification" : "New project"}</span><button onClick={() => setShowAi(v => !v)}>{showAi ? "Hide assistant" : "Show assistant"}</button></div>{showAi && <div className="assistant-panel"><div className="assistant-head"><div className="ai-icon"><Bot size={17}/></div><div><strong>Local Mini AI · Project Builder</strong><small>{engine}</small></div><span className="local-pill">ON-DEVICE MODEL</span></div><p>{aiReply}</p><details className="context-details"><summary>Project memory & knowledge examples</summary><textarea value={projectContext} onChange={e => setProjectContext(e.target.value)} placeholder="Add project rules, architecture decisions, preferred libraries, coding conventions, or short examples the local AI should consider for this project…"/></details><div className="prompt-controls"><label htmlFor="target-type">Project type</label><select id="target-type" value={target} onChange={e => setTarget(e.target.value as Target)}><option value="web">Web application</option><option value="python">Python application</option><option value="android">Android · Kotlin</option><option value="fullstack">Full-stack application</option><option value="desktop">Desktop application</option></select><label htmlFor="build-mode">Action</label><select id="build-mode" value={mode} onChange={e => setMode(e.target.value as "create" | "modify")}><option value="create">Build new project</option><option value="modify">Improve loaded project</option></select><label htmlFor="assist-mode">Review</label><select id="assist-mode" value={assistAction} onChange={e => setAssistAction(e.target.value as AssistAction)}><option value="analyze">Analyze project</option><option value="explain">Explain code</option><option value="debug">Debug project</option><option value="dependencies">Dependency review</option></select></div><div className="prompt-row"><textarea value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="Example: Build a modern student task manager with login screen, dashboard, task list and local data storage…"/><div className="prompt-buttons"><button className="primary-btn" onClick={() => void generateProject()} disabled={busy}>{busy ? "Working…" : <><Sparkles size={14}/>{mode === "modify" ? "Improve project" : "Build project"}</>}</button><button className="subtle-btn" onClick={() => void editCurrentFile()} disabled={busy || !active}>Edit current file</button><button className="subtle-btn" onClick={() => void askAssistant()} disabled={busy || !files.length}>Ask AI</button></div></div></div>}</div>
       </main>
     </div>
     <footer className="statusbar"><span>● Phase 2 · Advanced Project Builder</span><span><Smartphone size={12}/> Mobile-first</span><span>UTF-8</span><span className="status-spacer"/><button onClick={() => void checkEngine()}>Check local engine</button></footer>
