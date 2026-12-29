@@ -1,10 +1,9 @@
 import { detectExtendedTarget, generateExtendedProject, type ExtendedTarget } from "./extendedPlatformGenerator";
-import { detectExtendedTarget, generateExtendedProject, type ExtendedTarget } from "./extendedPlatformGenerator";
 import type { BrowserFile } from "./browserGenerator";
 export type UniversalTarget = "android-kotlin" | "web" | ExtendedTarget;
 const clean = (s: string) => s.replace(/[^a-zA-Z0-9 ]/g, " ").trim().replace(/\s+/g, " ").slice(0, 48) || "My Project";
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 24) || "myproject";
-export function inferUniversalTarget(request: string): UniversalTarget { return /\b(android|apk|kotlin|vlc|media player|video player|audio player|music player)\b/i.test(request) ? "android-kotlin" : "web"; }
+export function inferUniversalTarget(request: string): UniversalTarget { const extended = detectExtendedTarget(request); if (extended) return extended; return /\b(android|apk|kotlin|vlc|media player|video player|audio player|music player)\b/i.test(request) ? "android-kotlin" : "web"; }
 function androidFiles(project: string, request: string): BrowserFile[] {
  const name = clean(project), pkg = "com.example." + slug(project), path = pkg.replace(/\./g, "/");
  const kotlin = [
@@ -64,7 +63,7 @@ function webFiles(project: string, request: string): BrowserFile[] {
  const js = 'const f=document.querySelector("#form"),e=document.querySelector("#entry"),s=document.querySelector("#search"),l=document.querySelector("#list");let data=[];function draw(){l.replaceChildren();data.filter(x=>x.toLowerCase().includes(s.value.toLowerCase())).forEach(x=>{const li=document.createElement("li");li.textContent=x;l.append(li)})}f.addEventListener("submit",ev=>{ev.preventDefault();if(e.value.trim()){data.push(e.value.trim());e.value="";draw()}});s.addEventListener("input",draw);draw();';
  return [{name:"index.html",path:"index.html",language:"html",content:html},{name:"style.css",path:"style.css",language:"css",content:css},{name:"app.js",path:"app.js",language:"javascript",content:js},{name:"README.md",path:"README.md",language:"markdown",content:"# "+name+"\n\nOffline web-app scaffold. Review and extend the feature logic to match the full specification.\n\nOriginal prompt:\n"+request}];
 }
-export function generateUniversalProject(project: string, request: string): {target:UniversalTarget;files:BrowserFile[]} { const target=inferUniversalTarget(request); const extended = detectExtendedTarget(request); if (extended) return { target, files: generateExtendedProject(project, request, extended) }; return {target,files:target==="android-kotlin"?androidFiles(project,request):webFiles(project,request)}; }
+export function generateUniversalProject(project: string, request: string): {target:UniversalTarget;files:BrowserFile[]} { const target=inferUniversalTarget(request); const extended=detectExtendedTarget(request); if (extended) return {target,files:generateExtendedProject(project,request,extended)}; return {target,files:target==="android-kotlin"?androidFiles(project,request):webFiles(project,request)}; }
 /** Route to a legacy template only when the whole request asks for that tool.
  * Mentioning notes/tasks as one feature of a larger product must not hijack routing.
  */
