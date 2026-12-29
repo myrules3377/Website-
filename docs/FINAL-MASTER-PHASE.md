@@ -1,6 +1,29 @@
 # FINAL MASTER PHASE — Original AI Model + Complete AI Code Studio
 
-**Status:** Scope defined; implementation and verification have not yet been completed.
+**Status:** Partially implemented; not complete. The repository now contains the scratch Transformer baseline, byte tokenizer, starter training CLI, hash-verified checkpoint loader, bounded owned-model inference API, CPU smoke-training workflow, uploaded experiment artifact, and a measured experiment report. Frontend/backend CI and the Pages deployment have passed on earlier commits. These foundations do not satisfy the final release gates below.
+
+## Verified implementation snapshot
+
+Implemented in the repository:
+- Randomly initialized compact causal Transformer and lossless UTF-8 byte tokenizer.
+- Starter JSONL training CLI and checkpoint/manifest generation with SHA-256.
+- Hash/provenance-checked checkpoint loading and bounded CPU text-generation API.
+- Deterministic CPU smoke experiment with checkpoint upload; see [measured experiment report](OWN-MODEL-EXPERIMENT-REPORT.md).
+- FastAPI project workspace, multi-file generation adapter, file validation, review-before-save, ZIP export, and frontend IDE.
+- GitHub Actions frontend/backend CI and website deployment workflows.
+
+Still not complete or not verified:
+- A sizeable, legally sourced and curated coding dataset with licence/provenance records.
+- A train/validation/test pipeline, meaningful held-out benchmarks, instruction tuning, and quality acceptance thresholds.
+- Useful coding-model weights; the only measured checkpoint is a tiny 12-step synthetic smoke model.
+- Wiring the owned model into the multi-file coding-agent workflow as its primary model.
+- Public authenticated online model hosting, model serving capacity, and production monitoring.
+- Android native offline runtime, quantization, and on-device performance validation.
+- Sandboxed execution of generated projects and automatic test/repair loop.
+- Two full final release verification passes across website, backend, model, online service, Android runtime, and packaging.
+
+GitHub Pages serves the static website only; it cannot host the inference process or model weights. Any external GPU, persistent model hosting, or device-specific verification must be provisioned and measured before claiming completion.
+
 
 This single final phase consolidates the remaining model, runtime, website integration, and product-delivery work. Earlier phase documents remain historical records of work already attempted; this document is the final acceptance contract.
 
