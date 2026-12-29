@@ -1,3 +1,4 @@
+import hashlib
 import io
 import json
 import os
@@ -189,15 +190,19 @@ async def runtime_status():
     manifest_path = MODEL_HOME / "model-manifest.json"
     manifest_valid = False
     manifest_error = None
+    manifest = {}
     if manifest_path.is_file() and not manifest_path.is_symlink():
         try:
-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-            manifest_valid = (
-                isinstance(manifest, dict)
-                and manifest.get("training_origin") == "random_initialization"
-                and isinstance(manifest.get("architecture"), str)
-                and bool(manifest.get("architecture").strip())
-            )
+            loaded = json.loads(manifest_path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                manifest = loaded
+                manifest_valid = (
+                    manifest.get("training_origin") == "random_initialization"
+                    and isinstance(manifest.get("architecture"), str)
+                    and bool(manifest.get("architecture").strip())
+                    and isinstance(manifest.get("model_config"), dict)
+                    and isinstance(manifest.get("tokenizer"), dict)
+                )
         except (OSError, json.JSONDecodeError):
             manifest_error = "Model manifest is unreadable or invalid."
 
@@ -208,13 +213,29 @@ async def runtime_status():
             for item in MODEL_HOME.rglob("*")
         )
 
-    owned_model_ready = manifest_valid and weights_present
+    checkpoint_verified = False
+    checkpoint = manifest.get("checkpoint") if isinstance(manifest, dict) else None
+    if manifest_valid and isinstance(checkpoint, dict):
+        filename = checkpoint.get("file")
+        expected_hash = checkpoint.get("sha256")
+        if isinstance(filename, str) and isinstance(expected_hash, str) and re.fullmatch(r"[0-9a-f]{64}", expected_hash):
+            try:
+                checkpoint_path = (MODEL_HOME / filename).resolve()
+                inside_model_home = checkpoint_path != MODEL_HOME and MODEL_HOME in checkpoint_path.parents
+                if inside_model_home and checkpoint_path.is_file() and not checkpoint_path.is_symlink():
+                    actual_hash = hashlib.sha256(checkpoint_path.read_bytes()).hexdigest()
+                    checkpoint_verified = actual_hash == expected_hash
+            except OSError:
+                checkpoint_verified = False
+
+    owned_model_ready = manifest_valid and weights_present and checkpoint_verified
     return {
         "engine_ready": True,
         "compatible_model_server_connected": server_connected,
         "owned_model": {
             "manifest_valid": manifest_valid,
             "weights_present": weights_present,
+            "checkpoint_verified": checkpoint_verified,
             "ready": owned_model_ready,
             "directory": "configured-local-model-directory",
             "manifest_error": manifest_error,
