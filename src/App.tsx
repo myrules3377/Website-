@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { strToU8, zipSync } from "fflate";
-import { Activity, ChevronDown, ChevronRight, Code2, Crown, Download, FileCode2, Folder, Globe2, Menu, Plus, Save, Smartphone, Sparkles } from "lucide-react";
+import { Activity, ChevronDown, ChevronRight, Code2, Crown, Download, FileCode2, Folder, Globe2, Menu, Plus, Save, Smartphone, Sparkles, X } from "lucide-react";
 import { generateBrowserWebsite } from "./browserGenerator";
 const CodeEditor = lazy(() => import("./CodeEditor"));
 
@@ -28,7 +28,7 @@ export default function App() {
   const [prompt, setPrompt] = useState(initial.prompt || "");
   const [mode, setMode] = useState<"create" | "modify">(initial.mode || "create");
   const [uiLanguage, setUiLanguage] = useState<"roman" | "en" | "ur">(() => (localStorage.getItem("studio-ui-language") as any) || "roman");
-  const [showFiles, setShowFiles] = useState(true);
+  const [showFiles, setShowFiles] = useState(() => !window.matchMedia("(max-width: 600px)").matches);
   const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState(false);
   const [aiReply, setAiReply] = useState("Offline workspace tayyar hai. Supported local templates se website banayein, ya files ko manually edit karein.");
@@ -184,8 +184,8 @@ export default function App() {
       <button className="workspace-tab-add" onClick={newWorkspace} aria-label="New project tab"><Plus size={15}/></button>
     </nav>
     <div className="workspace">
-      {showFiles && <aside className="file-sidebar">
-        <div className="side-heading"><span>{copy.explorer}</span><button onClick={addFile} title="Add file"><Plus size={15}/></button></div>
+      {showFiles && <><button className="sidebar-backdrop" aria-label="Close file explorer" onClick={() => setShowFiles(false)}/><aside className="file-sidebar">
+        <div className="side-heading"><span>{copy.explorer}</span><div className="side-heading-actions"><button onClick={addFile} title="Add file" aria-label="Add file"><Plus size={15}/></button><button className="sidebar-close" onClick={() => setShowFiles(false)} title="Close file explorer" aria-label="Close file explorer"><X size={15}/></button></div></div>
         <div className="project-row"><Folder size={15}/><input aria-label="Project name" value={project} onChange={event => setProject(event.target.value)}/></div>
         <div className="project-actions"><button onClick={createProject}><Plus size={13}/> New</button><button onClick={saveProject}><Save size={13}/> Save local</button></div>
         <select className="project-picker" aria-label="Open saved project" value="" onChange={event => loadProject(event.target.value)}><option value="">Open saved project…</option>{Object.keys(savedProjects).map(name => <option key={name} value={name}>{name} ({savedProjects[name].length})</option>)}</select>
@@ -198,7 +198,7 @@ export default function App() {
           <div className="toolbar-actions"><button className="subtle-btn" disabled={!files.length} onClick={saveDraft}>Save draft</button><button className="subtle-btn" disabled={!files.length} onClick={saveProject}>Save project</button><button className="subtle-btn" disabled={!active} onClick={() => void navigator.clipboard?.writeText(code).then(() => setAiReply("Code copied."), () => setAiReply("Clipboard permission unavailable."))}>Copy code</button><button className="primary-btn" disabled={!files.length} onClick={exportProject}><Download size={14}/> ZIP</button></div>
         </div>
         <div className="editor-tabs"><div className="tab-active"><FileCode2 size={14}/>{active?.name || "Welcome"}</div><div className="tab-fill"/><button className="subtle-btn" onClick={() => setPreview(!preview)}><Globe2 size={13}/>{preview ? "Hide preview" : "Preview"}</button></div>
-        <div className={preview ? "editor-preview split" : "editor-preview"}><section className="editor-pane">{active ? <><div className="pane-label"><span><Code2 size={13}/>{active.path}</span><span>Editable source · Auto-saved locally</span></div><Suspense fallback={<div className="editor-loading">Loading editor…</div>}><CodeEditor value={code} language={active.language} onChange={setCode}/></Suspense></> : <div className="empty-workspace"><Crown size={32}/><h2>MY OWN VIP CODE STUDIO</h2><p>Apna idea likhein. Offline templates ke liye Build offline project dabayein.</p></div>}</section>
+        <div className={preview ? "editor-preview split" : "editor-preview"}><section className="editor-pane">{active ? <><div className="pane-label"><span><Code2 size={13}/>{active.path}</span><span>Editable source · Auto-saved locally</span></div><Suspense fallback={<div className="editor-loading">Loading editor…</div>}><CodeEditor value={code} language={active.language} onChange={setCode}/></Suspense></> : <div className="empty-workspace new-project-empty"><Crown size={32}/><h2>Start your new project</h2><p>Yeh workspace abhi blank hai. Apna idea neeche likhein ya File Explorer se pehli file banayein.</p><textarea value={prompt} onChange={event => setPrompt(event.target.value)} placeholder="Misal: Create a complete website with Calculator, To-Do and Notes Manager…" aria-label="New project prompt"/><button className="primary-btn" onClick={generateProject} disabled={busy || prompt.trim().length < 8}><Sparkles size={14}/>{busy ? copy.working : copy.build}</button><button className="subtle-btn first-file-button" onClick={addFile}><Plus size={14}/> Create first file</button></div>}</section>
           {preview && <section className="preview-pane"><div className="pane-label"><span><Globe2 size={13}/>Live preview</span></div><iframe title="Project preview" sandbox="allow-scripts" srcDoc={previewDoc}/></section>}
         </div>
         <section className="bottom-panel"><div className="panel-title"><Code2 size={15}/> {copy.workbench}<span className="muted">· Local template builder</span><span className="tab-fill"/><span className="local-pill">NO INTERNET / NO BACKEND</span></div>
