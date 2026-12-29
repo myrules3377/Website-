@@ -260,16 +260,47 @@ def test_runtime_status_requires_random_initialization_manifest_and_weights(monk
 
     model_home = tmp_path / "own-model"
     model_home.mkdir()
-    (model_home / "model-manifest.json").write_text(
-        '{"training_origin":"random_initialization","architecture":"test-transformer"}',
-        encoding="utf-8",
-    )
-    (model_home / "weights.safetensors").write_bytes(b"test-placeholder")
+    import hashlib
+    checkpoint = model_home / "checkpoint.pt"
+    checkpoint.write_bytes(b"test-checkpoint")
+    digest = hashlib.sha256(checkpoint.read_bytes()).hexdigest()
+    manifest = {
+        "training_origin": "random_initialization",
+        "architecture": "test-transformer",
+        "model_config": {"width": 8},
+        "tokenizer": {"type": "utf8-byte-v1"},
+        "checkpoint": {"file": "checkpoint.pt", "sha256": digest},
+    }
+    (model_home / "model-manifest.json").write_text(__import__("json").dumps(manifest), encoding="utf-8")
     monkeypatch.setattr(main, "MODEL_HOME", model_home)
     response = client.get("/runtime/status")
     assert response.status_code == 200
     data = response.json()
     assert data["owned_model"]["manifest_valid"] is True
     assert data["owned_model"]["weights_present"] is True
+    assert data["owned_model"]["checkpoint_verified"] is True
     assert data["owned_model"]["ready"] is True
     assert data["generation_ready"] is False
+
+
+def test_runtime_status_rejects_checkpoint_hash_mismatch(monkeypatch, tmp_path):
+    import json
+    import app.main as main
+
+    model_home = tmp_path / "own-model"
+    model_home.mkdir()
+    (model_home / "checkpoint.pt").write_bytes(b"tampered")
+    manifest = {
+        "training_origin": "random_initialization",
+        "architecture": "test-transformer",
+        "model_config": {"width": 8},
+        "tokenizer": {"type": "utf8-byte-v1"},
+        "checkpoint": {"file": "checkpoint.pt", "sha256": "0" * 64},
+    }
+    (model_home / "model-manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    monkeypatch.setattr(main, "MODEL_HOME", model_home)
+    data = client.get("/runtime/status").json()
+    assert data["owned_model"]["manifest_valid"] is True
+    assert data["owned_model"]["weights_present"] is True
+    assert data["owned_model"]["checkpoint_verified"] is False
+    assert data["owned_model"]["ready"] is False
