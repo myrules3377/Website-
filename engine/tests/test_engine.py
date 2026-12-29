@@ -70,7 +70,7 @@ def test_project_save_rejects_duplicate_and_unsafe_paths(tmp_path, monkeypatch):
 def test_project_save_enforces_total_size(tmp_path, monkeypatch):
     import app.main as main
     monkeypatch.setattr(main, "WORKSPACE", tmp_path.resolve())
-    main.MAX_PROJECT_BYTES = 8
+    monkeypatch.setattr(main, "MAX_PROJECT_BYTES", 8)
     response = client.put("/projects/Demo/files", json={"files": [
         {"path": "a.txt", "content": "12345"},
         {"path": "b.txt", "content": "67890"}
