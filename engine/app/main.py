@@ -378,6 +378,11 @@ async def generate_project_with_owned_model(request: OwnModelProjectRequest):
         paths = [item.path for item in files]
         if len(paths) != len(set(paths)):
             raise ValueError("Model returned duplicate file paths.")
+        if request.mode == "modify":
+            # Preserve unrelated files if the experimental model omits them.
+            merged = {item.path: item for item in request.existing_files}
+            merged.update({item.path: item for item in files})
+            files = list(merged.values())
         total = sum(len(item.content.encode("utf-8")) for item in files)
         if total > MAX_PROJECT_BYTES:
             raise ValueError("Model output exceeds the project size limit.")
