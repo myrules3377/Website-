@@ -40,10 +40,11 @@ def evaluate(model_dir: Path, data_path: Path, device: str = "cpu") -> dict:
     for text in texts:
         tokens = tokenizer.encode(text)
         for start in range(0, len(tokens) - 1, context):
-            inputs = tokens[start : start + context]
-            targets = tokens[start + 1 : start + context + 1]
-            if not inputs:
+            segment = tokens[start : start + context + 1]
+            if len(segment) < 2:
                 continue
+            inputs = segment[:-1]
+            targets = segment[1:]
             x = torch.tensor([inputs], dtype=torch.long, device=device)
             y = torch.tensor([targets], dtype=torch.long, device=device)
             logits, _ = model(x)
