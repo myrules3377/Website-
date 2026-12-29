@@ -1,0 +1,83 @@
+name: Own Model CPU Smoke Experiment
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "engine/own_model/**"
+      - "engine/tests/**"
+      - ".github/workflows/own-model-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: own-model-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  train-and-infer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install CPU training dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install --index-url https://download.pytorch.org/whl/cpu torch
+      - name: Create tiny reproducible smoke dataset
+        run: |
+          mkdir -p artifacts/smoke-data
+          python - <<'PY'
+          import json
+          rows = [
+            "Roman Urdu: salam, Python mein function kaise banate hain?",
+            "English: write a safe Python function with a clear return value.",
+            "Urdu: یہ ایک تعلیمی کوڈ تجربہ ہے۔",
+            "def add(a, b):\n    return a + b",
+            "const greeting = 'hello';\nconsole.log(greeting);",
+            "fun main() { println(\"Hello Kotlin\") }",
+            "SELECT id, name FROM students WHERE active = 1;",
+            "<html><body><h1>Hello Studio</h1></body></html>",
+            "C++: int square(int x) { return x * x; }",
+            "Dart: void main() { print('hello'); }",
+          ]
+          with open("artifacts/smoke-data/train.jsonl", "w", encoding="utf-8") as f:
+            for i in range(80):
+              f.write(json.dumps({"text": rows[i % len(rows)]}, ensure_ascii=False) + "\n")
+          PY
+      - name: Train a tiny model from random initialization
+        run: |
+          PYTHONPATH=engine python -m own_model.train \
+            --data artifacts/smoke-data/train.jsonl \
+            --output artifacts/own-model-smoke \
+            --steps 12 --batch-size 2 --context 64 \
+            --width 32 --layers 1 --heads 2 \
+            --learning-rate 0.001 --seed 42 --device cpu \
+            --dataset-source "Synthetic smoke-test strings authored in this workflow; not a production training corpus."
+      - name: Verify checkpoint hash and run inference
+        run: |
+          PYTHONPATH=engine python - <<'PY'
+          from pathlib import Path
+          from own_model.inference import load_owned_model, generate_text
+          model, tokenizer, manifest = load_owned_model(Path("artifacts/own-model-smoke"), "cpu")
+          result = generate_text(model, tokenizer, "def add(a, b):", max_new_tokens=8, temperature=0.8)
+          assert manifest["training_origin"] == "random_initialization"
+          assert result.startswith("def add(a, b):")
+          print("SMOKE_EXPERIMENT_PASS")
+          print("Model:", manifest["model_name"])
+          print("Training steps:", manifest["training"]["steps"])
+          print("Generated characters:", len(result))
+          PY
+      - name: Upload experiment checkpoint and manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: own-model-cpu-smoke-experiment
+          path: artifacts/own-model-smoke/
+          if-no-files-found: error
+          retention-days: 30
