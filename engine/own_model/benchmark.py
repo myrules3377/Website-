@@ -9,7 +9,6 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from .inference import generate_text, load_owned_model
 
 
 def score_output(language: str, output: str, expected_contains: list[str] | None = None) -> dict:
@@ -82,6 +81,7 @@ def load_tasks(path: Path) -> list[dict]:
 
 
 def run_benchmark(model_dir: Path, tasks_path: Path, *, device: str = "cpu", max_new_tokens: int = 128) -> dict:
+    from .inference import generate_text, load_owned_model
     model, tokenizer, manifest = load_owned_model(model_dir, device=device)
     tasks = load_tasks(tasks_path)
     results = []
