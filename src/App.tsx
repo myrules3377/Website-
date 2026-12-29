@@ -68,9 +68,59 @@ export default function App() {
   }, {}), [files]);
 
   useEffect(() => {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ files, project, projectContext })); } catch { setAiReply("Browser storage is full. Save your project to the local engine."); }
-  }, [files, project, projectContext]);
+    try {
+      localStorage.setItem(STORAGE_KEY + ":workspace:" + activeWorkspaceId, JSON.stringify({ files, activePath, code, project, projectContext, prompt, target, mode, chatMessages }));
+      localStorage.setItem(STORAGE_KEY + ":tabs", JSON.stringify(workspaceTabs));
+      localStorage.setItem(STORAGE_KEY + ":active-tab", activeWorkspaceId);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ files, project, projectContext }));
+    } catch { setAiReply("Browser storage is full. Save your project to the local engine."); }
+  }, [files, activePath, code, project, projectContext, prompt, target, mode, chatMessages, activeWorkspaceId, workspaceTabs]);
 
+  function saveCurrentWorkspaceSnapshot() {
+    try {
+      localStorage.setItem(STORAGE_KEY + ":workspace:" + activeWorkspaceId, JSON.stringify({ files, activePath, code, project, projectContext, prompt, target, mode, chatMessages }));
+    } catch { setAiReply("Browser storage is full. Export this project as ZIP."); }
+  }
+  function createNewTab() {
+    saveCurrentWorkspaceSnapshot();
+    const id = "workspace-" + Date.now().toString(36);
+    setWorkspaceTabs(old => [...old, { id, name: "New Project" }]);
+    setActiveWorkspaceId(id);
+    setProject("New Project"); setFiles([]); setProjectContext(""); setActivePath(""); setCode("");
+    setPrompt(""); setTarget("web"); setMode("create"); setChatMessages([]);
+    setAiReply("New independent workspace ready. Apna prompt likhein aur Build project dabayein.");
+    setPreview(false);
+  }
+  function switchWorkspaceTab(id: string) {
+    if (id === activeWorkspaceId) return;
+    saveCurrentWorkspaceSnapshot();
+    let saved: any = null;
+    try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY + ":workspace:" + id) || "null"); } catch { saved = null; }
+    setActiveWorkspaceId(id);
+    if (saved) {
+      setFiles(Array.isArray(saved.files) ? saved.files : []);
+      setActivePath(saved.activePath || ""); setCode(saved.code || "");
+      setProject(saved.project || "New Project"); setProjectContext(saved.projectContext || "");
+      setPrompt(saved.prompt || ""); setTarget(saved.target || "web"); setMode(saved.mode || "create");
+      setChatMessages(Array.isArray(saved.chatMessages) ? saved.chatMessages : []);
+      setAiReply("Workspace restored. Is project ka data alag محفوظ hai.");
+    } else {
+      setFiles([]); setActivePath(""); setCode(""); setProject("New Project"); setProjectContext("");
+      setPrompt(""); setTarget("web"); setMode("create"); setChatMessages([]);
+      setAiReply("New independent workspace ready.");
+    }
+    setPreview(false);
+  }
+  function closeWorkspaceTab(id: string) {
+    if (workspaceTabs.length <= 1) { setAiReply("Kam az kam ek workspace tab khula rehna chahiye."); return; }
+    const remaining = workspaceTabs.filter(tab => tab.id !== id);
+    if (id === activeWorkspaceId) {
+      const next = remaining.find(tab => tab.id !== id) || remaining[0];
+      switchWorkspaceTab(next.id);
+    }
+    try { localStorage.removeItem(STORAGE_KEY + ":workspace:" + id); } catch {}
+    setWorkspaceTabs(remaining);
+  }
   async function api(path: string, init?: RequestInit, timeoutMs = 30000) {
     const response = await fetch(`${engineBase.replace(/\/$/, "")}${path}`, { ...init, signal: AbortSignal.timeout(timeoutMs) });
     const data = await response.json().catch(() => ({}));
