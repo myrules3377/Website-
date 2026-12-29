@@ -1,0 +1,35 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { getLocalRuntimeStatus, normalizeEngineUrl, runOwnedModel } from "./localEngineClient";
+
+afterEach(() => vi.restoreAllMocks());
+
+describe("local engine client", () => {
+  it("normalizes local engine URLs", () => {
+    expect(normalizeEngineUrl(" http://127.0.0.1:8000/ ")).toBe("http://127.0.0.1:8000");
+    expect(() => normalizeEngineUrl("file:///tmp/engine")).toThrow();
+  });
+
+  it("reads owned-model readiness without claiming a model is present", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      engine_ready: true, compatible_model_server_connected: false,
+      owned_model: { manifest_valid: false, weights_present: false, checkpoint_verified: false, ready: false },
+      generation_ready: false,
+    }), { status: 200 })));
+    const result = await getLocalRuntimeStatus("http://127.0.0.1:8000");
+    expect(result.engine_ready).toBe(true);
+    expect(result.owned_model.ready).toBe(false);
+  });
+
+  it("returns actual owned-model output", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      model_name: "Project Model", architecture: "small-causal-transformer-v1", output: "print('hello')", warning: "Evaluate first",
+    }), { status: 200 })));
+    const result = await runOwnedModel("http://127.0.0.1:8000/", "Write hello");
+    expect(result.output).toContain("hello");
+  });
+
+  it("surfaces missing-checkpoint errors", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ detail: "No owned-model checkpoint is installed." }), { status: 503 })));
+    await expect(runOwnedModel("http://127.0.0.1:8000", "Generate code")).rejects.toThrow("No owned-model checkpoint");
+  });
+});
