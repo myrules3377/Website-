@@ -7,6 +7,8 @@ from urllib.parse import urlparse
 
 REQUIRED={"source_id","source_url","revision","license","attribution","text","content_sha256","rights_evidence_url","rights_review","safety"}
 def load_jsonl(path):
+    if not path.exists():
+        return []
     rows=[]
     for n,line in enumerate(path.read_text(encoding="utf-8").splitlines(),1):
         if not line.strip(): continue
