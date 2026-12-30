@@ -2,6 +2,16 @@ name: Deploy Studio website
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "engine/own_model/curriculum/**"
+      - "engine/own_model/benchmarks/coding_5.jsonl"
+      - "engine/own_model/train.py"
+      - "engine/own_model/prepare_dataset.py"
+      - "engine/own_model/benchmark.py"
+      - ".github/workflows/curriculum-training.yml"
+  workflow_run:
+    workflows: ["Curriculum Model Training Experiment"]
+    types: [completed]
   workflow_dispatch:
 permissions:
   contents: read
@@ -13,6 +23,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -27,14 +38,20 @@ jobs:
           python-version: "3.11"
       - name: Install CPU PyTorch for verified own-model export
         run: python -m pip install "torch==2.2.2+cpu" --extra-index-url https://download.pytorch.org/whl/cpu
-      - name: Download original own-model checkpoint artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: multilingual-curriculum-training-experiment
-          path: /tmp/run59-model
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          repository: ${{ github.repository }}
-          run-id: 52709114657
+      - name: Download latest successful trained own-model artifact
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.event_name }}" == "workflow_run" ]]; then
+            run_id="${{ github.event.workflow_run.id }}"
+          else
+            run_id="$(gh run list --workflow curriculum-training.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
+          fi
+          test -n "$run_id"
+          echo "Using successful curriculum training run: $run_id"
+          gh run download "$run_id" --name multilingual-curriculum-training-experiment --dir /tmp/run59-model
       - name: Export built-in browser model package
         working-directory: engine
         shell: bash
