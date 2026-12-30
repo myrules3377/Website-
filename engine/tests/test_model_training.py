@@ -169,8 +169,8 @@ def test_main_trainer_runs_completion_only_objective_end_to_end(tmp_path, monkey
          "source": "test-author", "license": "CC0-1.0"}
         for i in range(2)
     ]
-    train_path.write_text("".join(json.dumps(row) + "\\n" for row in training_rows), encoding="utf-8")
-    validation_path.write_text("".join(json.dumps(row) + "\\n" for row in validation_rows), encoding="utf-8")
+    train_path.write_text("".join(json.dumps(row) + "\n" for row in training_rows), encoding="utf-8")
+    validation_path.write_text("".join(json.dumps(row) + "\n" for row in validation_rows), encoding="utf-8")
     monkeypatch.setattr(sys, "argv", [
         "own-model-train", "--data", str(train_path),
         "--validation-data", str(validation_path), "--output", str(output_path),
