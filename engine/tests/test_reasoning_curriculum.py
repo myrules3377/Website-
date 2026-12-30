@@ -16,7 +16,7 @@ def test_reasoning_corpus_is_deterministic_balanced_and_has_disjoint_splits(tmp_
     assert report1 == report2
     assert report1["total"] == 210
     train, validation, test = (_read(first / name) for name in ("train.jsonl", "validation.jsonl", "test.jsonl"))
-    assert len(train) + len(validation) + len(test) == 180
+    assert len(train) + len(validation) + len(test) == 210
     hashes = [{row["text"] for row in rows} for rows in (train, validation, test)]
     assert hashes[0].isdisjoint(hashes[1])
     assert hashes[0].isdisjoint(hashes[2])
