@@ -10,7 +10,8 @@ def main():
  p=argparse.ArgumentParser();p.add_argument("--package",required=True);p.add_argument("--output",required=True);p.add_argument("--iterations",type=int,default=10);p.add_argument("--prompt-file",required=True)
  a=p.parse_args();prompt=Path(a.prompt_file).read_text(encoding="utf-8")
  if not prompt.strip():raise SystemExit("empty benchmark prompt")
- adb("shell","cmd","connectivity","airplane-mode","enable")
+ mode=adb("shell","settings","get","global","airplane_mode_on")
+ if mode.strip()!="1": raise SystemExit("Enable airplane mode manually before running this benchmark; script will not change device connectivity settings.")
  rows=[]
  try:
   for i in range(a.iterations):
