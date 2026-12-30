@@ -212,7 +212,7 @@ def main() -> int:
         "failures": failures,
     }
     (args.output / "dataset-report.json").write_text(
-        json.dumps(report, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8"
+        json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 2 if failures else 0
