@@ -128,8 +128,7 @@ def test_instruction_prefix_mask_uses_exact_bpe_token_prefix_at_boundary():
     text = prompt + " 42"
     tokenizer = ByteBPETokenizer.train([text] * 4, num_merges=20)
     tokens, loss_start = encode_instruction_examples(
-        [{"prompt": prompt, "text": text}]
-        , tokenizer
+        [{"prompt": prompt, "text": text}], tokenizer
     )[0]
     prompt_tokens = tokenizer.encode(prompt, add_special_tokens=False)
     full_content = tokens[1:-1]
