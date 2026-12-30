@@ -13,7 +13,7 @@ type ModelManifest = {
   architecture: string;
   model_config: {
     vocab_size: number; context_length: number; width: number; layers: number;
-    heads: number; kv_heads: number; dropout: number; position_encoding: string;
+    heads: number; kv_heads: number; dropout: number; architecture: string; position_encoding: string;
     normalization: string; feed_forward_type: string; embedding_weights_tied: boolean;
   };
   tokenizer: { type: string; vocab_size: number; pad_id: number; bos_id: number; eos_id: number; merges: number[][] };
