@@ -94,3 +94,42 @@ def test_loader_rejects_tokenizer_manifest_fingerprint_mismatch(tmp_path):
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
     with pytest.raises(ValueError, match="Tokenizer SHA-256"):
         load_owned_model(folder)
+
+
+def test_greedy_decoding_is_deterministic_for_fixed_checkpoint():
+    tokenizer = ByteTokenizer()
+    model = SmallCausalLM(
+        vocab_size=tokenizer.vocab_size, context_length=32, width=16,
+        layers=1, heads=2, dropout=0.0,
+    )
+    model.eval()
+    first = generate_text(model, tokenizer, "Reasoning task:", max_new_tokens=8, do_sample=False)
+    second = generate_text(model, tokenizer, "Reasoning task:", max_new_tokens=8, do_sample=False)
+    assert first == second
+
+
+def test_deep_reasoning_uses_two_passes_but_returns_only_reviewed_response(monkeypatch):
+    import own_model.inference as inference
+    calls = []
+
+    def fake_generate(model, tokenizer, prompt, **kwargs):
+        calls.append((prompt, kwargs))
+        return prompt + ("Draft notes: checked the steps." if len(calls) == 1 else "Final answer: 42")
+
+    monkeypatch.setattr(inference, "generate_text", fake_generate)
+    result = inference.generate_deliberate_answer(
+        object(), object(), "What is the answer?", max_new_tokens=32
+    )
+    assert len(calls) == 2
+    assert result["reasoning_passes"] == 2
+    assert result["draft_kept_private"] is True
+    assert result["output"] == "Final answer: 42"
+    assert "Draft notes:" not in result["output"]
+    assert "Draft notes:" in calls[1][0]
+
+
+def test_generate_text_rejects_out_of_range_repetition_penalty():
+    tokenizer = ByteTokenizer()
+    model = SmallCausalLM(vocab_size=tokenizer.vocab_size, context_length=16, width=16, layers=1, heads=2)
+    with pytest.raises(ValueError, match="repetition_penalty"):
+        generate_text(model, tokenizer, "hi", max_new_tokens=2, repetition_penalty=3.0)
