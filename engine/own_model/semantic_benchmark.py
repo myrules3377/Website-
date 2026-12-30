@@ -2,7 +2,7 @@
 
 Python candidates are restricted to a small AST subset and safe builtins.
 JavaScript candidates run in a fresh Node vm context with a hard timeout and
-without host objects, require, process, filesystem or network handles.
+without passing host objects, require, process, filesystem or network handles.
 """
 from __future__ import annotations
 
@@ -25,8 +25,7 @@ _ALLOWED_NODES = (
     ast.Module, ast.FunctionDef, ast.arguments, ast.arg, ast.Return, ast.Call,
     ast.Name, ast.Load, ast.Constant, ast.BinOp, ast.UnaryOp, ast.Compare,
     ast.BoolOp, ast.IfExp, ast.If, ast.Assign, ast.Store, ast.List, ast.Tuple,
-    ast.Dict, ast.Subscript, ast.Slice, ast.Add, ast.Sub, ast.Mult, ast.Div,
-    ast.FloorDiv, ast.Mod, ast.USub, ast.UAdd, ast.Not, ast.And,
+    ast.Dict, ast.Subscript, ast.Slice, ast.Add, ast.Sub, ast.USub, ast.UAdd, ast.Not, ast.And,
     ast.Or, ast.Eq, ast.NotEq, ast.Lt, ast.LtE, ast.Gt, ast.GtE, ast.In,
     ast.NotIn,
 )
@@ -155,7 +154,7 @@ def run_benchmark(model_dir: Path, tasks_path: Path, *, device: str = "cpu",
         "pass_rate": passed / len(results) if results else 0.0,
         "results": results,
         "acceptance_note": "Execution-backed tests validate these fixed examples only; they do not establish general coding competence.",
-        "execution_policy": "Restricted Python AST and safe builtins; isolated Node vm context with timeout; HTML/CSS structural validation.",
+        "execution_policy": "Restricted Python AST and safe builtins; Node vm diagnostic context with timeout (not a hostile-code security boundary); HTML/CSS structural validation.",
     }
 
 
