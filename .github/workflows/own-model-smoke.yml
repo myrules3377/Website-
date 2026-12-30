@@ -80,6 +80,18 @@ jobs:
           print("Generated characters:", len(result))
           PY
           PYTHONPATH=engine python -m own_model.evaluate --model-dir artifacts/own-model-smoke-pass-1 --data artifacts/smoke-data/heldout.jsonl --output artifacts/own-model-smoke-pass-1/evaluation.json
+      - name: Verify two-pass deep reasoning helper
+        run: |
+          PYTHONPATH=engine python - <<'PY'
+          from pathlib import Path
+          from own_model.inference import generate_deliberate_answer, load_owned_model
+          model, tokenizer, _ = load_owned_model(Path("artifacts/own-model-smoke-pass-1"), "cpu")
+          result = generate_deliberate_answer(model, tokenizer, "A box has 4 red and 3 blue balls. How many balls are there?", max_new_tokens=16)
+          assert result["reasoning_passes"] == 2
+          assert result["draft_kept_private"] is True
+          assert isinstance(result["output"], str) and result["output"].strip()
+          print("DEEP_REASONING_TWO_PASS_OK")
+          PY
       - name: Verify resumable training and dataset fingerprint guard
         run: |
           PYTHONPATH=engine python -m own_model.train \
