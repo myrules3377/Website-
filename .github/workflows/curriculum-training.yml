@@ -80,7 +80,8 @@ jobs:
             --validation-data artifacts/curriculum/validation.jsonl \
             --output artifacts/curriculum-model-pass-1 \
             --steps 150 --batch-size 2 --gradient-accumulation-steps 2 --context 128 \
-            --width 64 --layers 2 --heads 4 \
+            --width 64 --layers 2 --heads 4 --kv-heads 2 \
+            --normalization rms_norm --feed-forward-type swiglu \
             --tokenizer-type bpe --tokenizer-merges 500 \
             --position-encoding rope \
             --learning-rate 0.001 --seed 42 --device cpu \
@@ -110,7 +111,8 @@ jobs:
             --validation-data artifacts/curriculum/validation.jsonl \
             --output artifacts/curriculum-model-pass-2 \
             --steps 150 --batch-size 2 --gradient-accumulation-steps 2 --context 128 \
-            --width 64 --layers 2 --heads 4 \
+            --width 64 --layers 2 --heads 4 --kv-heads 2 \
+            --normalization rms_norm --feed-forward-type swiglu \
             --tokenizer-type bpe --tokenizer-merges 500 \
             --position-encoding rope \
             --learning-rate 0.001 --seed 42 --device cpu \
