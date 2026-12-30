@@ -23,7 +23,7 @@ Phase 5's five-task and four-task semantic acceptance gates must remain unchange
 ## Implementation requirements
 
 - Preserve offline-only inference in the existing website. Do not add a hosted AI API, third-party model, cloud inference, or local HTTP server.
-- Add a structured generation protocol with explicit file boundaries, safe relative paths, bounded chunk sizes, continuation state, and deterministic termination/error handling.
+- Add a structured generation protocol with explicit file boundaries, safe relative paths, bounded chunk sizes, create/append/replace actions, continuation state, bounded format retries, and deterministic termination/error handling. Multi-file generation must feed structural diagnostics back to the model for bounded repair attempts.
 - Preserve existing files unless the user explicitly requests replacement. Never silently overwrite source files.
 - Keep generation isolated per workspace and reject stale/cross-workspace results.
 - Enforce existing project export limits and reject duplicate or unsafe paths.
@@ -50,4 +50,4 @@ Phase 5's five-task and four-task semantic acceptance gates must remain unchange
 
 ## Initial audit conclusion
 
-Phase 6 is authorized and its work branch has been created from the Phase 5 verification head. The first structured chunk-generation path and its initial unit tests have been added to the branch. Real-checkpoint capability evidence, project-level validation, CI success on the latest commit, and integration/deployment checks are still pending. No Phase 6 acceptance result is claimed at this stage.
+Phase 6 is authorized and its work branch has been created from the Phase 5 verification head. The first structured chunk-generation path, explicit file replacement, bounded format retries, structural-diagnostic repair loop, and unit tests have been added to the branch. Real-checkpoint capability evidence, project-level validation, CI success on the latest commit, and integration/deployment checks are still pending. No Phase 6 acceptance result is claimed at this stage.
