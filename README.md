@@ -19,6 +19,21 @@ The browser generator currently includes complete starter projects for:
 
 These are deterministic local templates, not a general-purpose trained AI model. Unsupported requests are reported honestly; the Studio will not substitute a generic landing page.
 
+## Own-model inference development
+
+The repository now includes a Python reference inference runner for the original project-owned checkpoints. It verifies the checkpoint bundle and runs bounded local generation without third-party pretrained weights or cloud inference APIs.
+
+From the `engine` directory, after installing `requirements-training.txt`:
+
+```bash
+PYTHONPATH=. python -m own_model.inference_cli \
+  --model-dir /path/to/your/checkpoint-bundle \
+  --prompt "Write a Python function that adds two numbers." \
+  --max-new-tokens 8
+```
+
+This runner is for engineering validation, not a website feature. It does not make PyTorch run in GitHub Pages, and it does not establish coding quality. The current model's earlier coding diagnostic was 0/5 on both training passes.
+
 ## Use the Studio
 
 1. Open the GitHub Pages website while connected to the internet for the initial load.
@@ -33,6 +48,7 @@ These are deterministic local templates, not a general-purpose trained AI model.
 - GitHub Pages is the initial static host, so the first visit and future published updates require internet access.
 - Offline access is available only after the website's files have been cached by the browser. Clearing browser site data may remove the cache and locally saved projects.
 - The built-in browser generator supports a limited set of deterministic web templates. General-purpose AI code generation, AI debugging, Android/Flutter/native builds, and arbitrary AI project modification are not included. No server is part of this build.
+- The Python inference runner is not integrated into the website. No browser-side model runtime or phone performance claim is made.
 - Browser localStorage has limited capacity. Export important work as ZIP backups.
 
 ## Development
