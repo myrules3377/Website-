@@ -24,3 +24,24 @@ def test_load_tasks_rejects_invalid_records(tmp_path):
     import pytest
     with pytest.raises(ValueError, match="non-empty prompt"):
         load_tasks(source)
+
+
+def test_load_tasks_preserves_locale_and_reasoning_category(tmp_path):
+    source = tmp_path / "tasks.jsonl"
+    source.write_text(
+        '{"prompt":"2 + 2?","locale":"en","category":"reasoning","expected_contains":["4"]}\\n',
+        encoding="utf-8",
+    )
+    task = load_tasks(source)[0]
+    assert task["locale"] == "en"
+    assert task["category"] == "reasoning"
+    assert task["expected_contains"] == ["4"]
+
+
+def test_repository_multilingual_reasoning_suite_has_multiple_languages_and_categories():
+    from pathlib import Path
+    suite = Path(__file__).parents[1] / "own_model" / "benchmarks" / "multilingual_reasoning.jsonl"
+    tasks = load_tasks(suite)
+    assert len(tasks) >= 10
+    assert {"en", "ur", "roman-ur", "code"}.issubset({task["locale"] for task in tasks})
+    assert {"reasoning", "language-understanding", "coding"}.issubset({task["category"] for task in tasks})
