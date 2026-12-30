@@ -42,11 +42,12 @@ describe("local engine client", () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
       model_name: "Project Model", architecture: "small-causal-transformer-v3",
       reasoning_mode: "fast", reasoning_passes: 1, output: "hello", warning: "Evaluate first",
-    }), { status: 200 })));
+    }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     const result = await runOwnedModel("http://127.0.0.1:8000", "Write hello", "fast");
     expect(result.reasoning_mode).toBe("fast");
-    const request = JSON.parse(fetchMock.mock.calls[0][1].body as string);
+    const options = fetchMock.mock.calls[0][1] as RequestInit;
+    const request = JSON.parse(String(options.body));
     expect(request.reasoning_mode).toBe("fast");
   });
 
