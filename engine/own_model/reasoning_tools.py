@@ -161,8 +161,8 @@ def _solve_python_trace(prompt: str) -> dict | None:
 
 def _solve_transitive(prompt: str) -> dict | None:
     pattern = re.compile(
-        r'Every (.+?) is a (.+?)\. Every (.+?) is a (.+?)\. '
-        r'([A-Z][A-Za-z]*) is a (.+?)\. Which category is guaranteed for ([A-Z][A-Za-z]*)',
+        r'Every (.+?) is an? (.+?)\. Every (.+?) is an? (.+?)\. '
+        r'([A-Z][A-Za-z]*) is an? (.+?)\. Which category is guaranteed for ([A-Z][A-Za-z]*)',
         re.IGNORECASE,
     )
     match = pattern.search(prompt)
