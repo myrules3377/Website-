@@ -147,13 +147,13 @@ export default function App() {
     } finally { setBusy(false); }
   }
   function inferBrowserTarget(value: string): string {
-    if (/\\b(android|kotlin|gradle)\\b/i.test(value)) return "android";
-    if (/\\b(flutter|dart)\\b/i.test(value)) return "flutter";
-    if (/\\b(ios|swift|xcode)\\b/i.test(value)) return "ios";
-    if (/\\b(backend|api server|node\\.js|express)\\b/i.test(value)) return "backend";
-    if (/\\b(sqlite|database|sql schema)\\b/i.test(value)) return "database";
-    if (/\\b(game|canvas game)\\b/i.test(value)) return "games";
-    if (/\\b(desktop|electron)\\b/i.test(value)) return "desktop";
+    if (/\b(android|kotlin|gradle)\b/i.test(value)) return "android";
+    if (/\b(flutter|dart)\b/i.test(value)) return "flutter";
+    if (/\b(ios|swift|xcode)\b/i.test(value)) return "ios";
+    if (/\b(backend|api server|node\.js|express)\b/i.test(value)) return "backend";
+    if (/\b(sqlite|database|sql schema)\b/i.test(value)) return "database";
+    if (/\b(game|canvas game)\b/i.test(value)) return "games";
+    if (/\b(desktop|electron)\b/i.test(value)) return "desktop";
     return "web";
   }
   function analyzeProject() {
