@@ -58,7 +58,7 @@ export default function App() {
       try {
         const cacheName = "own-model-bundle-v1";
         const cache = "caches" in window ? await caches.open(cacheName) : null;
-        const modelUrl = new URL("models/own-model.zip", import.meta.env.BASE_URL).toString();
+        const modelUrl = new URL(import.meta.env.BASE_URL + "models/own-model.zip", window.location.origin).toString();
         let response = cache ? await cache.match(modelUrl) : undefined;
         if (!response) {
           response = await fetch(modelUrl, { cache: "no-cache" });
@@ -306,7 +306,6 @@ export default function App() {
             <div className="conversation-feed" aria-live="polite">{chatMessages.map((message,index)=><div className={"chat-message "+message.role} key={index}><strong>{message.role === "user" ? "You" : "Code Studio"}</strong><p>{message.text}</p></div>)}<div className="chat-message assistant"><strong>Code Studio</strong><p>{aiReply}</p></div></div>
             <div className="prompt-controls own-model-controls">
               <span className="model-bundle-label">Built-in own model · automatic load</span>
-              <input id="own-model-file" type="file" accept=".zip,application/zip" onChange={importOwnModel} disabled={modelBusy}/>
               <span className="muted">{modelStatus}</span>
               <label htmlFor="model-token-limit">Tokens</label>
               <select id="model-token-limit" value={modelTokens} onChange={event => setModelTokens(Number(event.target.value))} disabled={modelBusy}>
