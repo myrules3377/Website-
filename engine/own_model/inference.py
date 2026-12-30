@@ -171,12 +171,13 @@ def generate_deliberate_answer(model: SmallCausalLM, tokenizer, prompt: str, *,
         model, tokenizer, draft_prompt, max_new_tokens=max_new_tokens,
         temperature=1.0, top_k=1, do_sample=False, repetition_penalty=1.02,
     )
+    draft_completion = draft[len(draft_prompt):].strip() if draft.startswith(draft_prompt) else draft.strip()
     review_prompt = (
         "You are reviewing a draft answer. Independently check whether it answers the task, "
         "follows every stated constraint, and contains correct calculations or logic. "
         "Fix errors rather than repeating them. Return a concise user-facing explanation "
         "and finish with 'Final answer:'. Do not mention this review process.\n\n"
-        f"Original task:\n{prompt}\n\nDraft to check:\n{draft}\n\n"
+        f"Original task:\n{prompt}\n\nDraft to check:\n{draft_completion}\n\n"
         "Reviewed response:"
     )
     reviewed = generate_text(
