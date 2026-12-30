@@ -318,7 +318,19 @@ async def runtime_status():
             except OSError:
                 checkpoint_verified = False
 
-    owned_model_ready = manifest_valid and weights_present and checkpoint_verified
+    integrity_ready = manifest_valid and weights_present and checkpoint_verified
+    inference_load_verified = False
+    inference_load_error = None
+    if integrity_ready:
+        try:
+            # Readiness means the exact checkpoint can be instantiated and its
+            # weights/tokenizer loaded, not merely that its file hash matches.
+            get_cached_owned_model()
+            inference_load_verified = True
+        except Exception as exc:
+            inference_load_error = f"{type(exc).__name__}: {str(exc)[:240]}"
+
+    owned_model_ready = integrity_ready and inference_load_verified
     return {
         "engine_ready": True,
         "compatible_model_server_connected": server_connected,
@@ -327,6 +339,8 @@ async def runtime_status():
             "weights_present": weights_present,
             "checkpoint_verified": checkpoint_verified,
             "ready": owned_model_ready,
+            "inference_load_verified": inference_load_verified,
+            "inference_load_error": inference_load_error,
             "directory": "configured-local-model-directory",
             "manifest_error": manifest_error,
         },
