@@ -182,14 +182,13 @@ export default function App() {
           maxNewTokens: modelTokens,
           validateProject: generationMode === "multi-file" ? generated => {
             const diagnostics = diagnoseProject(generated);
-            const errors = diagnostics.filter(item => item.severity === "error");
             const enoughFiles = generated.length >= 2;
             return {
-              passed: enoughFiles && errors.length === 0,
+              passed: enoughFiles && diagnostics.length === 0,
               feedback: [
                 enoughFiles ? "" : "Project must contain at least two related files.",
-                ...errors.map(item => item.file + ": " + item.message),
-              ].filter(Boolean).join("\\n") || "No validation errors found.",
+                ...diagnostics.map(item => item.file + ": " + item.message),
+              ].filter(Boolean).join("\n") || "No validation errors found.",
             };
           } : undefined,
           onProgress: progress => setAiReply(
