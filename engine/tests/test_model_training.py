@@ -149,3 +149,38 @@ def test_instruction_training_updates_weights_and_validates_completion_only():
     validation = measure_instruction_validation_loss(records, model, tokenizer, torch.device("cpu"))
     assert validation["completion_tokens_scored"] > 0
     assert validation["average_completion_cross_entropy"] > 0
+
+
+def test_main_trainer_runs_completion_only_objective_end_to_end(tmp_path, monkeypatch):
+    import json
+    import sys
+    from own_model import train as trainer
+
+    train_path = tmp_path / "train.jsonl"
+    validation_path = tmp_path / "validation.jsonl"
+    output_path = tmp_path / "checkpoint"
+    training_rows = [
+        {"prompt": f"Question {i}:", "text": f"Question {i}: answer {i + 1}",
+         "source": "test-author", "license": "CC0-1.0"}
+        for i in range(4)
+    ]
+    validation_rows = [
+        {"prompt": f"Validation {i}:", "text": f"Validation {i}: answer {i + 5}",
+         "source": "test-author", "license": "CC0-1.0"}
+        for i in range(2)
+    ]
+    train_path.write_text("".join(json.dumps(row) + "\\n" for row in training_rows), encoding="utf-8")
+    validation_path.write_text("".join(json.dumps(row) + "\\n" for row in validation_rows), encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", [
+        "own-model-train", "--data", str(train_path),
+        "--validation-data", str(validation_path), "--output", str(output_path),
+        "--steps", "1", "--batch-size", "1", "--gradient-accumulation-steps", "1",
+        "--context", "8", "--width", "16", "--layers", "1", "--heads", "2",
+        "--tokenizer-type", "bpe", "--tokenizer-merges", "10",
+        "--device", "cpu", "--dataset-source", "test-only CC0 corpus",
+    ])
+    assert trainer.main() == 0
+    manifest = json.loads((output_path / "model-manifest.json").read_text(encoding="utf-8"))
+    assert manifest["training"]["steps"] == 1
+    assert manifest["validation"]["completion_tokens_scored"] > 0
+    assert "average_completion_cross_entropy" in manifest["validation"]
