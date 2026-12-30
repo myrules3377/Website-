@@ -378,15 +378,15 @@ async def install_owned_model_bundle(request: Request):
         with zipfile.ZipFile(archive_path) as archive:
             for item in archive.infolist():
                 raw_name = item.filename.replace("\\", "/")
-                path = Path(raw_name)
+                is_directory = item.is_dir()
+                clean_name = raw_name.rstrip("/") if is_directory else raw_name
                 mode = (item.external_attr >> 16) & 0o170000
-                if (not raw_name or raw_name.startswith("/") or
-                    any(part in ("", ".", "..") for part in raw_name.split("/")) or
-                    (len(raw_name) > 1 and raw_name[1] == ":") or mode == 0o120000):
+                if (not clean_name or clean_name.startswith("/") or
+                    any(part in ("", ".", "..") for part in clean_name.split("/")) or
+                    (len(clean_name) > 1 and clean_name[1] == ":") or mode == 0o120000):
                     raise ValueError("ZIP contains an unsafe path or symbolic link.")
-                if item.is_dir():
+                if is_directory:
                     continue
-                extracted_files += 1
                 unpacked_bytes += item.file_size
                 if extracted_files > max_files:
                     raise ValueError("A maximum of 30 model files is supported per import.")
@@ -394,7 +394,7 @@ async def install_owned_model_bundle(request: Request):
                     raise ValueError("Uncompressed model files exceed the 1 GB safety limit.")
                 if item.file_size > 512 * 1024 * 1024:
                     raise ValueError("A single model file exceeds the 512 MB limit.")
-                target = destination.joinpath(*raw_name.split("/"))
+                target = destination.joinpath(*clean_name.split("/"))
                 target.parent.mkdir(parents=True, exist_ok=True)
                 with archive.open(item) as source, target.open("wb") as output:
                     shutil.copyfileobj(source, output, length=1024 * 1024)
@@ -402,6 +402,10 @@ async def install_owned_model_bundle(request: Request):
                     nested_dir = target.parent / (target.stem + "_extracted")
                     safe_extract_zip(target, nested_dir, depth + 1)
                     target.unlink()
+                else:
+                    extracted_files += 1
+                    if extracted_files > max_files:
+                        raise ValueError("A maximum of 30 model files is supported per import.")
 
     try:
         outer_zip = staging / "selected-model-files.zip"
