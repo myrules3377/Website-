@@ -5,7 +5,7 @@ from own_model.merge_uci_roman_urdu import merge_files
 
 def _record(text, digest, label, source):
     return {
-        "text": f"Category: roman-urdu-sentiment-classification-{label}\\nReview: {text}\\nSentiment: {label}",
+        "text": f"Category: roman-urdu-sentiment-classification-{label}\nReview: {text}\nSentiment: {label}",
         "source": source,
         "source_url": f"https://example.invalid/{source}",
         "attribution": source,
@@ -18,10 +18,10 @@ def _record(text, digest, label, source):
 def test_merge_removes_same_label_duplicates_and_preserves_all_attribution(tmp_path):
     first = tmp_path / "a.jsonl"
     second = tmp_path / "b.jsonl"
-    first.write_text(json.dumps(_record("same", "hash-a", "positive", "UCI 458")) + "\\n", encoding="utf-8")
+    first.write_text(json.dumps(_record("same", "hash-a", "positive", "UCI 458")) + "\n", encoding="utf-8")
     second.write_text(
-        json.dumps(_record("same", "hash-a", "positive", "RUSAD")) + "\\n" +
-        json.dumps(_record("different", "hash-b", "negative", "RUSAD")) + "\\n",
+        json.dumps(_record("same", "hash-a", "positive", "RUSAD")) + "\n" +
+        json.dumps(_record("different", "hash-b", "negative", "RUSAD")) + "\n",
         encoding="utf-8",
     )
     output = tmp_path / "merged.jsonl"
@@ -35,8 +35,8 @@ def test_merge_removes_same_label_duplicates_and_preserves_all_attribution(tmp_p
 
 def test_merge_drops_all_reviews_with_conflicting_cross_source_labels(tmp_path):
     a, b = tmp_path / "a.jsonl", tmp_path / "b.jsonl"
-    a.write_text(json.dumps(_record("review", "same-hash", "positive", "UCI 458")) + "\\n", encoding="utf-8")
-    b.write_text(json.dumps(_record("review", "same-hash", "negative", "RUSAD")) + "\\n", encoding="utf-8")
+    a.write_text(json.dumps(_record("review", "same-hash", "positive", "UCI 458")) + "\n", encoding="utf-8")
+    b.write_text(json.dumps(_record("review", "same-hash", "negative", "RUSAD")) + "\n", encoding="utf-8")
     out = tmp_path / "out.jsonl"
     report = merge_files([a, b], out)
     assert report["accepted"] == 0
