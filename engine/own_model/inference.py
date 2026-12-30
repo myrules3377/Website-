@@ -187,5 +187,9 @@ def generate_deliberate_answer(model: SmallCausalLM, tokenizer, prompt: str, *,
     prefix = "Reviewed response:"
     if reviewed.startswith(prefix):
         reviewed = reviewed[len(prefix):].lstrip()
-    return {"output": reviewed, "reasoning_passes": 2, "draft_kept_private": True}
+    return {
+        "output": reviewed, "reasoning_passes": 2, "draft_kept_private": True,
+        "reasoning_method": "local-model-draft-review", "tool_verified": False,
+        "tool_category": None,
+    }
 
