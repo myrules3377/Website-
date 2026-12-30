@@ -49,10 +49,10 @@ def test_gradient_accumulation_rejects_invalid_batch_settings():
 
 def test_dataset_sha256_changes_when_dataset_changes(tmp_path):
     dataset = tmp_path / "training.jsonl"
-    dataset.write_text('{"text":"first"}\\n', encoding="utf-8")
+    dataset.write_text('{"text":"first"}\n', encoding="utf-8")
     first = file_sha256(dataset)
     assert file_sha256(dataset) == first
-    dataset.write_text('{"text":"second"}\\n', encoding="utf-8")
+    dataset.write_text('{"text":"second"}\n', encoding="utf-8")
     assert file_sha256(dataset) != first
 
 
@@ -63,7 +63,7 @@ def test_training_requires_record_level_license_provenance(tmp_path):
     with pytest.raises(ValueError, match="source and license"):
         load_texts(dataset, require_provenance=True)
     dataset.write_text(
-        '{"text":"lesson","source":"author","license":"CC0-1.0"}\\n',
+        '{"text":"lesson","source":"author","license":"CC0-1.0"}\n',
         encoding="utf-8",
     )
     assert load_texts(dataset, require_provenance=True) == ["lesson"]
