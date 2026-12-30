@@ -95,3 +95,11 @@ def test_swiglu_and_rmsnorm_produce_finite_training_loss():
     logits, loss = model(torch.tensor([[1, 2, 3]]), torch.tensor([[2, 3, 4]]))
     assert logits.shape == (1, 3, 32)
     assert torch.isfinite(loss)
+
+
+def test_new_model_defaults_to_v3_modern_architecture():
+    model = SmallCausalLM(vocab_size=32, context_length=16, width=32, layers=1, heads=4)
+    assert model.config["architecture"].startswith("small-causal-transformer-v3")
+    assert model.config["kv_heads"] == 2
+    assert model.config["normalization"] == "rms_norm"
+    assert model.config["feed_forward_type"] == "swiglu"
