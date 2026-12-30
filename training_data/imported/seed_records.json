@@ -1,0 +1,261 @@
+{
+  "schema_version": "1.0",
+  "dataset_status": "quarantine_pending_review",
+  "records": [
+    {
+      "id": "REC-001",
+      "domain": "audio_maker",
+      "archetype": "audio_recorder",
+      "pattern_signature": "audio_recorder|pcm_ring_buffer|mvi_unidirectional|atomic_temp_swap|talkback_accessibility|dsp_rms_ui_haptics",
+      "axes": {
+        "archetype": "audio_recorder",
+        "engine": "pcm_ring_buffer",
+        "concurrency": "mvi_unidirectional",
+        "storage": "atomic_temp_swap",
+        "ux": "talkback_accessibility",
+        "twist": "dsp_rms_ui_haptics"
+      },
+      "pattern_name": "Reactive Audio Recorder with UI Haptics",
+      "novelty_operator": "Real-time audio metering drives haptic feedback, beyond simple recording UI",
+      "blueprint": {
+        "modules": [
+          "AudioRecord thread",
+          "UI haptic controller",
+          "AtomicFile writer"
+        ],
+        "invariants": [
+          "lock-free audio buffer",
+          "single-writer file"
+        ],
+        "edge_cases": [
+          "dropouts (retry recording)",
+          "disk full (fail gracefully)"
+        ],
+        "complexity_tier": "medium"
+      },
+      "sft_pair": {
+        "system": "You are a software architecture expert",
+        "instruction": "Design an Android audio recorder app using Flow architecture and atomic file writes.",
+        "target_contract": "Provide module and dataflow design with reliability guarantees"
+      },
+      "proof": {
+        "premises": [
+          "AtomicFile ensures writes are atomic by writing to temp then renaming",
+          "WorkManager can persist background tasks across reboots"
+        ],
+        "counter_check": "Test that file rename is atomic on Android filesystem",
+        "confidence": 0.95
+      },
+      "license": {
+        "spdx": "Apache-2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0",
+        "verification_status": "claimed_verified_pending_independent_check",
+        "train_eligible": false,
+        "commercial_ok": null,
+        "copyleft_tier": "permissive_claimed",
+        "notes": "User-provided license claim; independently verify actual source and applicable files."
+      },
+      "sources": [
+        {
+          "title": "Android AtomicFile",
+          "url": "https://developer.android.com/reference/android/util/AtomicFile",
+          "type": "official_docs"
+        },
+        {
+          "title": "Android WorkManager Guide",
+          "url": "https://developer.android.com/develop/background-work",
+          "type": "official_docs"
+        }
+      ],
+      "conflicts": []
+    },
+    {
+      "id": "REC-002",
+      "domain": "media_pipeline",
+      "archetype": "video_trimmer",
+      "pattern_signature": "video_trimmer|mux_demux_pipeline|reactive_streams|scoped_storage_SAF|tablet_split_pane|offline_diff_sync",
+      "axes": {
+        "archetype": "video_trimmer",
+        "engine": "mux_demux_pipeline",
+        "concurrency": "reactive_streams",
+        "storage": "scoped_storage_SAF",
+        "ux": "tablet_split_pane",
+        "twist": "offline_diff_sync"
+      },
+      "pattern_name": "Offline-Ready Video Trimmer",
+      "novelty_operator": "Combines Media3 Transformer with local diff-sync for multi-user offline editing",
+      "blueprint": {
+        "modules": [
+          "Media3 Transformer pipeline",
+          "WorkManager export tasks",
+          "UI for trimming on tablet"
+        ],
+        "invariants": [
+          "output file integrity via atomic move",
+          "background encoding reliability"
+        ],
+        "edge_cases": [
+          "unsupported codec (skip or transcode)",
+          "loss of power during export (resume via WAL)"
+        ],
+        "complexity_tier": "high"
+      },
+      "sft_pair": {
+        "system": "You are an Android media engineer",
+        "instruction": "Outline an offline-capable video trimming app with cross-device sync.",
+        "target_contract": "List modules, data flow, and UX adaptation"
+      },
+      "proof": {
+        "premises": [
+          "Media3 Transformer supports composition of inputs and effects for editing",
+          "Reactive Flows can manage background tasks efficiently"
+        ],
+        "counter_check": "Verify output via sample encoding",
+        "confidence": 0.9
+      },
+      "license": {
+        "spdx": "Apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "verification_status": "claimed_verified_pending_independent_check",
+        "train_eligible": false,
+        "commercial_ok": null,
+        "copyleft_tier": "permissive_claimed",
+        "notes": "Verify each actual dependency and source file; documentation references do not prove repository code licensing."
+      },
+      "sources": [
+        {
+          "title": "Media3 Transformer API",
+          "url": "https://developer.android.com/media/media3",
+          "type": "official_docs"
+        }
+      ],
+      "conflicts": []
+    },
+    {
+      "id": "REC-003",
+      "domain": "architecture",
+      "archetype": "reactive_event_bus",
+      "pattern_signature": "reactive_event_bus|SharedFlow|reactive_streams|encrypted_blob_store|talkback_accessibility|undo_audit_log",
+      "axes": {
+        "archetype": "reactive_event_bus",
+        "engine": "SharedFlow",
+        "concurrency": "reactive_streams",
+        "storage": "encrypted_blob_store",
+        "ux": "talkback_accessibility",
+        "twist": "undo_audit_log"
+      },
+      "pattern_name": "Accessible Reactive Event Bus with Auditable Commands",
+      "novelty_operator": "Uses Kotlin SharedFlow for event broadcasting and logs every command for undo and audit",
+      "blueprint": {
+        "modules": [
+          "MutableSharedFlow event bus",
+          "UI observer",
+          "EncryptedActionLog DB"
+        ],
+        "invariants": [
+          "event delivery semantics explicitly defined",
+          "immutable audit trail"
+        ],
+        "edge_cases": [
+          "no subscribers (events buffered according to configuration)",
+          "log overflow (prune older)"
+        ],
+        "complexity_tier": "medium"
+      },
+      "sft_pair": {
+        "system": "You are an Android architecture designer",
+        "instruction": "Design a reactive event bus for UI actions with full undo capability.",
+        "target_contract": "Specify how SharedFlow and undo log interact"
+      },
+      "proof": {
+        "premises": [
+          "SharedFlow is a hot Flow that shares emitted values among collectors",
+          "Buffering and replay behavior depend on configuration"
+        ],
+        "counter_check": "Simulate event bursts, slow collectors, and absent subscribers",
+        "confidence": 0.92
+      },
+      "license": {
+        "spdx": "Apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "verification_status": "claimed_verified_pending_independent_check",
+        "train_eligible": false,
+        "commercial_ok": null,
+        "copyleft_tier": "permissive_claimed",
+        "notes": "Verify Kotlinx Coroutines library licence independently; documentation is not itself a code licence grant."
+      },
+      "sources": [
+        {
+          "title": "Kotlin SharedFlow",
+          "url": "https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines.flow/-shared-flow/",
+          "type": "official_docs"
+        }
+      ],
+      "conflicts": [
+        "reactive_event_bus and SharedFlow are not present in the supplied pattern_engine axes; schema/axis mismatch"
+      ]
+    },
+    {
+      "id": "REC-004",
+      "domain": "novel_pattern",
+      "archetype": "podcast_cutter",
+      "pattern_signature": "podcast_cutter|biquad_eq|command_undo_redo|wal_checkpoint|one_handed_mobile|undo_audit_log",
+      "axes": {
+        "archetype": "podcast_cutter",
+        "engine": "biquad_eq",
+        "concurrency": "command_undo_redo",
+        "storage": "wal_checkpoint",
+        "ux": "one_handed_mobile",
+        "twist": "undo_audit_log"
+      },
+      "pattern_name": "Undoable Podcast Editor with Audit Log",
+      "novelty_operator": "Every edit is recorded in a command history that supports undo/redo and recovery",
+      "blueprint": {
+        "modules": [
+          "Edit commands list",
+          "Audio processing pipeline",
+          "SQLite WAL storage"
+        ],
+        "invariants": [
+          "no silent failures",
+          "ordered command execution"
+        ],
+        "edge_cases": [
+          "conflicting edits (merge or reject)",
+          "storage corruption (backup/restore)"
+        ],
+        "complexity_tier": "high"
+      },
+      "sft_pair": {
+        "system": "You are a software reliability expert",
+        "instruction": "Design a podcast editing app with undo/redo audit trail.",
+        "target_contract": "Explain how commands are journaled for recovery"
+      },
+      "proof": {
+        "premises": [
+          "WorkManager persists scheduled work in its internal database",
+          "SQLite WAL is a separate database journaling mode; app-level command replay needs explicit design"
+        ],
+        "counter_check": "Test restoring from an application-owned command log; do not assume WorkManager WAL is the edit history",
+        "confidence": 0.85
+      },
+      "license": {
+        "spdx": "Apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "verification_status": "claimed_verified_pending_independent_check",
+        "train_eligible": false,
+        "commercial_ok": null,
+        "copyleft_tier": "permissive_claimed",
+        "notes": "Assumed dependency licence is not sufficient; verify each actual source/dependency."
+      },
+      "sources": [
+        {
+          "title": "Android WorkManager",
+          "url": "https://developer.android.com/develop/background-work",
+          "type": "official_docs"
+        }
+      ],
+      "conflicts": []
+    }
+  ]
+}
