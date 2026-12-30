@@ -100,7 +100,8 @@ def _ordering(r: random.Random) -> dict:
     edges = [(order[0], order[1]), (order[1], order[2]), (order[2], order[3])]
     r.shuffle(edges)
     clues = " ".join(f"{a} finishes before {b}." for a, b in edges)
-    q = f"Four students finish a task at different times. {clues} Who finishes second?"
+    case_id = r.randrange(100_000, 999_999)
+    q = f"Ordering puzzle {case_id}. Four students finish a task at different times. {clues} Who finishes second?"
     return _make("ordering-constraints", "en", q,
                  f"The constraints establish this order: {' before '.join(order)}. The second student is {order[1]}.",
                  order[1])
