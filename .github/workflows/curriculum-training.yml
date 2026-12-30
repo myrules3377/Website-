@@ -109,8 +109,10 @@ jobs:
             --data artifacts/curriculum/train.jsonl \
             --validation-data artifacts/curriculum/validation.jsonl \
             --output artifacts/curriculum-model-pass-2 \
-            --steps 40 --batch-size 2 --context 64 \
-            --width 32 --layers 1 --heads 2 \
+            --steps 150 --batch-size 2 --gradient-accumulation-steps 2 --context 128 \
+            --width 64 --layers 2 --heads 4 \
+            --tokenizer-type bpe --tokenizer-merges 500 \
+            --position-encoding rope \
             --learning-rate 0.001 --seed 42 --device cpu \
             --dataset-source "Project-authored multilingual programming and defensive cybersecurity curriculum; see per-record source/license metadata."
           PYTHONPATH=engine python - <<'PY'
