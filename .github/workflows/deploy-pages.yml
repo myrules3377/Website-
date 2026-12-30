@@ -11,6 +11,7 @@ on:
       - "engine/own_model/prepare_dataset.py"
       - "engine/own_model/benchmark.py"
       - ".github/workflows/curriculum-training.yml"
+      - ".github/workflows/deploy-pages.yml"
   workflow_run:
     workflows: ["Curriculum Model Training Experiment"]
     types: [completed]
