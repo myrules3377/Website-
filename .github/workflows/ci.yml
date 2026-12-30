@@ -1,7 +1,7 @@
-name: Phase 2 CI
+name: Phase 4 Studio CI
 on:
   push:
-    branches: [main, "phase-2/**", "phase-3/**", "remove-local-http-engine"]
+    branches: [main, "phase-2/**", "phase-3/**", "phase-4/**", "remove-local-http-engine"]
   pull_request:
     branches: [main, "phase-2/**", "phase-3/**", "remove-local-http-engine"]
   workflow_dispatch:
@@ -9,7 +9,7 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: phase-2-ci-${{ github.ref }}
+  group: phase-4-ci-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   frontend:
@@ -60,9 +60,12 @@ jobs:
           for model_dir in "${model_dirs[@]}"; do
             python -m own_model.audit_checkpoint --model-dir "$model_dir"
           done
-      - name: Test checkpoint audit and inference runtime
+      - name: Backend verification pass 1 — complete pytest suite
         working-directory: engine
-        run: PYTHONPATH=. pytest -q tests/test_checkpoint_audit.py tests/test_inference.py tests/test_export_browser.py
+        run: PYTHONPATH=. pytest -q tests
+      - name: Backend verification pass 2 — complete pytest suite
+        working-directory: engine
+        run: PYTHONPATH=. pytest -q tests
       - name: Export both verified checkpoints for offline browser use
         working-directory: engine
         shell: bash
