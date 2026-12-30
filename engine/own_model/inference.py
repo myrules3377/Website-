@@ -82,6 +82,12 @@ def generate_text(model: SmallCausalLM, tokenizer, prompt: str, *,
         raise ValueError("temperature must be greater than zero")
     device = next(model.parameters()).device
     tokens = tokenizer.encode(prompt)
+    # The tokenizer appends EOS for training; generation prompts must end
+    # at the user text so the model predicts the next continuation token.
+    if tokens and tokens[-1] == tokenizer.eos_id:
+        tokens = tokens[:-1]
+    if not tokens:
+        tokens = [tokenizer.bos_id]
     generated = torch.tensor([tokens[-model.config["context_length"]:]], dtype=torch.long, device=device)
     cache = None
     for _ in range(max_new_tokens):
