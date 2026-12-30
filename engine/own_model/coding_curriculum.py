@@ -22,7 +22,7 @@ def records():
         a, b = index + 2, index + 5
         py = [
             (f"Write a Python function add_{index}(left, right) that returns their sum.",
-             f"def add(left, right):\n    return left + right\n"),
+             f"def add_{index}(left, right):\n    return left + right\n"),
             (f"Write a Python function is_even_{index}({name}) that returns True when it is even.",
              f"def is_even_{index}({name}):\n    return {name} % 2 == 0\n"),
             (f"Write a Python function is_positive_{index}({name}) that returns True only when it is greater than zero.",
@@ -189,6 +189,27 @@ def records():
             "language": "html",
             "category": "coding",
         }
+
+
+    # Teach numeric CSS parameters across a range of values and varied wording.
+    for padding in (8, 10, 12, 14, 16, 18, 20, 24):
+        prompts = (
+            f"Create a .panel CSS rule with {padding}px padding and a 1px solid border.",
+            f"Set the padding of selector .panel to exactly {padding}px; keep a 1px solid border.",
+        )
+        completion = (
+            f".panel {{\n  padding: {padding}px;\n"
+            "  border: 1px solid #ccc;\n}\n"
+        )
+        for prompt in prompts:
+            yield {
+                "prompt": prompt + "\n",
+                "text": prompt + "\n" + completion,
+                "source": SOURCE,
+                "license": LICENSE,
+                "language": "css",
+                "category": "coding",
+            }
 
 def main():
     parser = argparse.ArgumentParser()
