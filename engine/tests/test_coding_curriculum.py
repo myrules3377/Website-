@@ -16,7 +16,7 @@ def test_generated_examples_contain_real_code_structures():
         language: [row for row in rows if row["language"] == language]
         for language in ("python", "javascript", "html", "css")
     }
-    assert any("def add_" in row["text"] and "return" in row["text"] for row in by_language["python"])
+    assert any("def add(" in row["text"] and "return" in row["text"] for row in by_language["python"])
     assert any("function add" in row["text"] and "return" in row["text"] for row in by_language["javascript"])
     assert any("<ul>" in row["text"] and "<li>" in row["text"] for row in by_language["html"])
     assert any("display: grid" in row["text"] for row in by_language["css"])
