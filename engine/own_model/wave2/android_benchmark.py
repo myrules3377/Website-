@@ -18,7 +18,7 @@ def main():
    start=time.perf_counter();adb("shell","am","force-stop",a.package);adb("shell","monkey","-p",a.package,"1")
    time.sleep(2);mem=adb("shell","dumpsys","meminfo",a.package);thermal=adb("shell","dumpsys","thermalservice")
    rows.append({"iteration":i+1,"cold_start_ms":round((time.perf_counter()-start)*1000,2),"meminfo":mem[:12000],"thermal":thermal[:4000]})
- finally: adb("shell","cmd","connectivity","airplane-mode","disable")
+ finally: pass
  report={"package":a.package,"airplane_mode_during_test":True,"network_calls_observed":None,"inference_latency_ms":None,"tokens_per_second":None,"iterations":rows,"note":"App-launch/memory/thermal collection only. Connect a benchmark-instrumented local runtime to report inference latency and token throughput; unknown metrics are deliberately null."}
  Path(a.output).write_text(json.dumps(report,indent=2)+"\n");print(json.dumps({"iterations":len(rows),"latency_measured":False,"network_calls_observed":None}));return 0
 if __name__=="__main__":raise SystemExit(main())
