@@ -3,7 +3,7 @@ from own_model.coding_curriculum import records
 
 def test_generated_curriculum_is_diverse_unique_and_provenance_labelled():
     rows = list(records())
-    assert len(rows) == 746
+    assert len(rows) == 850
     assert {row["language"] for row in rows} == {"python", "javascript", "html", "css"}
     assert len({row["text"] for row in rows}) == len(rows)
     assert all(row["source"] and row["license"] for row in rows)
@@ -66,7 +66,7 @@ def test_css_numeric_curriculum_teaches_requested_padding_values():
 
 def test_javascript_greeting_curriculum_has_valid_complete_variants():
     rows = [row for row in records() if row["language"] == "javascript" and "formatGreeting" in row["text"]]
-    assert len(rows) == 68
+    assert len(rows) == 116
     for row in rows:
         assert row["text"].startswith(row["prompt"])
         completion = row["text"][len(row["prompt"]):]
@@ -94,3 +94,41 @@ def test_focused_greeting_examples_have_complete_javascript_structure():
         completion = row["text"][len(row["prompt"]):]
         assert completion.count("function formatGreeting(name)") == 1
         assert "return" in completion and completion.rstrip().endswith("}")
+
+
+
+def test_expanded_training_drafts_cover_multiple_valid_implementation_styles():
+    rows = list(records())
+    greetings = [
+        row for row in rows
+        if row["language"] == "javascript"
+        and row["prompt"].startswith("// Write JavaScript code for formatGreeting")
+        or row["language"] == "javascript"
+        and row["prompt"].startswith("// Implement a reusable greeting function")
+        or row["language"] == "javascript"
+        and row["prompt"].startswith("// Create a function that combines the greeting")
+        or row["language"] == "javascript"
+        and row["prompt"].startswith("// Finish this JavaScript helper")
+        or row["language"] == "javascript"
+        and row["prompt"].startswith("// Provide a complete JS declaration")
+        or row["language"] == "javascript"
+        and row["prompt"].startswith("// Build a JavaScript greeting string")
+        or row["language"] == "javascript"
+        and row["prompt"].startswith("// Write a small JavaScript utility")
+        or row["language"] == "javascript"
+        and row["prompt"].startswith("// Define formatGreeting in JavaScript")
+        or row["language"] == "javascript"
+        and row["prompt"].startswith("// Create a valid JavaScript function")
+        or row["language"] == "javascript"
+        and row["prompt"].startswith("// Implement the formatGreeting helper")
+        or row["language"] == "javascript"
+        and row["prompt"].startswith("// Return JavaScript source for a function")
+        or row["language"] == "javascript"
+        and row["prompt"].startswith("// Write a complete greeting function")
+    ]
+    assert len(greetings) == 48
+    completions = {row["text"][len(row["prompt"]):] for row in greetings}
+    assert len(completions) == 4
+    assert all("\\n" not in completion for completion in completions)
+    assert all(completion.count("function formatGreeting(name)") == 1 for completion in completions)
+    assert all(completion.rstrip().endswith("}") for completion in completions)
