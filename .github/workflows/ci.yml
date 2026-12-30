@@ -1,7 +1,7 @@
 name: Phase 2 CI
 on:
   push:
-    branches: [main, "phase-2/**"]
+    branches: [main, "phase-2/**", "remove-local-http-engine"]
   pull_request:
     branches: [main]
   workflow_dispatch:
