@@ -576,3 +576,39 @@ def test_owned_model_deep_mode_uses_verified_arithmetic_tool_without_checkpoint(
     assert data["reasoning_passes"] == 0
     assert data["output"].endswith("Final answer: 319")
     assert data["model_name"] == "MY OWN · Verified Local Reasoning Tools"
+
+
+def test_owned_checkpoint_readiness_does_not_require_external_model_server(tmp_path, monkeypatch):
+    import hashlib
+    import json
+    import app.main as main
+
+    model_home = tmp_path / "models" / "own-model"
+    model_home.mkdir(parents=True)
+    checkpoint = model_home / "checkpoint.pt"
+    checkpoint.write_bytes(b"test-checkpoint-bytes")
+    manifest = {
+        "training_origin": "random_initialization",
+        "architecture": "test-architecture",
+        "model_config": {"architecture": "test-architecture"},
+        "tokenizer": {"type": "utf8-byte-v1"},
+        "checkpoint": {
+            "file": "checkpoint.pt",
+            "sha256": hashlib.sha256(checkpoint.read_bytes()).hexdigest(),
+        },
+    }
+    (model_home / "model-manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    monkeypatch.setattr(main, "MODEL_HOME", model_home)
+    monkeypatch.setattr(main, "MODEL_URL", "http://127.0.0.1:1/v1")
+
+    status = client.get("/runtime/status")
+    assert status.status_code == 200
+    data = status.json()
+    assert data["compatible_model_server_connected"] is False
+    assert data["owned_model"]["checkpoint_verified"] is True
+    assert data["generation_ready"] is True
+
+    health = client.get("/health")
+    assert health.status_code == 200
+    assert health.json()["model_ready"] is True
+    assert health.json()["generation_ready"] is True
