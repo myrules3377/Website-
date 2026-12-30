@@ -234,7 +234,10 @@ def records():
         ("Create a JavaScript function formatGreeting that takes name and returns a Hi message.", 'function formatGreeting(name) {\\n  const message = "Hi " + String(name);\\n  return message;\\n}\\n'),
     ]
     for prompt, completion in greeting_examples:
-        prompt = "// " + prompt + "\\n"
+        # These authored variants historically stored escaped backslash-n text
+        # instead of real line breaks; normalize before adding them to training.
+        prompt = ("// " + prompt + "\\n").replace("\\n", "\n")
+        completion = completion.replace("\\n", "\n")
         yield {
             "prompt": prompt, "text": prompt + completion,
             "source": SOURCE, "license": LICENSE,
