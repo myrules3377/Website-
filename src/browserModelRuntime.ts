@@ -41,7 +41,7 @@ async function sha256(bytes: Uint8Array): Promise<string> {
   return Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2, "0")).join("");
 }
 
-export async function loadBrowserModel(file: File): Promise<BrowserModel> {
+export async function loadBrowserModel(file: Blob & { name: string }): Promise<BrowserModel> {
   assert(file.size > 0 && file.size <= MAX_PACKAGE_BYTES, "Model ZIP must be between 1 byte and 64 MB.");
   assert(file.name.toLowerCase().endsWith(".zip"), "Select the model package ZIP exported by this project.");
   const archive = unzipSync(new Uint8Array(await file.arrayBuffer()));
