@@ -117,3 +117,14 @@ def test_transitive_deduction_accepts_a_and_an_articles():
     )
     assert a_case is not None and a_case["answer"] == "plant"
     assert an_case is not None and an_case["answer"] == "artist"
+
+
+def test_sequential_word_problem_solver_handles_english_and_roman_urdu():
+    english = solve_structured_reasoning(
+        "Start at 9, increase by 4, triple the result, then remove 6. What remains?"
+    )
+    roman = solve_structured_reasoning(
+        "Sara ke paas 12 rupay thay, 8 aur milay, phir double kiye aur 5 kharch kiye. Kitne bache?"
+    )
+    assert english is not None and english["answer"] == "33"
+    assert roman is not None and roman["answer"] == "35"
