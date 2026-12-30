@@ -22,7 +22,7 @@ class Wave2Tests(unittest.TestCase):
  def test_curriculum_proportions_and_replay(self):
   paths={}
   for stage in ("one","two","three"):paths[stage]=self.write(stage+".jsonl",[{"text":stage,"source":"unit","license":"CC0"}])
-  replay=self.write("replay.jsonl",[{"text":"replay","source":"unit","license":"CC0"}])
+  replay=self.write("replay.jsonl",[{"text":"replay-"+str(i),"source":"unit","license":"CC0"} for i in range(10)])
   report=mix({"stage1":paths["one"],"stage2":paths["two"],"stage3":paths["three"]},replay,self.root/"mix.jsonl",100,7,.10)
   self.assertEqual(report["stage_quotas"],{"stage1":25,"stage2":35,"stage3":40});self.assertEqual(report["replay_records"],10)
  def test_sandbox_refuses_stub_and_unsafe_path(self):
