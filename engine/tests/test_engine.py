@@ -489,3 +489,26 @@ def test_owned_model_modify_preserves_unmentioned_existing_files(monkeypatch):
     files = {item["path"]: item["content"] for item in response.json()["files"]}
     assert files["index.html"] == "<h1>Updated</h1>"
     assert files["src/helper.js"] == "export const safe = true;"
+
+
+def test_owned_model_runtime_is_cached_per_checkpoint_version(monkeypatch, tmp_path):
+    import sys
+    import types
+    import app.main as main
+
+    monkeypatch.setattr(main, "MODEL_HOME", tmp_path / "missing-model")
+    monkeypatch.setattr(main, "_OWN_MODEL_CACHE", {})
+    monkeypatch.setattr(main, "OWN_MODEL_QUANTIZE_CPU", False)
+    calls = {"load": 0}
+    fake = types.ModuleType("own_model.inference")
+
+    def fake_load(model_home, device="cpu"):
+        calls["load"] += 1
+        return "model", "tokenizer", {"model_name": "cache-test"}
+
+    fake.load_owned_model = fake_load
+    monkeypatch.setitem(sys.modules, "own_model.inference", fake)
+    first = main.get_cached_owned_model()
+    second = main.get_cached_owned_model()
+    assert first is second
+    assert calls["load"] == 1
