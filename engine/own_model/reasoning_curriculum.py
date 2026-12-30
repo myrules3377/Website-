@@ -52,9 +52,9 @@ def _arithmetic_en(r: random.Random) -> dict:
     after_add = start + add
     after_multiply = after_add * factor
     answer = after_multiply - subtract
-    q = (f"A shop has {start} notebooks. It receives {add} more, then packs all notebooks "
-         f"equally into {factor} boxes? Instead, each notebook count is multiplied by {factor} "
-         f"for a stock simulation, and {subtract} are removed. What is the simulated final count?")
+    q = (f"A shop has {start} notebooks. It receives {add} more. A stock simulation then "
+         f"multiplies the updated count by {factor}, and {subtract} are removed. "
+         "What is the simulated final count?")
     why = f"First add: {start} + {add} = {after_add}. Multiply: {after_add} × {factor} = {after_multiply}. Subtract: {after_multiply} − {subtract} = {answer}."
     return _make("multi-step-arithmetic-en", "en", q, why, str(answer))
 
@@ -99,7 +99,6 @@ def _ordering(r: random.Random) -> dict:
     # Random hidden order, then reveal a chain in shuffled statement order.
     order = names[:]
     r.shuffle(order)
-    rank = {name: i for i, name in enumerate(order)}
     edges = [(order[0], order[1]), (order[1], order[2]), (order[2], order[3])]
     r.shuffle(edges)
     clues = " ".join(f"{a} finishes before {b}." for a, b in edges)
