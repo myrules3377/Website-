@@ -24,7 +24,17 @@ def _load_tokenizer(spec: dict | None):
     raise ValueError(f"Unsupported tokenizer format: {kind}")
 
 
-def load_owned_model(model_dir: Path, device: str = "cpu"):
+def quantize_model_for_cpu(model: SmallCausalLM):
+    """Apply dynamic INT8 quantization to Linear layers for optional CPU inference."""
+    if next(model.parameters()).device.type != "cpu":
+        raise ValueError("Dynamic INT8 quantization is supported here only for CPU models")
+    quantized = torch.ao.quantization.quantize_dynamic(
+        model, {torch.nn.Linear}, dtype=torch.qint8, inplace=False
+    )
+    return quantized
+
+
+def load_owned_model(model_dir: Path, device: str = "cpu", *, quantize: bool = False):
     model_dir = model_dir.resolve()
     manifest_path = model_dir / "model-manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -52,6 +62,10 @@ def load_owned_model(model_dir: Path, device: str = "cpu"):
         dropout=float(config.get("dropout", 0.0)), position_encoding=position_encoding,
     ).to(device)
     model.load_state_dict(checkpoint["model_state"])
+    if quantize:
+        if torch.device(device).type != "cpu":
+            raise ValueError("quantize=True is available only with device='cpu'")
+        model = quantize_model_for_cpu(model)
     tokenizer = _load_tokenizer(manifest.get("tokenizer"))
     if tokenizer.vocab_size != model.config["vocab_size"]:
         raise ValueError("Tokenizer vocabulary does not match model embedding vocabulary")
