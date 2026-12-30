@@ -90,7 +90,8 @@ def load_owned_model(model_dir: Path, device: str = "cpu", *, quantize: bool = F
 @torch.inference_mode()
 def generate_text(model: SmallCausalLM, tokenizer, prompt: str, *,
                   max_new_tokens: int = 128, temperature: float = 0.8, top_k: int = 40,
-                  do_sample: bool = True, repetition_penalty: float = 1.0) -> str:
+                  do_sample: bool = True, repetition_penalty: float = 1.0,
+                  return_stats: bool = False):
     """Generate with cached attention and a list-backed token history.
 
     Greedy decoding avoids sampling overhead. Keeping history in a Python list
@@ -112,6 +113,7 @@ def generate_text(model: SmallCausalLM, tokenizer, prompt: str, *,
         tokens = [tokenizer.bos_id]
     context_limit = model.config["context_length"]
     output_tokens = list(tokens)
+    generated_token_ids: list[int] = []
     history = list(tokens[-context_limit:])
     input_ids = torch.tensor([history], dtype=torch.long, device=device)
     cache = None
@@ -147,9 +149,13 @@ def generate_text(model: SmallCausalLM, tokenizer, prompt: str, *,
         next_token_id = int(next_token.item())
         history.append(next_token_id)
         output_tokens.append(next_token_id)
+        generated_token_ids.append(next_token_id)
         if next_token_id == tokenizer.eos_id:
             break
-    return tokenizer.decode(output_tokens)
+    decoded = tokenizer.decode(output_tokens)
+    if return_stats:
+        return {"text": decoded, "generated_tokens": len(generated_token_ids)}
+    return decoded
 
 
 @torch.inference_mode()
