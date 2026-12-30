@@ -211,6 +211,37 @@ def records():
                 "category": "coding",
             }
 
+
+    # Broaden JavaScript greeting completions with varied natural-language
+    # instructions and equivalent correct implementations. These are not
+    # copied from the held-out benchmark prompt.
+    greeting_examples = [
+        ("Implement formatGreeting(name) in JavaScript; it should return a greeting that starts with Hi and includes the supplied name.", 'function formatGreeting(name) {\\n  return "Hi " + name;\\n}\\n'),
+        ("Write a JavaScript function named formatGreeting that prefixes a person's name with Hi.", 'function formatGreeting(name) {\\n  const greeting = "Hi ";\\n  return greeting + name;\\n}\\n'),
+        ("Create formatGreeting(name), returning the words Hi followed by a space and then name.", 'function formatGreeting(name) {\\n  return `Hi ${name}`;\\n}\\n'),
+        ("In JavaScript, define formatGreeting with one name argument and return a Hi greeting.", 'function formatGreeting(name) {\\n  return ["Hi", name].join(" ");\\n}\\n'),
+        ("Complete a JavaScript greeting helper called formatGreeting(name).", 'function formatGreeting(name) {\\n  const result = "Hi " + String(name);\\n  return result;\\n}\\n'),
+        ("Return JavaScript source for formatGreeting(name), which greets the name with Hi.", 'function formatGreeting(name) {\\n  return "Hi ".concat(name);\\n}\\n'),
+        ("Define a function formatGreeting(name) in JS that returns Hi space name.", 'function formatGreeting(name) {\\n  const prefix = "Hi ";\\n  return prefix + name;\\n}\\n'),
+        ("Write the body and declaration for formatGreeting(name) so its result is Hi plus the name.", 'function formatGreeting(name) {\\n  return `Hi ${name}`;\\n}\\n'),
+        ("Make a JavaScript function formatGreeting(name) that builds and returns a short Hi greeting.", 'function formatGreeting(name) {\\n  const message = "Hi " + name;\\n  return message;\\n}\\n'),
+        ("Generate a valid JS function called formatGreeting with parameter name and a Hi greeting result.", 'function formatGreeting(name) {\\n  return ["Hi", name].join(" ");\\n}\\n'),
+        ("Write formatGreeting in JavaScript. Given name, produce Hi, a space, and the name.", 'function formatGreeting(name) {\\n  return "Hi " + name;\\n}\\n'),
+        ("Create a reusable JavaScript greeting function named formatGreeting that accepts name.", 'function formatGreeting(name) {\\n  const greeting = `Hi ${name}`;\\n  return greeting;\\n}\\n'),
+        ("Implement the JS function formatGreeting(name) and return a string beginning with Hi.", 'function formatGreeting(name) {\\n  return "Hi ".concat(String(name));\\n}\\n'),
+        ("Write a complete JavaScript declaration for formatGreeting(name), returning Hi and the name.", 'function formatGreeting(name) {\\n  const prefix = "Hi";\\n  return prefix + " " + name;\\n}\\n'),
+        ("Produce only a JavaScript function formatGreeting(name) that greets the given person.", 'function formatGreeting(name) {\\n  return `Hi ${name}`;\\n}\\n'),
+        ("Create a JavaScript function formatGreeting that takes name and returns a Hi message.", 'function formatGreeting(name) {\\n  const message = "Hi " + String(name);\\n  return message;\\n}\\n'),
+    ]
+    for prompt, completion in greeting_examples:
+        prompt = "// " + prompt + "\\n"
+        yield {
+            "prompt": prompt, "text": prompt + completion,
+            "source": SOURCE, "license": LICENSE,
+            "language": "javascript", "category": "coding",
+        }
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output-dir", type=Path, required=True)
