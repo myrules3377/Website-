@@ -115,7 +115,7 @@ def _eval_arithmetic_node(node: ast.AST, *, depth: int = 0) -> Fraction:
 
 def _solve_explicit_arithmetic(prompt: str) -> dict | None:
     match = re.search(
-        r'\b(?:calculate|compute|evaluate|what is)\s*:?[ \t]*([0-9][0-9\s()+*/.%\-]{0,80})',
+        r'\b(?:calculate|compute|evaluate|what is)\s*:?[ \t]*([0-9(][0-9\s()+*/.%\-]{0,80})',
         prompt, flags=re.IGNORECASE,
     )
     if not match:
