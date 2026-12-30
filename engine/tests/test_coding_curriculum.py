@@ -29,7 +29,8 @@ def test_editor_comment_prompts_match_completion_workflows_without_benchmark_lea
     assert all(row["text"].startswith(row["prompt"]) for row in comment_rows)
     assert any("def clamp_" in row["text"] for row in comment_rows)
     assert any("function formatGreeting" in row["text"] for row in comment_rows)
-    assert any("<li>Apple " in row["text"] for row in comment_rows)
+    assert any("<li>Apple</li>" in row["text"] for row in comment_rows)
+    assert all("<li>Apple " not in row["text"] and "<li>Mango " not in row["text"] for row in comment_rows)
     assert any(".panel" in row["text"] and "padding:" in row["text"] for row in comment_rows)
 
 
@@ -37,7 +38,7 @@ def test_benchmark_adjacent_html_and_css_examples_are_not_prompt_leaks():
     rows = list(records())
     html = [row for row in rows if row["language"] == "html" and "<li>Apple</li>" in row["text"]]
     css = [row for row in rows if row["language"] == "css" and ".panel {" in row["text"] and "padding: 16px" in row["text"]]
-    assert len(html) == 27
+    assert len(html) == 67
     assert len(css) == 3
     benchmark_prompts = {
         "<!-- Create an HTML unordered list with two items: Apple and Mango. -->",
