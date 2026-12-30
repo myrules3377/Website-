@@ -202,9 +202,16 @@ def generate_deliberate_answer(model: SmallCausalLM, tokenizer, prompt: str, *,
     prefix = "Reviewed response:"
     if reviewed.startswith(prefix):
         reviewed = reviewed[len(prefix):].lstrip()
+    review_fallback_used = not bool(reviewed.strip())
+    if review_fallback_used:
+        reviewed = (
+            "I couldn't generate a reliable response from the local model checkpoint. "
+            "Try a shorter prompt or a supported Deep local reasoning task."
+        )
     return {
         "output": reviewed, "reasoning_passes": 2, "draft_kept_private": True,
-        "reasoning_method": "local-model-draft-review", "tool_verified": False,
-        "tool_category": None,
+        "reasoning_method": "local-model-draft-review",
+        "tool_verified": False, "tool_category": None,
+        "review_fallback_used": review_fallback_used,
     }
 
