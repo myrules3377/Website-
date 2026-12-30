@@ -184,6 +184,28 @@ jobs:
                   encoding='utf-8',
               )
               all_counts[split] = len(rows)
+          # Oversample only the deterministic training partition of our original
+          # coding instruction pairs. Validation/test examples remain untouched.
+          import hashlib
+          coding_path = Path('engine/own_model/curriculum/coding_instruction_pairs.jsonl')
+          coding_train = []
+          for line in coding_path.read_text(encoding='utf-8').splitlines():
+              if not line.strip():
+                  continue
+              item = json.loads(line)
+              normalized = ' '.join(item['text'].split()).casefold()
+              digest = hashlib.sha256(normalized.encode('utf-8')).hexdigest()
+              if int(digest[:8], 16) % 100 < 80:
+                  coding_train.append(item)
+          assert len(coding_train) >= 12, f'Expected at least 12 coding training examples, found {len(coding_train)}'
+          train_path = combined / 'train.jsonl'
+          with train_path.open('a', encoding='utf-8') as output:
+              for _ in range(12):
+                  for item in coding_train:
+                      output.write(json.dumps(item, ensure_ascii=False) + '\\n')
+          weighted_count = len(coding_train) * 12
+          all_counts['train'] += weighted_count
+          print('CODING_INSTRUCTION_OVERSAMPLING', len(coding_train), 'unique training examples x12 =', weighted_count)
           print('REASONING_CURRICULUM_READY', all_counts)
           print('BALANCED_LANGUAGE_COVERAGE', language_counts)
           assert all_counts['train'] >= 2500, f'Training split too small: {all_counts}'
