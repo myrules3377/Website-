@@ -1,0 +1,12 @@
+{"prompt":"Calculate: (19 + 8) * 3 - 5","expected_answer":"76","category":"independent-arithmetic","locale":"en"}
+{"prompt":"Hisab karo: (23 + 7) * 3 - 11","expected_answer":"79","category":"independent-arithmetic","locale":"roman-ur"}
+{"prompt":"حساب کریں: (15 + 5) * 4 - 9","expected_answer":"71","category":"independent-arithmetic","locale":"ur"}
+{"prompt":"Every violinist is a musician. Every musician is an artist. Amina is a violinist. Which category is guaranteed for Amina?","expected_answer":"artist","category":"independent-deduction","locale":"en"}
+{"prompt":"Every cedar is a tree. Every tree is a plant. Noor is a cedar. Which category is guaranteed for Noor?","expected_answer":"plant","category":"independent-deduction","locale":"en"}
+{"prompt":"Ayan finishes before Mina. Mina finishes before Zain. Zain finishes before Sara. Who finishes second?","expected_answer":"Mina","category":"independent-ordering","locale":"en"}
+{"prompt":"Trace this Python code and give the exact printed integer:\n```python\nx = 4\nx = x + 3\nx = x * 5\nx = x - 6\nprint(x)\n```","expected_answer":"29","category":"independent-code-tracing","locale":"code"}
+{"prompt":"If a valid key is inserted, the door unlocks. The door is still locked. What can be concluded about the key?","expected_answer":"The valid key was not inserted","category":"independent-conditional","locale":"en"}
+{"prompt":"If a file is encrypted, it needs a key to be read. This file is encrypted. What does it need to be read?","expected_answer":"A key","category":"independent-conditional","locale":"en"}
+{"prompt":"All red objects are warm. Every warm object is bright. A ruby is red. What must be true about a ruby?","expected_answer":"bright","category":"unseen-paraphrase","locale":"en"}
+{"prompt":"Start at 9, increase by 4, triple the result, then remove 6. What remains?","expected_answer":"33","category":"unseen-word-problem","locale":"en"}
+{"prompt":"Sara ke paas 12 rupay thay, 8 aur milay, phir double kiye aur 5 kharch kiye. Kitne bache?","expected_answer":"35","category":"unseen-word-problem","locale":"roman-ur"}
