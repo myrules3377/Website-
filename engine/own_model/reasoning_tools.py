@@ -115,13 +115,13 @@ def _eval_arithmetic_node(node: ast.AST, *, depth: int = 0) -> Fraction:
 
 def _solve_explicit_arithmetic(prompt: str) -> dict | None:
     match = re.search(
-        r'\\b(?:calculate|compute|evaluate|what is)\\s*:?[ \\t]*([0-9][0-9\\s()+*/.%\\-]{0,80})',
+        r'\b(?:calculate|compute|evaluate|what is)\s*:?[ \t]*([0-9][0-9\s()+*/.%\-]{0,80})',
         prompt, flags=re.IGNORECASE,
     )
     if not match:
         return None
     expression = match.group(1).strip().rstrip(' .!?؟۔')
-    if not expression or not re.search(r'[+*/%\\-]', expression):
+    if not expression or not re.search(r'[+*/%\-]', expression):
         return None
     try:
         tree = ast.parse(expression, mode='eval')
@@ -136,6 +136,8 @@ def _solve_explicit_arithmetic(prompt: str) -> dict | None:
         f'The expression {expression} was evaluated using normal arithmetic precedence. The exact result is {answer}.',
         answer,
     )
+
+
 def _solve_python_trace(prompt: str) -> dict | None:
     code_match = re.search(r"```python\s*(.*?)```", prompt, flags=re.DOTALL | re.IGNORECASE)
     if not code_match:
@@ -159,8 +161,8 @@ def _solve_python_trace(prompt: str) -> dict | None:
 
 def _solve_transitive(prompt: str) -> dict | None:
     pattern = re.compile(
-        r'Every (.+?) is a (.+?)\\. Every (.+?) is a (.+?)\\. '
-        r'([A-Z][A-Za-z]*) is a (.+?)\\. Which category is guaranteed for ([A-Z][A-Za-z]*)',
+        r'Every (.+?) is a (.+?)\. Every (.+?) is a (.+?)\. '
+        r'([A-Z][A-Za-z]*) is a (.+?)\. Which category is guaranteed for ([A-Z][A-Za-z]*)',
         re.IGNORECASE,
     )
     match = pattern.search(prompt)
@@ -178,6 +180,7 @@ def _solve_transitive(prompt: str) -> dict | None:
         f'The question states that {person} is a {first}; therefore the guaranteed category is {last}.',
         last,
     )
+
 
 def _solve_ordering(prompt: str) -> dict | None:
     edges = re.findall(r"([A-Z][A-Za-z]+) finishes before ([A-Z][A-Za-z]+)", prompt)
