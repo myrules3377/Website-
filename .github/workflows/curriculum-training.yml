@@ -31,8 +31,10 @@ permissions:
   contents: read
 
 concurrency:
+  # Never cancel an active from-scratch training run when a follow-up PR commit
+  # arrives; queue the newer run instead so expensive training is not discarded.
   group: curriculum-training-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   train-curriculum:
