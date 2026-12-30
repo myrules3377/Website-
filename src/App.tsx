@@ -143,6 +143,7 @@ export default function App() {
       setAiReply(result.model_name + " · " + result.architecture + " · " + (result.reasoning_mode || reasoningMode) + " reasoning" +
         (result.tool_verified ? " · VERIFIED LOCAL TOOL: " + (result.tool_category || "structured reasoning") :
           " · " + (result.reasoning_passes || 1) + " model pass(es)") +
+        (result.review_fallback_used ? " · NO RELIABLE MODEL ANSWER" : "") +
         "\n\n" + result.output + "\n\n" + (result.warning || ""));
       setChatMessages(old => [...old, { role: "user", text: prompt.trim() }, { role: "assistant", text: result.output }]);
     } catch (error) {
