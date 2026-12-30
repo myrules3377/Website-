@@ -356,15 +356,17 @@ def main() -> int:
     if device.type == "cuda" and not torch.cuda.is_available():
         parser.error("CUDA requested but unavailable")
 
-    texts = load_texts(args.data, require_provenance=True)
-    validation_texts = load_texts(args.validation_data, require_provenance=True)
-    if validation_texts is not None and {text.strip() for text in texts}.intersection(text.strip() for text in validation_texts):
+    records = load_records(args.data, require_provenance=True)
+    validation_records = load_records(args.validation_data, require_provenance=True)
+    texts = [record["text"] for record in records]
+    validation_texts = [record["text"] for record in validation_records]
+    if {text.strip() for text in texts}.intersection(text.strip() for text in validation_texts):
         parser.error("Training and validation datasets contain identical examples; use disjoint splits.")
     if args.tokenizer_merges < 0:
         parser.error("--tokenizer-merges must be non-negative")
     tokenizer = (ByteTokenizer() if args.tokenizer_type == "byte"
                  else ByteBPETokenizer.train(texts, num_merges=args.tokenizer_merges))
-    tokens = [token for text in texts for token in tokenizer.encode(text)]
+    instruction_examples = encode_instruction_examples(records, tokenizer)
     model = SmallCausalLM(
         vocab_size=tokenizer.vocab_size, context_length=args.context,
         width=args.width, layers=args.layers, heads=args.heads,
@@ -419,16 +421,17 @@ def main() -> int:
             parser.error("Resume checkpoint contains an invalid step.")
         print(f"Resuming from optimizer step {starting_step}; rng_state_restored={rng_state_restored}")
     for step in range(starting_step + 1, starting_step + args.steps + 1):
-        mean_loss = train_accumulated_step(
-            model, optimizer, tokens, context=args.context,
+        mean_loss = train_instruction_accumulated_step(
+            model, optimizer, instruction_examples, context=args.context,
             micro_batch_size=args.batch_size,
             accumulation_steps=args.gradient_accumulation_steps, device=device,
+            pad_id=tokenizer.pad_id,
         )
         if step == 1 or step % max(1, args.steps // 20) == 0:
             effective_batch = args.batch_size * args.gradient_accumulation_steps
             print(f"step={step}/{args.steps} loss={mean_loss:.4f} effective_batch={effective_batch} device={device}")
 
-    validation = measure_validation_loss(validation_texts, model, tokenizer, device) if validation_texts else None
+    validation = measure_instruction_validation_loss(validation_records, model, tokenizer, device)
     args.output.mkdir(parents=True, exist_ok=True)
     checkpoint = args.output / "checkpoint.pt"
     temporary_checkpoint = checkpoint.with_suffix(".pt.tmp")
