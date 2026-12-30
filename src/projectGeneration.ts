@@ -69,20 +69,18 @@ function summarize(files: WorkflowFile[]): { lines: number; repeatedLineRatio: n
 
 function buildChunkPrompt(task: string, files: WorkflowFile[], targetLines: number, mode: "multi-file" | "long-code", repairFeedback: string): string {
   const summary = summarize(files);
-  const manifest = files.map(file => file.path + " (" + substantiveLines(file.content).length + " substantive lines)").join("\n");
+  const manifest = files.slice(-10).map(file => file.path + " (" + substantiveLines(file.content).length + " substantive lines)").join("\n");
+  const latest = files[files.length - 1];
+  const recentTail = latest ? latest.path + ":\n" + latest.content.slice(-500) : "(no file yet)";
   return [
-    "You are generating a real software project. Return exactly one JSON object and no Markdown fences.",
-    'Schema: {"path":"safe/relative/path.ext","action":"create"|"append","content":"source text","done":false}.',
-    "Use action=create for a new file and action=append only to continue an existing file.",
-    "Never repeat previous content. Do not use filler, placeholder functions, TODOs, or claims that tests passed.",
-    "Keep imports, exports, file paths and APIs consistent across the project.",
-    "Mode: " + mode,
-    "Target substantive lines: " + targetLines,
-    "Current substantive lines: " + summary.lines,
-    "Remaining substantive lines: " + Math.max(0, targetLines - summary.lines),
-    "Existing files:\n" + (manifest || "(none)"),
-    "Original task: " + task,
-    repairFeedback ? "Validation feedback that must be fixed:\n" + repairFeedback : "",
+    "Phase 6 project generation. Mode: " + mode,
+    "Target substantive lines: " + targetLines + ". Current: " + summary.lines + ". Remaining: " + Math.max(0, targetLines - summary.lines) + ".",
+    "Recent file manifest:\n" + (manifest || "(none)"),
+    "Latest source tail:\n" + recentTail,
+    repairFeedback ? "Validation feedback to fix:\n" + repairFeedback.slice(0, 600) : "",
+    "Original task: " + task.slice(0, 1200),
+    "Never use filler, TODOs, placeholders, or claim tests passed. Keep paths, imports and APIs consistent. Use action=create for a new file and action=append only to continue an existing file.",
+    'Return exactly one JSON object and no Markdown fences. Schema: {"path":"safe/relative/path.ext","action":"create"|"append","content":"source text","done":false}.',
     "Generate the next useful file or continuation chunk. Set done=true only when the requested work is complete."
   ].filter(Boolean).join("\n\n");
 }
