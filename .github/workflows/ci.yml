@@ -7,6 +7,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: phase-2-ci-${{ github.ref }}
   cancel-in-progress: true
@@ -41,6 +42,24 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install pytest
           python -m pip install "torch==2.2.2+cpu" --extra-index-url https://download.pytorch.org/whl/cpu
+      - name: Download original Run #59 model artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: multilingual-curriculum-training-experiment
+          path: /tmp/run59-model
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: 52709114657
+      - name: Audit both original trained checkpoints
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t model_dirs < <(find /tmp/run59-model -name model-manifest.json -printf '%h\\n' | sort)
+          test "${#model_dirs[@]}" -eq 2
+          for model_dir in "${model_dirs[@]}"; do
+            python -m own_model.audit_checkpoint --model-dir "$model_dir"
+          done
       - name: Verify checkpoint audit tests
         working-directory: engine
         run: PYTHONPATH=. pytest -q tests/test_checkpoint_audit.py
