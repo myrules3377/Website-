@@ -29,7 +29,7 @@ def test_load_tasks_rejects_invalid_records(tmp_path):
 def test_load_tasks_preserves_locale_and_reasoning_category(tmp_path):
     source = tmp_path / "tasks.jsonl"
     source.write_text(
-        '{"prompt":"2 + 2?","locale":"en","category":"reasoning","expected_contains":["4"]}\\n',
+        '{"prompt":"2 + 2?","locale":"en","category":"reasoning","expected_contains":["4"]}\n',
         encoding="utf-8",
     )
     task = load_tasks(source)[0]
