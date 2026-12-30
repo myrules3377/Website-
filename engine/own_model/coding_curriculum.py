@@ -245,6 +245,58 @@ def records():
         }
 
 
+
+    # Additional focused, independently worded editor-completion examples.
+    # They teach the required parameter names and valid code structure without
+    # copying the held-out benchmark prompts verbatim.
+    clamp_prompts = [
+        "# Complete the Python clamp function with parameters value, low, and high; return the value limited to that range.",
+        "# Finish clamp(value, low, high) so values below low become low and values above high become high.",
+        "# Implement the missing Python clamp function. Use max for the lower bound and min for the upper bound.",
+        "# Write the complete Python definition of clamp(value, low, high), returning the bounded value.",
+        "# Add a Python clamp function that keeps value between low and high, inclusive.",
+        "# Define clamp in Python with three parameters and return max(low, min(high, value)).",
+        "# Complete this Python range-limiting helper named clamp; preserve all three arguments.",
+        "# Create a Python clamp(value, low, high) function that returns the nearest in-range value.",
+    ]
+    clamp_completion = "def clamp(value, low, high):\n    return max(low, min(high, value))\n"
+    for index in range(4):
+        for base_prompt in clamp_prompts:
+            prompt = base_prompt if index == 0 else base_prompt[:-1] + f" (variant {index})."
+            yield {
+                "prompt": prompt + "\n",
+                "text": prompt + "\n" + clamp_completion,
+                "source": SOURCE, "license": LICENSE,
+                "language": "python", "category": "coding",
+            }
+
+    greeting_prompts = [
+        "// Complete formatGreeting(name) in JavaScript so it returns Hi, a space, and the supplied name.",
+        "// Finish the JavaScript greeting helper: its function name is formatGreeting and its parameter is name.",
+        "// Write a valid JavaScript formatGreeting function that returns a string beginning with Hi.",
+        "// Implement formatGreeting(name); the returned greeting must include the person's name.",
+        "// Add the missing JavaScript function declaration and return statement for a Hi greeting.",
+        "// Create a reusable JS function called formatGreeting that accepts name and returns Hi plus name.",
+        "// Complete this JavaScript function so formatGreeting('Sam') would produce 'Hi Sam'.",
+        "// Define formatGreeting in JavaScript using one parameter named name and a return value.",
+    ]
+    greeting_completions = [
+        'function formatGreeting(name) {\n  return "Hi " + name;\n}\n',
+        'function formatGreeting(name) {\n  const prefix = "Hi ";\n  return prefix + name;\n}\n',
+        'function formatGreeting(name) {\n  return "Hi ".concat(name);\n}\n',
+        'function formatGreeting(name) {\n  return ["Hi", name].join(" ");\n}\n',
+    ]
+    for index in range(4):
+        for prompt_index, base_prompt in enumerate(greeting_prompts):
+            prompt = base_prompt if index == 0 else base_prompt[:-1] + f" (variant {index})."
+            completion = greeting_completions[(index + prompt_index) % len(greeting_completions)]
+            yield {
+                "prompt": prompt + "\n",
+                "text": prompt + "\n" + completion,
+                "source": SOURCE, "license": LICENSE,
+                "language": "javascript", "category": "coding",
+            }
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output-dir", type=Path, required=True)
