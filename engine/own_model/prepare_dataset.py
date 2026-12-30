@@ -32,6 +32,8 @@ def _category(text: str) -> str:
 
 
 def _language_family(text: str, category: str, declared: object = None) -> str:
+    # Tolerate a JSON/text fixture that contains a literal escaped newline.
+    category = category.split("\\n", 1)[0].strip()
     if isinstance(declared, str) and declared.strip():
         return declared.strip().casefold()
     if any(0x0600 <= ord(char) <= 0x077F for char in text):
