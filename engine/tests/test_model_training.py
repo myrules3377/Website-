@@ -182,5 +182,6 @@ def test_main_trainer_runs_completion_only_objective_end_to_end(tmp_path, monkey
     assert trainer.main() == 0
     manifest = json.loads((output_path / "model-manifest.json").read_text(encoding="utf-8"))
     assert manifest["training"]["steps"] == 1
+    assert manifest["training"]["objective"] == "completion-only-supervised-finetuning-with-full-text-fallback"
     assert manifest["validation"]["completion_tokens_scored"] > 0
     assert "average_completion_cross_entropy" in manifest["validation"]
