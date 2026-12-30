@@ -130,7 +130,17 @@ export async function generateProjectInChunks(
     calls++;
     const prompt = buildChunkPrompt(cleanTask, files, targetLines, options.mode, repairFeedback);
     const raw = await generator(prompt, maxNewTokens);
-    const chunk = parseChunk(raw);
+    let chunk: GeneratedChunk;
+    try {
+      chunk = parseChunk(raw);
+    } catch (error) {
+      repairAttempts++;
+      if (repairAttempts > maxRepairAttempts) {
+        throw new Error("Model failed to return valid JSON after " + maxRepairAttempts + " format-repair attempts: " + (error instanceof Error ? error.message : String(error)));
+      }
+      repairFeedback = "Previous response was rejected because it was not a valid structured chunk: " + (error instanceof Error ? error.message : String(error));
+      continue;
+    }
     const index = files.findIndex(file => file.path === chunk.path);
     if (chunk.action === "create") {
       if (index >= 0) throw new Error("Model attempted to create an existing file: " + chunk.path);
