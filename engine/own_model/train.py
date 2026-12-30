@@ -24,7 +24,7 @@ from .model import SmallCausalLM
 from .tokenizer import ByteBPETokenizer, ByteTokenizer
 
 
-def load_texts(path: Path) -> list[str]:
+def load_texts(path: Path, *, require_provenance: bool = False) -> list[str]:
     texts: list[str] = []
     for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         if not line.strip():
@@ -35,10 +35,33 @@ def load_texts(path: Path) -> list[str]:
             raise ValueError(f"Invalid JSON on line {line_number}") from exc
         if not isinstance(item, dict) or not isinstance(item.get("text"), str) or not item["text"].strip():
             raise ValueError(f"Line {line_number} must contain a non-empty string field named text")
+        if require_provenance and not all(
+            isinstance(item.get(field), str) and item[field].strip()
+            for field in ("source", "license")
+        ):
+            raise ValueError(f"Line {line_number} must include non-empty source and license provenance")
         texts.append(item["text"])
     if not texts:
         raise ValueError("Dataset contains no training examples")
     return texts
+
+
+
+def provenance_summary(path: Path) -> dict:
+    sources, licenses = set(), set()
+    for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        item = json.loads(line)
+        if not isinstance(item, dict) or not all(
+            isinstance(item.get(field), str) and item[field].strip()
+            for field in ("source", "license")
+        ):
+            raise ValueError(f"Line {line_number} must include non-empty source and license provenance")
+        sources.add(item["source"].strip())
+        licenses.add(item["license"].strip())
+    return {"distinct_sources": len(sources), "source_names": sorted(sources),
+            "license_declarations": sorted(licenses)}
 
 
 def file_sha256(path: Path) -> str:
@@ -114,7 +137,8 @@ def measure_validation_loss(texts: list[str], model: SmallCausalLM, tokenizer: B
 def main() -> int:
     parser = argparse.ArgumentParser(description="Train a small original coding language model from random initialization.")
     parser.add_argument("--data", required=True, type=Path, help="Licensed/user-created training JSONL dataset")
-    parser.add_argument("--validation-data", type=Path, help="Independent validation JSONL; must not overlap training data")
+    parser.add_argument("--validation-data", required=True, type=Path,
+                        help="Independent held-out validation JSONL with source/license provenance")
     parser.add_argument("--output", type=Path, default=Path("models/own-model"))
     parser.add_argument("--resume-from", type=Path, help="Resume model and optimizer state from an existing checkpoint.")
     parser.add_argument("--steps", type=int, default=1000)
@@ -149,8 +173,8 @@ def main() -> int:
     if device.type == "cuda" and not torch.cuda.is_available():
         parser.error("CUDA requested but unavailable")
 
-    texts = load_texts(args.data)
-    validation_texts = load_texts(args.validation_data) if args.validation_data else None
+    texts = load_texts(args.data, require_provenance=True)
+    validation_texts = load_texts(args.validation_data, require_provenance=True)
     if validation_texts is not None and {text.strip() for text in texts}.intersection(text.strip() for text in validation_texts):
         parser.error("Training and validation datasets contain identical examples; use disjoint splits.")
     if args.tokenizer_merges < 0:
@@ -165,6 +189,9 @@ def main() -> int:
     ).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate)
     training_data_sha256 = file_sha256(args.data)
+    tokenizer_sha256 = hashlib.sha256(
+        json.dumps(tokenizer.to_dict(), ensure_ascii=False, sort_keys=True).encode("utf-8")
+    ).hexdigest()
     starting_step = 0
     if args.resume_from:
         resume_path = args.resume_from.resolve()
@@ -178,6 +205,11 @@ def main() -> int:
             parser.error("Resume checkpoint must contain model_state and optimizer_state.")
         if resumed.get("training_data_sha256") != training_data_sha256:
             parser.error("Resume checkpoint training dataset fingerprint does not match --data.")
+        saved_tokenizer_sha256 = resumed.get("tokenizer_sha256")
+        if saved_tokenizer_sha256 is not None and saved_tokenizer_sha256 != tokenizer_sha256:
+            parser.error("Resume checkpoint tokenizer fingerprint does not match the current tokenizer.")
+        if saved_tokenizer_sha256 is None and args.tokenizer_type != "byte":
+            parser.error("Legacy checkpoints without a tokenizer fingerprint can only resume with --tokenizer-type=byte.")
         model.load_state_dict(resumed["model_state"])
         optimizer.load_state_dict(resumed["optimizer_state"])
         starting_step = int(resumed.get("step", 0))
@@ -204,6 +236,7 @@ def main() -> int:
         "config": model.config,
         "step": starting_step + args.steps,
         "training_data_sha256": training_data_sha256,
+        "tokenizer_sha256": tokenizer_sha256,
     }, temporary_checkpoint)
     temporary_checkpoint.replace(checkpoint)
     digest = hashlib.sha256(checkpoint.read_bytes()).hexdigest()
@@ -215,8 +248,11 @@ def main() -> int:
         "tokenizer": tokenizer.to_dict(),
         "tokenizer_training": {"type": args.tokenizer_type, "requested_merges": args.tokenizer_merges if args.tokenizer_type == "bpe" else 0},
         "training_origin": "random_initialization",
-        "training_data": {"path_name": args.data.name, "sha256": training_data_sha256, "examples": len(texts), "source_and_license": args.dataset_source},
-        "validation_data": ({"path_name": args.validation_data.name, "sha256": file_sha256(args.validation_data)} if args.validation_data else None),
+        "training_data": {"path_name": args.data.name, "sha256": training_data_sha256, "examples": len(texts),
+                          "source_and_license": args.dataset_source, "provenance": provenance_summary(args.data)},
+        "tokenizer_sha256": tokenizer_sha256,
+        "validation_data": {"path_name": args.validation_data.name, "sha256": file_sha256(args.validation_data),
+                            "provenance": provenance_summary(args.validation_data)},
         "training": {"steps": starting_step + args.steps, "steps_this_run": args.steps, "total_steps": starting_step + args.steps, "resumed_from_step": starting_step, "micro_batch_size": args.batch_size, "gradient_accumulation_steps": args.gradient_accumulation_steps, "effective_batch_size": args.batch_size * args.gradient_accumulation_steps, "learning_rate": args.learning_rate, "seed": args.seed, "device": str(device)},
         "validation": validation,
         "checkpoint": {"file": checkpoint.name, "sha256": digest},
