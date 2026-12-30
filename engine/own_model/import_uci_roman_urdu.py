@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+import io
 import json
 from pathlib import Path
 
@@ -49,9 +50,9 @@ def import_dataset(input_path: Path, output_path: Path, *, dataset: str,
 
     raw = input_path.read_bytes()
     decoded = raw.decode("utf-8-sig")
-    reader = csv.reader(decoded.splitlines(), delimiter=delimiter)
-    accepted = rejected = 0
-    seen: set[str] = set()
+    reader = csv.reader(io.StringIO(decoded, newline=""), delimiter=delimiter)
+    accepted = rejected = conflicts = 0
+    seen: dict[str, str] = {}
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with output_path.open("w", encoding="utf-8", newline="") as destination:
         if has_header:
@@ -69,8 +70,10 @@ def import_dataset(input_path: Path, output_path: Path, *, dataset: str,
             digest = hashlib.sha256(review.encode("utf-8")).hexdigest()
             if digest in seen:
                 rejected += 1
+                if seen[digest] != label:
+                    conflicts += 1
                 continue
-            seen.add(digest)
+            seen[digest] = label
             task_text = (
                 "Category: roman-urdu-sentiment-classification\n"
                 "Language: Roman Urdu\n"
@@ -102,6 +105,7 @@ def import_dataset(input_path: Path, output_path: Path, *, dataset: str,
         "output_file": output_path.name,
         "accepted": accepted,
         "rejected_or_duplicate": rejected,
+        "conflicting_duplicate_labels": conflicts,
         "has_header": has_header,
         "text_column": text_column,
         "label_column": label_column,
