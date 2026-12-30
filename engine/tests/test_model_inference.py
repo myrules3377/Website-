@@ -133,3 +133,22 @@ def test_generate_text_rejects_out_of_range_repetition_penalty():
     model = SmallCausalLM(vocab_size=tokenizer.vocab_size, context_length=16, width=16, layers=1, heads=2)
     with pytest.raises(ValueError, match="repetition_penalty"):
         generate_text(model, tokenizer, "hi", max_new_tokens=2, repetition_penalty=3.0)
+
+
+def test_deep_reasoning_uses_verified_local_tool_for_supported_arithmetic(monkeypatch):
+    import own_model.inference as inference
+    def forbidden_generate(*args, **kwargs):
+        raise AssertionError('Supported arithmetic should use the deterministic local reasoning tool.')
+    monkeypatch.setattr(inference, 'generate_text', forbidden_generate)
+    prompt = (
+        "Solve the following task. Check each condition and calculation. "
+        "Give a concise justification, then end with exactly 'Final answer: <answer>'.\n"
+        'Question: Stock problem 100001. A shop has 45 notebooks. It receives 22 more. '
+        'A stock simulation then multiplies the updated count by 5, and 16 are removed. '
+        'What is the simulated final count?\nReasoning summary:'
+    )
+    result = inference.generate_deliberate_answer(object(), object(), prompt)
+    assert result['tool_verified'] is True
+    assert result['reasoning_method'] == 'deterministic-local-reasoning-tool'
+    assert result['reasoning_passes'] == 0
+    assert result['output'].endswith('Final answer: 319')
