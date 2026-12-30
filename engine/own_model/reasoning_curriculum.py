@@ -48,8 +48,9 @@ def _arithmetic_en(r: random.Random) -> dict:
     after_add = start + add
     after_multiply = after_add * factor
     answer = after_multiply - subtract
-    q = (f"A shop has {start} notebooks. It receives {add} more. A stock simulation then "
-         f"multiplies the updated count by {factor}, and {subtract} are removed. "
+    case_id = r.randrange(100_000, 999_999)
+    q = (f"Stock problem {case_id}. A shop has {start} notebooks. It receives {add} more. "
+         f"A stock simulation then multiplies the updated count by {factor}, and {subtract} are removed. "
          "What is the simulated final count?")
     why = f"First add: {start} + {add} = {after_add}. Multiply: {after_add} × {factor} = {after_multiply}. Subtract: {after_multiply} − {subtract} = {answer}."
     return _make("multi-step-arithmetic-en", "en", q, why, str(answer))
@@ -58,7 +59,8 @@ def _arithmetic_en(r: random.Random) -> dict:
 def _arithmetic_roman(r: random.Random) -> dict:
     start, add, factor, take = r.randint(8, 60), r.randint(2, 25), r.randint(2, 4), r.randint(1, 20)
     total = (start + add) * factor - take
-    q = (f"Ali ke paas {start} rupay hain. Usay {add} rupay aur milte hain. "
+    case_id = r.randrange(100_000, 999_999)
+    q = (f"Roman Urdu hisaab case {case_id}: Ali ke paas {start} rupay hain. Usay {add} rupay aur milte hain. "
          f"Phir is jama raqam ko {factor} se multiply karo aur {take} rupay minus karo. "
          "Aakhir mein kitni raqam bachegi? Sirf sahi hisaab ke sath jawab do.")
     why = f"Pehle {start} + {add} = {start + add}. Phir {start + add} × {factor} = {(start + add) * factor}. Aakhir mein {(start + add) * factor} − {take} = {total}."
@@ -68,7 +70,8 @@ def _arithmetic_roman(r: random.Random) -> dict:
 def _arithmetic_urdu(r: random.Random) -> dict:
     start, add, factor, take = r.randint(6, 55), r.randint(2, 20), r.randint(2, 4), r.randint(1, 18)
     total = (start + add) * factor - take
-    q = (f"ایک دکان میں {start} کتابیں ہیں۔ مزید {add} کتابیں آتی ہیں۔ "
+    case_id = r.randrange(100_000, 999_999)
+    q = (f"حسابی سوال {case_id}: ایک دکان میں {start} کتابیں ہیں۔ مزید {add} کتابیں آتی ہیں۔ "
          f"اب مجموعے کو {factor} سے ضرب دیں اور {take} کتابیں نکال دیں۔ آخر میں کتنی کتابیں ہوں گی؟")
     why = f"پہلے {start} + {add} = {start + add}۔ پھر {start + add} × {factor} = {(start + add) * factor}۔ آخر میں {(start + add) * factor} − {take} = {total}۔"
     return _make("multi-step-arithmetic-urdu", "ur", q, why, str(total))
@@ -112,7 +115,8 @@ def _code_trace(r: random.Random) -> dict:
     one, two = x + add, (x + add) * mult
     answer = two - subtract
     code = f"x = {x}\nx = x + {add}\nx = x * {mult}\nx = x - {subtract}\nprint(x)"
-    q = f"What exact integer does this Python code print?\n\n```python\n{code}\n```"
+    case_id = r.randrange(100_000, 999_999)
+    q = f"Python trace task {case_id}. What exact integer does this Python code print?\n\n```python\n{code}\n```"
     why = f"Start x={x}; after addition x={one}; after multiplication x={two}; after subtraction x={answer}. print(x) outputs that value."
     return _make("python-code-tracing", "code", q, why, str(answer))
 
