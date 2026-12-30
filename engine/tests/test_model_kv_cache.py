@@ -50,6 +50,7 @@ def test_learned_absolute_v1_mode_remains_available_for_old_checkpoints():
     model = SmallCausalLM(
         vocab_size=32, context_length=16, width=32, layers=1, heads=2,
         dropout=0.0, position_encoding="learned_absolute",
+        kv_heads=2, normalization="pre_layer_norm", feed_forward_type="gelu",
     )
     logits, _ = model(torch.tensor([[1, 2, 3]]))
     assert logits.shape == (1, 3, 32)
