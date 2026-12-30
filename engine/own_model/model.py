@@ -1,8 +1,7 @@
 """Versioned decoder-only Transformer with RoPE and optional inference KV cache.
 
-V1 learned-absolute checkpoints remain loadable by selecting their saved
-position_encoding. New models default to V2 RoPE, which is not tied to a
-learned positional embedding table and can use longer configured contexts.
+V1 learned-absolute and V2 RoPE checkpoints remain loadable. New models default
+to V3 RoPE + GQA + RMSNorm + SwiGLU, with a compact key/value cache.
 """
 from __future__ import annotations
 
