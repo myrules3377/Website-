@@ -11,7 +11,9 @@ This folder contains the project-owned, from-scratch decoder-only Transformer. I
 - Lossless UTF-8 byte tokenizer and optional corpus-trained byte-level BPE tokenizer with merge-table serialization.
 - Checkpoint SHA-256 validation, optimizer-state resume, Python/CPU/CUDA RNG-state restoration, training-dataset and tokenizer fingerprints.
 - Training and held-out validation records require per-record `source` and `license` declarations.
-- Held-out perplexity evaluation, multilingual/reasoning/code diagnostic tasks, Python/JSON/JavaScript syntax checks (generated code is never executed), and a local latency/RAM profiler.
+- A deterministic 7-category reasoning curriculum generator: multi-step arithmetic in English/Urdu/Roman Urdu, transitive deduction, conditional logic, ordering constraints and Python code tracing. Every generated benchmark task has an exact expected answer.
+- Two inference modes in the existing Studio: Fast greedy decoding (one pass) and Deep draft/review decoding (two passes; draft remains internal to the endpoint).
+- Held-out perplexity and exact-answer reasoning evaluation, multilingual/reasoning/code diagnostics, Python/JSON/JavaScript syntax checks (generated code is never executed), and a local latency/RAM profiler.
 - Optional dynamic INT8 quantization for CPU evaluation and profiling.
 
 ## 1. Prepare a documented dataset
@@ -85,6 +87,29 @@ python -m own_model.train \
 
 BPE is trained only from the training split and its exact merge table is saved in the manifest. Keep the same training data, tokenizer and model dimensions when resuming. The trainer refuses a changed training-data hash or tokenizer fingerprint. A legacy V1 checkpoint can be resumed by explicitly choosing its original architecture settings, for example `--position-encoding learned_absolute --kv-heads 4 --normalization pre_layer_norm --feed-forward-type gelu` when it was trained with four attention heads. Legacy V2 checkpoints require their original RoPE/LayerNorm/GELU architecture settings and original head counts.
 
+### Build a reproducible reasoning curriculum
+
+```bash
+python -m own_model.reasoning_curriculum \
+  --output-dir data/reasoning-curriculum \
+  --per-category 100 \
+  --seed 20261230
+```
+
+This creates 700 task examples across seven categories, split into training, validation and held-out test sets. The generated tasks are intentionally transparent and machine-checkable. They test structured arithmetic, deduction, ordering and code tracing; they do not replace a large human-authored language/reasoning corpus. Keep the benchmark file generated from the held-out test split separate from training.
+
+Run the exact-answer benchmark against a trained checkpoint:
+
+```bash
+python -m own_model.benchmark \
+  --model-dir models/my-own-v3 \
+  --tasks data/reasoning-curriculum/reasoning-benchmark.jsonl \
+  --max-new-tokens 64 \
+  --output models/my-own-v3/deep-reasoning-benchmark.json
+```
+
+The benchmark only awards an exact-answer pass when the model's completion contains a matching final answer. A prompt echo or a marker copied from the prompt cannot pass. A high score on generated templates still does not prove broad reasoning intelligence.
+
 ## 3. Evaluate on untouched test data
 
 ```bash
@@ -92,14 +117,14 @@ python -m own_model.evaluate \
   --model-dir models/my-own-v3 \
   --data data/multilingual-foundations/test.jsonl \
   --device cpu \
-  --output models/my-own-v2/heldout-evaluation.json
+  --output models/my-own-v3/heldout-evaluation.json
 ```
 
 For optional dynamic INT8 CPU inference:
 
 ```bash
 python -m own_model.evaluate \
-  --model-dir models/my-own-v2 \
+  --model-dir models/my-own-v3 \
   --data data/multilingual-foundations/test.jsonl \
   --device cpu --quantize-cpu
 ```
@@ -108,10 +133,10 @@ Run multilingual, reasoning and code diagnostics separately:
 
 ```bash
 python -m own_model.benchmark \
-  --model-dir models/my-own-v2 \
+  --model-dir models/my-own-v3 \
   --tasks own_model/benchmarks/multilingual_reasoning.jsonl \
   --max-new-tokens 128 \
-  --output models/my-own-v2/multilingual-reasoning-benchmark.json
+  --output models/my-own-v3/multilingual-reasoning-benchmark.json
 ```
 
 The bundled suite checks English, Urdu, Roman Urdu, simple reasoning and code formatting. Marker matching is only a diagnostic proxy: passing it is not proof of semantic understanding, correct reasoning or professional coding ability. For acceptance, add independently written held-out questions that the model has never seen in training, inspect outputs, and run relevant platform test suites separately.
@@ -120,11 +145,11 @@ The bundled suite checks English, Urdu, Roman Urdu, simple reasoning and code fo
 
 ```bash
 python -m own_model.profile_inference \
-  --model-dir models/my-own-v2 \
+  --model-dir models/my-own-v3 \
   --device cpu \
   --new-tokens 64 \
   --iterations 3 \
-  --output models/my-own-v2/local-profile.json
+  --output models/my-own-v3/local-profile.json
 ```
 
 For CPU INT8 profiling, add `--quantize-cpu`. Latency and peak memory depend on the actual device, PyTorch build, prompt length, context, model dimensions and thermal conditions. Run the profiler on the target Android device before making an Android performance claim. The GitHub CPU runner is not a substitute for the user's phone.
@@ -134,10 +159,15 @@ For CPU INT8 profiling, add `--quantize-cpu`. Latency and peak memory depend on 
 From the `engine` directory:
 
 ```bash
-OWN_MODEL_HOME=./models/my-own-v2 uvicorn app.main:app --host 127.0.0.1 --port 8000
+OWN_MODEL_HOME=./models/my-own-v3 uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-In the existing Studio, set the local engine URL to `http://127.0.0.1:8000` and connect. The local API checks the checkpoint manifest and file hash. No model inference is sent to a third-party cloud service.
+In the existing Studio, set the local engine URL to `http://127.0.0.1:8000` and connect. The Studio now offers two modes for the original model:
+
+- **Fast:** one-pass greedy decoding; lowest extra inference cost.
+- **Deep:** two-pass draft and review. The first draft is kept out of the API response; the second pass checks the proposed answer and returns a reviewed response.
+
+The second pass is not a formal theorem prover or external fact checker. It can still repeat an error, especially when the checkpoint is weak or the task is outside its training distribution. No model inference is sent to a third-party cloud service.
 
 ## Completion and quality gates
 
