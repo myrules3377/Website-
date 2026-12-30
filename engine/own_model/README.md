@@ -1,90 +1,120 @@
-# MY OWN original coding model — local workflow
+# MY OWN original coding model — offline research engine
 
-This is a from-scratch, small decoder-only Transformer. It starts with random weights. It is **not** a pretrained foundation model, and a short training run is not expected to produce useful coding ability.
+This folder contains the project-owned, from-scratch decoder-only Transformer. It does not download third-party model weights and does not call an online AI API. The model starts from random initialization: architecture and working code do **not** imply that it has useful intelligence.
 
-## 1. Install the optional training runtime
+## Implemented foundation
 
-From the repository root, use Python 3.11 and install the optional training dependencies:
+- Versioned Transformer: legacy V1 learned absolute positions remain loadable; new training defaults to V2 RoPE.
+- Configurable context window (training CLI defaults to 512 tokens; model API defaults to 1024). RoPE is not tied to a fixed position-embedding table.
+- Causal attention, pre-layer normalization, residual connections, tied token/output embeddings and PyTorch scaled-dot-product attention.
+- KV-cache for incremental generation, with a rolling context window to bound cache memory.
+- Lossless UTF-8 byte tokenizer and optional corpus-trained byte-level BPE tokenizer with merge-table serialization.
+- Checkpoint SHA-256 validation, optimizer-state resume, training-dataset and tokenizer fingerprints.
+- Training and held-out validation records require per-record `source` and `license` declarations.
+- Held-out perplexity evaluation, multilingual/reasoning/code diagnostic tasks, Python/JSON/JavaScript syntax checks (generated code is never executed), and a local latency/RAM profiler.
+- Optional dynamic INT8 quantization for CPU evaluation and profiling.
+
+## 1. Prepare a documented dataset
+
+Use original text or material whose licence explicitly permits your intended training use. Each JSONL record must include non-empty `text`, `source` and `license` fields. The source/licence fields are declarations supplied with the data; this tool cannot independently verify copyright ownership or the truth of a licence claim.
+
+Prepare deterministic, deduplicated, secret-scanned splits:
 
 ```bash
-python -m pip install -r engine/requirements-training.txt
+cd engine
+python -m own_model.prepare_dataset \
+  --input own_model/curriculum/multilingual_foundations.jsonl \
+  --output data/multilingual-foundations
 ```
 
-PyTorch installation can be platform-specific. Use the official PyTorch installation selector for the correct CPU/CUDA build. Do not assume CUDA is available on a phone.
+Inspect `data/multilingual-foundations/dataset-report.json`. Do not train when any required split is empty, the corpus is too small, category coverage is poor, or provenance is uncertain. The bundled project-authored curriculum is a starter corpus, not a large foundation-model dataset.
 
-## 2. Prepare licensed training data
-
-Create UTF-8 JSONL files where each non-empty line is an object with a non-empty `text` property. Use only original, user-created, or properly licensed material. Keep training and held-out evaluation files separate; never evaluate on the same examples used for training.
-
-The repository curriculum is a small educational seed corpus, not a sufficient large-scale coding dataset.
-
-## 3. Train a small experimental checkpoint
-
-Run from the `engine` directory:
+## 2. Train the original V2 model
 
 ```bash
 python -m own_model.train \
-  --data own_model/curriculum/multilingual_foundations.jsonl \
-  --output models/own-model \
-  --steps 100 \
-  --batch-size 2 \
-  --context 64 \
-  --width 64 \
-  --layers 2 \
-  --heads 2 \
-  --dataset-source "Project-original educational seed corpus"
-```
-
-This is only a smoke-scale experiment. Increase data, model size, training time and evaluation coverage on suitable hardware before making any capability claim. Never commit private datasets or large checkpoint files to the public repository.
-
-Training can be resumed from a checkpoint created by this trainer. Keep the exact same training dataset and model dimensions; the trainer checks the dataset SHA-256 fingerprint and refuses a mismatched dataset.
-
-```bash
-python -m own_model.train \
-  --data own_model/curriculum/multilingual_foundations.jsonl \
-  --resume-from models/own-model/checkpoint.pt \
-  --output models/own-model-resumed \
-  --steps 100 \
+  --data data/multilingual-foundations/train.jsonl \
+  --validation-data data/multilingual-foundations/validation.jsonl \
+  --output models/my-own-v2 \
+  --steps 1000 \
   --batch-size 2 \
   --gradient-accumulation-steps 4 \
-  --context 64 \
-  --width 64 \
-  --layers 2 \
-  --heads 2 \
-  --dataset-source "Same project-authored curriculum"
+  --context 1024 \
+  --width 128 \
+  --layers 4 \
+  --heads 4 \
+  --tokenizer-type bpe \
+  --tokenizer-merges 1000 \
+  --position-encoding rope \
+  --dataset-source "Document the actual project dataset and its licence"
 ```
 
-The checkpoint retains optimizer state and the cumulative step count. Resuming writes a new output directory, so the source checkpoint is not overwritten.
+BPE is trained only from the training split and its exact merge table is saved in the manifest. Keep the same training data, tokenizer and model dimensions when resuming. The trainer refuses a changed training-data hash or tokenizer fingerprint. A legacy V1 checkpoint can be resumed with `--position-encoding learned_absolute` and its original dimensions.
 
-## 4. Evaluate on a separate held-out JSONL file
+## 3. Evaluate on untouched test data
 
 ```bash
 python -m own_model.evaluate \
-  --model-dir models/own-model \
-  --data /path/to/held-out-coding-examples.jsonl \
-  --output models/own-model/evaluation.json
+  --model-dir models/my-own-v2 \
+  --data data/multilingual-foundations/test.jsonl \
+  --device cpu \
+  --output models/my-own-v2/heldout-evaluation.json
 ```
 
-Perplexity is a diagnostic signal, not proof that generated programs work. Use representative coding tasks, syntax checks, tests, and human review.
+For optional dynamic INT8 CPU inference:
 
-## 5. Start the local engine
+```bash
+python -m own_model.evaluate \
+  --model-dir models/my-own-v2 \
+  --data data/multilingual-foundations/test.jsonl \
+  --device cpu --quantize-cpu
+```
+
+Run multilingual, reasoning and code diagnostics separately:
+
+```bash
+python -m own_model.benchmark \
+  --model-dir models/my-own-v2 \
+  --tasks own_model/benchmarks/multilingual_reasoning.jsonl \
+  --max-new-tokens 128 \
+  --output models/my-own-v2/multilingual-reasoning-benchmark.json
+```
+
+The bundled suite checks English, Urdu, Roman Urdu, simple reasoning and code formatting. Marker matching is only a diagnostic proxy: passing it is not proof of semantic understanding, correct reasoning or professional coding ability. For acceptance, add independently written held-out questions that the model has never seen in training, inspect outputs, and run relevant platform test suites separately.
+
+## 4. Profile local offline inference
+
+```bash
+python -m own_model.profile_inference \
+  --model-dir models/my-own-v2 \
+  --device cpu \
+  --new-tokens 64 \
+  --iterations 3 \
+  --output models/my-own-v2/local-profile.json
+```
+
+For CPU INT8 profiling, add `--quantize-cpu`. Latency and peak memory depend on the actual device, PyTorch build, prompt length, context, model dimensions and thermal conditions. Run the profiler on the target Android device before making an Android performance claim. The GitHub CPU runner is not a substitute for the user's phone.
+
+## 5. Connect to the Studio
 
 From the `engine` directory:
 
 ```bash
-OWN_MODEL_HOME=./models/own-model uvicorn app.main:app --host 127.0.0.1 --port 8000
+OWN_MODEL_HOME=./models/my-own-v2 uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Open the Studio, enter `http://127.0.0.1:8000` in the Local engine field and press **Connect**. The Studio only enables **Run original model** when the local API reports a manifest, weights and matching SHA-256 checkpoint hash.
+In the existing Studio, set the local engine URL to `http://127.0.0.1:8000` and connect. The local API checks the checkpoint manifest and file hash. No model inference is sent to a third-party cloud service.
 
-The API loads the original project checkpoint directly. It does not silently substitute a third-party model. If the checkpoint is missing, the UI reports that honestly.
+## Completion and quality gates
 
-## Current limitations
+A successful software CI run proves only that code and smoke tests pass. The GitHub smoke workflow uses a tiny workflow-authored synthetic corpus to test training, BPE save/load, KV-cache, checkpoint resume, held-out evaluation and benchmark execution. It does not create a useful foundation model.
 
-- The architecture and training loop are research foundations, not a competitive universal coding model.
-- Byte-level tokenization is lossless but inefficient.
-- The seed corpus is far too small to establish broad coding competence.
-- Checkpoint hash verification proves file integrity, not model quality.
-- The browser-hosted Studio cannot train a large model by itself.
-- Local API inference requires a compatible Python/PyTorch environment and installed checkpoint.
-- Phone performance and memory limits must be measured on the actual device before claiming mobile suitability.
+Phase 1 must not be called fully complete until all of the following are independently evidenced:
+
+1. A sufficiently large, legally usable, balanced multilingual and code corpus with reviewed provenance.
+2. Training at scale on suitable hardware, with validation loss and training stability reported.
+3. Held-out reasoning, language-understanding, coding and long-context benchmarks meeting predeclared pass thresholds.
+4. Repeated independent verification on fresh, non-overlapping task sets.
+5. Measured target-device offline latency, peak RAM and quantized-model quality.
+
+RoPE removes the learned-position table limit, but it does not guarantee that a model trained on short sequences understands long documents. Long-context quality must be trained and measured at the lengths being claimed. Checkpoint integrity hashes do not measure model intelligence.
