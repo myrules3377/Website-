@@ -3,6 +3,7 @@ import { strToU8, zipSync } from "fflate";
 import { generateWithBrowserModel, loadBrowserModel, type BrowserModel } from "./browserModelRuntime";
 import { generateBrowserWebsite } from "./browserGenerator";
 import { buildOwnModelTaskPrompt, createOwnModelOutputFile, isSafeProjectPath, validateProjectFiles } from "./ownModelWorkflow";
+import { generateProjectInChunks } from "./projectGeneration";
 import { Activity, ChevronDown, ChevronRight, Code2, Crown, Download, FileCode2, Folder, Globe2, Menu, Plus, Save, Smartphone, Sparkles, X } from "lucide-react";
 import { resolveCapabilities } from "./capabilityRegistry";
 import { diagnoseProject } from "./projectDiagnostics";
@@ -41,6 +42,7 @@ export default function App() {
   const [modelBusy, setModelBusy] = useState(false);
   const [modelStatus, setModelStatus] = useState("Loading your built-in model…");
   const [modelTokens, setModelTokens] = useState(32);
+  const [generationMode, setGenerationMode] = useState<"multi-file" | "long-code">("multi-file");
   const [chatMessages, setChatMessages] = useState<{role:"user"|"assistant";text:string}[]>(initial.chatMessages || []);
   const [savedProjects, setSavedProjects] = useState<Record<string, FileItem[]>>(() => safeRead(SAVED_KEY, {}));
   const copy = {
@@ -163,21 +165,51 @@ export default function App() {
     if (!browserModel) { setAiReply("Built-in model abhi load nahi hua; status check karein."); return; }
     if (prompt.trim().length < 1) { setAiReply("Model prompt likhein."); return; }
     setModelBusy(true);
-    setAiReply("Apna local model prompt process kar raha hai…");
+    setAiReply("Phase 6 structured generation start ho rahi hai…");
     try {
       const currentFiles = files.map(file => file.path === activePath ? { ...file, content: code } : file);
-      const modelPrompt = buildOwnModelTaskPrompt({ task: prompt.trim(), projectName: project, mode, files: currentFiles, activePath });
-      const result = await generateWithBrowserModel(browserModel, modelPrompt, modelTokens);
-      const output = result.text || (result.stopReason === "eos" ? "(Model ne pehle token par EOS return kiya; koi code generate nahi hua.)" : "(Model ne koi text output nahi diya.)");
-      const outputFile = { ...createOwnModelOutputFile(output), name: "model-output.md", language: "markdown" };
-      setFiles(old => [...old.filter(file => file.path !== outputFile.path), outputFile]);
-      setActivePath(outputFile.path); setCode(outputFile.content); setMode("modify");
-      setChatMessages(old => [...old, { role: "user", text: prompt.trim() }, { role: "assistant", text: output }]);
-      setAiReply(result.generatedTokens === 0
-        ? "Model generation EOS par foran ruk gayi · 0 tokens · " + result.elapsedMs + " ms. Koi code generate nahi hua; current checkpoint ko mazeed training aur benchmark verification chahiye."
-        : "Own-model draft generated · " + result.generatedTokens + " tokens · " + result.elapsedMs + " ms · " + result.tokensPerSecond + " tokens/sec · stop=" + result.stopReason + ". Draft model-output.md mein alag save hai; source file automatically change nahi hui. Raw output ko review karein; code quality certified nahi.");
+      const initialFiles = mode === "modify" ? currentFiles.map(file => ({ path: file.path, content: file.content })) : [];
+      const result = await generateProjectInChunks(
+        prompt.trim(),
+        async (chunkPrompt, maxTokens) => {
+          const generated = await generateWithBrowserModel(browserModel, chunkPrompt, maxTokens);
+          if (!generated.text.trim()) throw new Error("Model returned an empty chunk; generation stopped safely.");
+          return generated.text;
+        },
+        {
+          mode: generationMode,
+          initialFiles,
+          onProgress: progress => setAiReply(
+            "Phase 6 generation · calls " + progress.calls +
+            " · files " + progress.files +
+            " · substantive lines " + progress.substantiveLines +
+            (progress.done ? " · target reached" : " · continuing…")
+          ),
+        },
+      );
+      const generatedFiles = result.files.map(file => ({
+        name: file.path.split("/").pop() || file.path,
+        path: file.path,
+        language: languageFor(file.path),
+        content: file.content,
+      }));
+      validateProjectFiles(generatedFiles);
+      const nextFiles = mode === "modify"
+        ? generatedFiles
+        : [...currentFiles.filter(file => !generatedFiles.some(item => item.path === file.path)), ...generatedFiles];
+      setFiles(nextFiles);
+      setActivePath(generatedFiles[0]?.path || nextFiles[0]?.path || "");
+      setCode(generatedFiles[0]?.content || nextFiles[0]?.content || "");
+      setMode("modify");
+      const summary = "Phase 6 " + generationMode + " draft generated · " +
+        result.progress.files + " files · " + result.progress.substantiveLines +
+        " substantive lines · " + result.progress.calls + " model calls · repeated-line ratio " +
+        result.repeatedLineRatio.toFixed(3) +
+        ". Static and execution-backed project verification is still required; generation alone is not a pass.";
+      setChatMessages(old => [...old, { role: "user", text: prompt.trim() }, { role: "assistant", text: summary }]);
+      setAiReply(summary);
     } catch (error) {
-      setAiReply(error instanceof Error ? error.message : "Local model inference fail ho gaya.");
+      setAiReply(error instanceof Error ? error.message : "Local multi-file generation fail ho gayi.");
     } finally { setModelBusy(false); }
   }
   function analyzeCurrentPrompt() {
@@ -299,6 +331,10 @@ export default function App() {
             <div className="prompt-controls own-model-controls">
               <span className="model-bundle-label">Built-in own model · automatic load</span>
               <span className="muted">{modelStatus}</span>
+              <label htmlFor="phase6-mode">Phase 6</label>
+              <select id="phase6-mode" value={generationMode} onChange={event => setGenerationMode(event.target.value as "multi-file" | "long-code")} disabled={modelBusy}>
+                <option value="multi-file">Multi-file project</option><option value="long-code">Long code · 5,001+ lines</option>
+              </select>
               <label htmlFor="model-token-limit">Tokens</label>
               <select id="model-token-limit" value={modelTokens} onChange={event => setModelTokens(Number(event.target.value))} disabled={modelBusy}>
                 <option value={16}>16</option><option value={32}>32</option><option value={64}>64</option><option value={128}>128</option><option value={256}>256</option>
