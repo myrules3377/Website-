@@ -241,7 +241,7 @@ def main() -> int:
     temporary_checkpoint.replace(checkpoint)
     digest = hashlib.sha256(checkpoint.read_bytes()).hexdigest()
     manifest = {
-        "format_version": 1,
+        "format_version": 2,
         "model_name": "MY OWN Coding Model — starter checkpoint",
         "architecture": model.config["architecture"],
         "model_config": model.config,
