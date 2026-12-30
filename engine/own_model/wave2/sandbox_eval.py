@@ -13,7 +13,7 @@ def run(files,language="python",timeout=20):
   root=Path(d)
   for name,content in files.items():
    dest=root/name;dest.parent.mkdir(parents=True,exist_ok=True);dest.write_text(content,encoding="utf-8")
-  if language=="python": cmd=["python","-I","-m","pytest","-q"]
+  if language=="python": cmd=["python","-I","-m","unittest","discover","-v"]
   elif language=="javascript": cmd=["node","--test"]
   else: raise ValueError("only python/javascript test harnesses are enabled")
   image="python:3.11-slim" if language=="python" else "node:22-alpine"
