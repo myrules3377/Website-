@@ -104,3 +104,16 @@ def test_explicit_arithmetic_supports_roman_urdu_and_urdu_prefixes():
 def test_explicit_arithmetic_rejects_non_arithmetic_code_injection():
     result = solve_structured_reasoning("calculate: __import__('os').system('echo unsafe')")
     assert result is None
+
+
+def test_transitive_deduction_accepts_a_and_an_articles():
+    a_case = solve_structured_reasoning(
+        "Every cedar is a tree. Every tree is a plant. Noor is a cedar. "
+        "Which category is guaranteed for Noor?"
+    )
+    an_case = solve_structured_reasoning(
+        "Every violinist is a musician. Every musician is an artist. Amina is a violinist. "
+        "Which category is guaranteed for Amina?"
+    )
+    assert a_case is not None and a_case["answer"] == "plant"
+    assert an_case is not None and an_case["answer"] == "artist"
