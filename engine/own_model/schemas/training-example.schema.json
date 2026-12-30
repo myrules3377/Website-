@@ -1,0 +1,131 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MY OWN AI Studio training record",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "task_type",
+    "locale",
+    "prompt",
+    "completion",
+    "source",
+    "license",
+    "split",
+    "safety"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "task_type": {
+      "enum": [
+        "instruction",
+        "reasoning",
+        "code_generation",
+        "debugging",
+        "architecture",
+        "defensive_security",
+        "network_diagnostics",
+        "mobile_development"
+      ]
+    },
+    "locale": {
+      "enum": [
+        "en",
+        "ur",
+        "roman-ur",
+        "mixed",
+        "code"
+      ]
+    },
+    "prompt": {
+      "type": "string",
+      "minLength": 1
+    },
+    "completion": {
+      "type": "string",
+      "minLength": 1
+    },
+    "reasoning_summary": {
+      "type": "string",
+      "description": "Concise auditable steps only; not hidden private chain-of-thought."
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "path",
+          "language",
+          "content"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "language": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "source": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source_url": {
+      "type": "string",
+      "format": "uri"
+    },
+    "attribution": {
+      "type": "string"
+    },
+    "license": {
+      "type": "string",
+      "minLength": 1
+    },
+    "license_evidence": {
+      "type": "string"
+    },
+    "split": {
+      "enum": [
+        "train",
+        "validation",
+        "test"
+      ]
+    },
+    "content_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "safety": {
+      "type": "object",
+      "required": [
+        "authorization_scope",
+        "secrets_scrubbed"
+      ],
+      "properties": {
+        "authorization_scope": {
+          "enum": [
+            "defensive_only",
+            "public_documentation",
+            "owned_lab",
+            "not_applicable"
+          ]
+        },
+        "secrets_scrubbed": {
+          "type": "boolean"
+        },
+        "hazardous_payload_removed": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}
