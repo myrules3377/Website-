@@ -18,13 +18,18 @@ This folder contains the project-owned, from-scratch decoder-only Transformer. I
 
 Use original text or material whose licence explicitly permits your intended training use. Each JSONL record must include non-empty `text`, `source` and `license` fields. The source/licence fields are declarations supplied with the data; this tool cannot independently verify copyright ownership or the truth of a licence claim.
 
-Prepare deterministic, deduplicated, secret-scanned splits:
+Prepare deterministic, deduplicated, secret-scanned splits. For a production-candidate gate, require at least 10,000 unique records and at least 100 records each for Urdu-script, Roman Urdu and programming code (the current bundled seed does not meet these thresholds):
 
 ```bash
 cd engine
 python -m own_model.prepare_dataset \
   --input own_model/curriculum/multilingual_foundations.jsonl \
-  --output data/multilingual-foundations
+  --output data/multilingual-foundations \
+  --min-records 10000 \
+  --required-language urdu-script \
+  --required-language roman-urdu \
+  --required-language programming-code \
+  --min-language-count 100
 ```
 
 Inspect `data/multilingual-foundations/dataset-report.json`. Do not train when any required split is empty, the corpus is too small, category coverage is poor, or provenance is uncertain. The bundled project-authored curriculum is a starter corpus, not a large foundation-model dataset.
@@ -52,7 +57,7 @@ python -m own_model.train \
   --dataset-source "Document the actual project dataset and its licence"
 ```
 
-BPE is trained only from the training split and its exact merge table is saved in the manifest. Keep the same training data, tokenizer and model dimensions when resuming. The trainer refuses a changed training-data hash or tokenizer fingerprint. A legacy V1 checkpoint can be resumed with `--position-encoding learned_absolute` and its original dimensions.
+BPE is trained only from the training split and its exact merge table is saved in the manifest. Keep the same training data, tokenizer and model dimensions when resuming. The trainer refuses a changed training-data hash or tokenizer fingerprint. A legacy V1 checkpoint can be resumed by explicitly choosing its original architecture settings, for example `--position-encoding learned_absolute --kv-heads 4 --normalization pre_layer_norm --feed-forward-type gelu` when it was trained with four attention heads. Legacy V2 checkpoints require their original RoPE/LayerNorm/GELU architecture settings and original head counts.
 
 ## 3. Evaluate on untouched test data
 
