@@ -48,5 +48,5 @@ def check(train_path,eval_path,threshold=.80,ngram=8):
 
 def main():
  p=argparse.ArgumentParser();p.add_argument("--train",required=True);p.add_argument("--eval",required=True);p.add_argument("--output",required=True);p.add_argument("--threshold",type=float,default=.8)
- a=p.parse_args();r=check(a.train,a.eval,a.threshold);Path(a.output).write_text(json.dumps(r,indent=2)+"\n");print(json.dumps({k:v for k,v in r.items() if k!="results"}));return 0 if r["passed"] else 1
+ a=p.parse_args();r=check(a.train,a.eval,a.threshold);out=Path(a.output);out.parent.mkdir(parents=True,exist_ok=True);out.write_text(json.dumps(r,indent=2)+"\n");print(json.dumps({k:v for k,v in r.items() if k!="results"}));return 0 if r["passed"] else 1
 if __name__=="__main__":raise SystemExit(main())
