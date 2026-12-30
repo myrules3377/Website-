@@ -128,8 +128,8 @@ def collect(output: Path, train_target: int = 100000, validation_target: int = 1
     }
     for split, items in rows.items():
         path = output / f"{split}.jsonl"
-        path.write_text("".join(json.dumps(x, ensure_ascii=False) + "\\n" for x in items), encoding="utf-8")
-    (output / "collection-report.json").write_text(json.dumps(report, indent=2) + "\\n", encoding="utf-8")
+        path.write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in items), encoding="utf-8")
+    (output / "collection-report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     return report
 
 def main():
