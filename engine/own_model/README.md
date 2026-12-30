@@ -43,6 +43,9 @@ python -m own_model.train \
   --width 128 \
   --layers 4 \
   --heads 4 \
+  --kv-heads 2 \
+  --normalization rms_norm \
+  --feed-forward-type swiglu \
   --tokenizer-type bpe \
   --tokenizer-merges 1000 \
   --position-encoding rope \
@@ -117,4 +120,4 @@ Phase 1 must not be called fully complete until all of the following are indepen
 4. Repeated independent verification on fresh, non-overlapping task sets.
 5. Measured target-device offline latency, peak RAM and quantized-model quality.
 
-RoPE removes the learned-position table limit, but it does not guarantee that a model trained on short sequences understands long documents. Long-context quality must be trained and measured at the lengths being claimed. Checkpoint integrity hashes do not measure model intelligence.
+V3 GQA reduces cached key/value heads compared with full multi-head attention; RMSNorm and SwiGLU provide more modern normalization and feed-forward blocks. RoPE removes the learned-position table limit, but it does not guarantee that a model trained on short sequences understands long documents. Long-context quality must be trained and measured at the lengths being claimed. Checkpoint integrity hashes do not measure model intelligence.
