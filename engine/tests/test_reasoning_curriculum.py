@@ -14,7 +14,7 @@ def test_reasoning_corpus_is_deterministic_balanced_and_has_disjoint_splits(tmp_
     report1 = build_corpus(first, per_category=30, seed=12345)
     report2 = build_corpus(second, per_category=30, seed=12345)
     assert report1 == report2
-    assert report1["total"] == 180
+    assert report1["total"] == 210
     train, validation, test = (_read(first / name) for name in ("train.jsonl", "validation.jsonl", "test.jsonl"))
     assert len(train) + len(validation) + len(test) == 180
     hashes = [{row["text"] for row in rows} for rows in (train, validation, test)]
@@ -25,7 +25,7 @@ def test_reasoning_corpus_is_deterministic_balanced_and_has_disjoint_splits(tmp_
     assert {row["category"] for row in train + validation + test} == {
         "multi-step-arithmetic-en", "multi-step-arithmetic-roman-urdu",
         "multi-step-arithmetic-urdu", "transitive-deduction",
-        "ordering-constraints", "python-code-tracing",
+        "ordering-constraints", "python-code-tracing", "conditional-logic",
     }
 
 
