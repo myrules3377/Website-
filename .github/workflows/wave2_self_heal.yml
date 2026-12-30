@@ -39,6 +39,7 @@ jobs:
           python -m compileall -q engine/own_model/wave2
           python -m unittest own_model.wave2.test_wave2 -v
           python -m unittest own_model.wave2.test_corpus_gate -v
+          python -m unittest own_model.wave2.test_collect_codesearchnet -v
       - name: No stub markers
         run: |
           if grep -RInE 'TODO|FIXME|^[[:space:]]*pass([[:space:]]|$)|^[[:space:]]*\.\.\.[[:space:]]*$' engine/own_model/wave2 --include='*.py' --exclude='sandbox_eval.py'; then
@@ -90,3 +91,45 @@ jobs:
           name: corpus-audit
           path: artifacts/
           if-no-files-found: ignore
+
+  bootstrap-corpus:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install pinned dataset reader
+        run: python -m pip install "datasets==3.3.2" "pyarrow==19.0.1"
+      - name: Collect 100k MIT candidate records plus independent evaluation splits
+        env:
+          PYTHONPATH: engine
+        run: |
+          python -m own_model.wave2.collect_codesearchnet --output data/wave2/bootstrap
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path("data/wave2/bootstrap")
+          report = json.loads((root / "collection-report.json").read_text())
+          assert report["collected"] == {"train": 100000, "validation": 10000, "test": 10000}, report
+          hashes = {}
+          for split in ("train", "validation", "test"):
+              rows = [json.loads(line) for line in (root / f"{split}.jsonl").read_text().splitlines() if line.strip()]
+              assert len(rows) == len({r["content_sha256"] for r in rows}), f"duplicates in {split}"
+              hashes[split] = {r["content_sha256"] for r in rows}
+              assert all(r["rights_review"]["status"] == "pending_manual_review" for r in rows)
+          assert not (hashes["train"] & hashes["validation"])
+          assert not (hashes["train"] & hashes["test"])
+          assert not (hashes["validation"] & hashes["test"])
+          print("BOOTSTRAP_COLLECTION_VERIFIED: 100000 train + 10000 validation + 10000 test")
+          print("Training remains blocked pending human rights/privacy review.")
+          PY
+      - name: Upload bootstrap corpus artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: codesearchnet-mit-bootstrap-120k
+          path: data/wave2/bootstrap/
+          if-no-files-found: error
+          retention-days: 30
