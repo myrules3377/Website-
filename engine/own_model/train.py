@@ -123,7 +123,7 @@ def main() -> int:
         "--gradient-accumulation-steps", type=int, default=1,
         help="Accumulate gradients across micro-batches to increase effective batch size with lower peak memory.",
     )
-    parser.add_argument("--context", type=int, default=128)
+    parser.add_argument("--context", type=int, default=512)
     parser.add_argument("--width", type=int, default=128)
     parser.add_argument("--layers", type=int, default=4)
     parser.add_argument("--heads", type=int, default=4)
@@ -134,6 +134,8 @@ def main() -> int:
                         help="Use lossless UTF-8 byte tokens or train a corpus-specific byte-level BPE vocabulary.")
     parser.add_argument("--tokenizer-merges", type=int, default=1000,
                         help="Maximum BPE merges when --tokenizer-type=bpe.")
+    parser.add_argument("--position-encoding", choices=["rope", "learned_absolute"], default="rope",
+                        help="RoPE is the default scalable positional method; learned_absolute is for legacy checkpoint compatibility.")
     parser.add_argument("--dataset-source", required=True, help="Human-readable provenance/licence note")
     args = parser.parse_args()
     if min(args.steps, args.batch_size, args.context, args.width, args.layers, args.heads, args.gradient_accumulation_steps) <= 0:
@@ -159,6 +161,7 @@ def main() -> int:
     model = SmallCausalLM(
         vocab_size=tokenizer.vocab_size, context_length=args.context,
         width=args.width, layers=args.layers, heads=args.heads,
+        position_encoding=args.position_encoding,
     ).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate)
     training_data_sha256 = file_sha256(args.data)
