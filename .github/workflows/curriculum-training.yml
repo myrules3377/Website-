@@ -2,7 +2,7 @@ name: Curriculum Model Training Experiment
 
 on:
   push:
-    branches: [main]
+    branches: [main, fix/phase5-diverse-coding-drafts]
     paths:
       - "engine/own_model/curriculum/**"
       - "engine/own_model/train.py"
