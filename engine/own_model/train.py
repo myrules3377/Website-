@@ -442,7 +442,7 @@ def main() -> int:
         )
         if step == 1 or step % max(1, args.steps // 20) == 0:
             effective_batch = args.batch_size * args.gradient_accumulation_steps
-            print(f"step={step}/{args.steps} loss={mean_loss:.4f} effective_batch={effective_batch} device={device}")
+            print(f"step={step}/{starting_step + args.steps} loss={mean_loss:.4f} effective_batch={effective_batch} device={device}")
 
     validation = measure_instruction_validation_loss(validation_records, model, tokenizer, device)
     args.output.mkdir(parents=True, exist_ok=True)
