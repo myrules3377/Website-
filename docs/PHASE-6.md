@@ -2,7 +2,7 @@
 
 ## Status
 
-**IN PROGRESS — not accepted and not complete.** Safe static project validation and CI smoke coverage have now been added; actual-checkpoint acceptance remains pending. This document records the initial repository audit and defines the two Phase 6 acceptance tests. A green unit-test suite alone is not sufficient: both tests must run against the actual owned-model checkpoint and produce inspectable artifacts.
+**IN PROGRESS — not accepted and not complete.** Safe static project validation, a single-checkpoint selection step, and CI smoke coverage have been added; actual-checkpoint acceptance remains pending. A green unit-test suite alone is not sufficient: both tests must run against the one selected owned-model checkpoint and produce inspectable artifacts.
 
 ## Scope (exactly two new acceptance tests)
 
@@ -34,14 +34,14 @@ Phase 5's five-task and four-task semantic acceptance gates must remain unchange
 
 ## Known technical risks / blockers
 
-- The current checkpoint's small random-initialized architecture and earlier weak coding results are not evidence of the ability to pass either Phase 6 test.
+- The current model is a small architecture (141,056 parameters) with earlier weak coding results; it is not presumed capable of passing either Phase 6 test. The manifest's `training_origin: random_initialization` records how training began; it does not by itself prove that no optimizer training occurred.
 - The checkpoint context window and 256-token maximum request cap create a substantial orchestration burden for large projects. The continuation protocol must be measured; it must not pretend the model can reliably maintain thousands of lines of global context.
 - GitHub-hosted CI can validate the browser and CPU workflow, but cannot prove performance on the user's Android device.
 - GitHub Pages is static hosting. All inference must remain in the supported browser runtime.
 
 ## Acceptance evidence required
 
-- Machine-readable reports for each independent checkpoint and each of the two Phase 6 tests.
+- One machine-readable checkpoint-selection report, one inference report, and machine-readable reports for each of the two Phase 6 tests.
 - Multi-file report: generated file manifest, hashes, cross-file checks, defect/repair trace, test command outputs, and final pass/fail.
 - Long-code report: per-file substantive line counts, total count greater than 5,000, duplicate/filler analysis, syntax/dependency checks, test outputs, and final pass/fail.
 - Full frontend typecheck, unit tests, production build, and backend pytest suite.
@@ -50,4 +50,4 @@ Phase 5's five-task and four-task semantic acceptance gates must remain unchange
 
 ## Initial audit conclusion
 
-Phase 6 is authorized and its work branch has been created from the Phase 5 verification head. The first structured chunk-generation path, explicit file replacement, bounded format retries, structural-diagnostic repair loop, and unit tests have been added to the branch. Real-checkpoint capability evidence, project-level validation, CI success on the latest commit, and integration/deployment checks are still pending. No Phase 6 acceptance result is claimed at this stage.
+Phase 6 is authorized and its work branch has been created from the Phase 5 verification head. The first structured chunk-generation path, explicit file replacement, bounded format retries, structural-diagnostic repair loop, static validator, and checkpoint selector have been added to the branch. The source artifact currently contains two distinct checkpoint weight files with the same architecture, tokenizer fingerprint, and recorded 6,000-step count; their checkpoint hashes differ. This does not establish that they share optimizer-state lineage. CI now requires matching model configuration, tokenizer, training-data fingerprint, and validation-data fingerprint, then selects exactly one checkpoint by the lowest held-out completion cross-entropy. Only that one selected checkpoint is used for Phase 6 inference. Real-checkpoint capability evidence, project-level validation, CI success on the latest commit, and integration/deployment checks are still pending. No Phase 6 acceptance result is claimed at this stage.
