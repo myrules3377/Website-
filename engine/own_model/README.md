@@ -10,6 +10,7 @@ This folder contains the project-owned, from-scratch decoder-only Transformer. I
 - KV-cache for incremental generation, with a rolling context window to bound cache memory.
 - Lossless UTF-8 byte tokenizer and optional corpus-trained byte-level BPE tokenizer with merge-table serialization.
 - Checkpoint SHA-256 validation, optimizer-state resume, Python/CPU/CUDA RNG-state restoration, training-dataset and tokenizer fingerprints.
+- Main training loop uses completion-only supervised fine-tuning when records include a prompt/completion boundary; prompt and padding labels are masked with the standard ignore index. Validation scores completion tokens only. Records without an instruction boundary retain next-token language-model training.
 - Training and held-out validation records require per-record `source` and `license` declarations.
 - A deterministic 7-category reasoning curriculum generator: multi-step arithmetic in English/Urdu/Roman Urdu, transitive deduction, conditional logic, ordering constraints and Python code tracing. Every generated benchmark task has an exact expected answer.
 - Two inference modes in the existing Studio: Fast greedy decoding and Deep reasoning. Deep first tries deterministic, auditable local solvers for the supported arithmetic expressions (English, Roman Urdu and Urdu prefixes), conditional-logic, transitive-deduction, ordering and restricted Python-tracing patterns. Unknown prompts fall back to two-pass model draft/review; the draft remains internal to the endpoint.
