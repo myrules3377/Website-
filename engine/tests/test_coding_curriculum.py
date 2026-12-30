@@ -39,7 +39,7 @@ def test_benchmark_adjacent_html_and_css_examples_are_not_prompt_leaks():
     html = [row for row in rows if row["language"] == "html" and "<li>Apple</li>" in row["text"]]
     css = [row for row in rows if row["language"] == "css" and row["prompt"].startswith(("/* Write CSS for .panel using", "/* Set .panel padding", "/* Add 16px padding"))]
     assert len(html) == 83
-    assert len(css) == 3
+    assert len(css) == 7
     benchmark_prompts = {
         "<!-- Create an HTML unordered list with two items: Apple and Mango. -->",
         "/* Create a .panel CSS rule with 16px padding and a 1px solid border. */",
