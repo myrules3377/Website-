@@ -572,7 +572,7 @@ def test_owned_model_deep_mode_uses_verified_arithmetic_tool_without_checkpoint(
     assert response.status_code == 200
     data = response.json()
     assert data["tool_verified"] is True
-    assert data["reasoning_category"] == "arithmetic-en"
+    assert data["tool_category"] == "arithmetic-en"
     assert data["reasoning_passes"] == 0
     assert data["output"].endswith("Final answer: 319")
     assert data["model_name"] == "MY OWN · Verified Local Reasoning Tools"
