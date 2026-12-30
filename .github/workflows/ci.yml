@@ -37,7 +37,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Install CPU training dependency and test runner
+      - name: Install CPU PyTorch and test runner
         run: |
           python -m pip install --upgrade pip
           python -m pip install pytest
@@ -60,6 +60,17 @@ jobs:
           for model_dir in "${model_dirs[@]}"; do
             python -m own_model.audit_checkpoint --model-dir "$model_dir"
           done
-      - name: Verify checkpoint audit tests
+      - name: Test checkpoint audit and inference runtime
         working-directory: engine
-        run: PYTHONPATH=. pytest -q tests/test_checkpoint_audit.py
+        run: PYTHONPATH=. pytest -q tests/test_checkpoint_audit.py tests/test_inference.py
+      - name: Run real inference against both original checkpoints
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t model_dirs < <(find /tmp/run59-model -name model-manifest.json -print | sed 's#/model-manifest.json$##' | sort)
+          for index in "${!model_dirs[@]}"; do
+            output="/tmp/inference-pass-${index}.json"
+            python -m own_model.inference_cli --model-dir "${model_dirs[$index]}" --prompt "Write a Python function that adds two numbers." --max-new-tokens 8 > "$output"
+            python -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["status"] == "ok"; assert d["checkpoint_audit"] == "passed"; assert d["training_origin"] == "random_initialization"; assert d["generated_tokens"] <= d["max_new_tokens"]; print("real-checkpoint-inference=PASS", d["architecture"], d["generated_tokens"])' "$output"
+          done
