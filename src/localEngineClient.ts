@@ -17,6 +17,9 @@ export type OwnModelResult = {
   training_steps?: number;
   reasoning_mode?: "fast" | "deep";
   reasoning_passes?: number;
+  reasoning_method?: string;
+  tool_verified?: boolean;
+  tool_category?: string | null;
   output: string;
   warning: string;
 };
