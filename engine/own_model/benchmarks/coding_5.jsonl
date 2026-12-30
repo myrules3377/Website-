@@ -1,5 +1,5 @@
 {"prompt":"# Complete this Python function: clamp(value, low, high) returns value bounded by low and high.\n","language":"python","locale":"code","category":"coding","expected_contains":["def clamp(","return","low","high","value"]}
 {"prompt":"// Complete this JavaScript function: formatGreeting(name) returns the text Hi followed by name.\n","language":"javascript","locale":"code","category":"coding","expected_contains":["function formatGreeting(name)","return","Hi","name"]}
-{"prompt":"<!-- Create an HTML unordered list with two items: Apple and Mango. -->\n","language":"text","locale":"code","category":"coding","expected_contains":["<ul>","<li>Apple</li>","<li>Mango</li>"]}
-{"prompt":"/* Create a .panel CSS rule with 16px padding and a 1px solid border. */\n","language":"text","locale":"code","category":"coding","expected_contains":[".panel {","padding: 16px","border: 1px solid"]}
+{"prompt":"<!-- Create an HTML unordered list with two items: Apple and Mango. -->\n","language":"html","locale":"code","category":"coding","expected_contains":["<ul>","<li>Apple</li>","<li>Mango</li>"]}
+{"prompt":"/* Create a .panel CSS rule with 16px padding and a 1px solid border. */\n","language":"css","locale":"code","category":"coding","expected_contains":[".panel {","padding: 16px","border: 1px solid"]}
 {"prompt":"# Complete this Python function: is_positive(value) returns True only when value is greater than zero.\n","language":"python","locale":"code","category":"coding","expected_contains":["def is_positive(","return","value","0"]}
