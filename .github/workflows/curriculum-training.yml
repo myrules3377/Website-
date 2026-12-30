@@ -79,8 +79,10 @@ jobs:
             --data artifacts/curriculum/train.jsonl \
             --validation-data artifacts/curriculum/validation.jsonl \
             --output artifacts/curriculum-model-pass-1 \
-            --steps 40 --batch-size 2 --context 64 \
-            --width 32 --layers 1 --heads 2 \
+            --steps 150 --batch-size 2 --gradient-accumulation-steps 2 --context 128 \
+            --width 64 --layers 2 --heads 4 \
+            --tokenizer-type bpe --tokenizer-merges 500 \
+            --position-encoding rope \
             --learning-rate 0.001 --seed 42 --device cpu \
             --dataset-source "Project-authored multilingual programming and defensive cybersecurity curriculum; see per-record source/license metadata."
       - name: Verify pass 1 checkpoint and evaluate held-out test data
@@ -116,7 +118,7 @@ jobs:
           from own_model.inference import load_owned_model, generate_text
           model, tokenizer, manifest = load_owned_model(Path("artifacts/curriculum-model-pass-2"), "cpu")
           assert manifest["training_origin"] == "random_initialization"
-          assert manifest["training"]["steps"] == 40
+          assert manifest["training"]["steps"] == 150
           result = generate_text(model, tokenizer, "Python: x = 10", max_new_tokens=12, temperature=0.8)
           assert result.startswith("Python: x = 10")
           print("CURRICULUM_TRAINING_PASS_2_OK")
@@ -138,6 +140,8 @@ jobs:
           EOF
           PYTHONPATH=engine python -m own_model.benchmark --model-dir artifacts/curriculum-model-pass-1 --tasks /tmp/coding-benchmark.jsonl --max-new-tokens 12 --output artifacts/curriculum-model-pass-1/benchmark.json
           PYTHONPATH=engine python -m own_model.benchmark --model-dir artifacts/curriculum-model-pass-2 --tasks /tmp/coding-benchmark.jsonl --max-new-tokens 12 --output artifacts/curriculum-model-pass-2/benchmark.json
+          PYTHONPATH=engine python -m own_model.benchmark --model-dir artifacts/curriculum-model-pass-1 --tasks engine/own_model/benchmarks/multilingual_reasoning.jsonl --max-new-tokens 16 --output artifacts/curriculum-model-pass-1/multilingual-reasoning.json
+          PYTHONPATH=engine python -m own_model.benchmark --model-dir artifacts/curriculum-model-pass-2 --tasks engine/own_model/benchmarks/multilingual_reasoning.jsonl --max-new-tokens 16 --output artifacts/curriculum-model-pass-2/multilingual-reasoning.json
       - name: Upload curriculum reports and checkpoints
         uses: actions/upload-artifact@v4
         with:
