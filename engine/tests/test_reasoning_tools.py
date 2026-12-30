@@ -57,3 +57,38 @@ def test_reasoning_tool_benchmark_reports_exact_heldout_coverage(tmp_path):
     assert report["tool_coverage"] == 1.0
     assert report["exact_accuracy_over_all_tasks"] == 1.0
     assert len(report["by_category"]) == 7
+
+
+def test_explicit_math_expression_solver_respects_precedence_and_parentheses():
+    result = solve_structured_reasoning("What is (17 + 25) * 2 - 5?")
+    assert result is not None
+    assert result["category"] == "arithmetic-expression"
+    assert result["answer"] == "79"
+    assert result["verified"] is True
+
+
+def test_explicit_math_expression_supports_exact_fraction_answers():
+    result = solve_structured_reasoning("Calculate 1 / 3.")
+    assert result is not None
+    assert result["answer"] == "1/3"
+
+
+def test_explicit_math_parser_refuses_code_and_unsupported_operators():
+    assert solve_structured_reasoning("What is __import__('os').system('id')?") is None
+    assert solve_structured_reasoning("What is 2 ** 16?") is None
+    assert solve_structured_reasoning("What is 10 / 0?") is None
+
+
+def test_transitive_deduction_refuses_mismatched_individual_or_query():
+    assert solve_structured_reasoning(
+        "Every sparrow is a bird. Every bird is an animal. "
+        "Mina is a whale. Which category is guaranteed for Mina?"
+    ) is None
+    assert solve_structured_reasoning(
+        "Every sparrow is a bird. Every bird is an animal. "
+        "Mina is a sparrow. Which category is guaranteed for Sara?"
+    ) is None
+    assert solve_structured_reasoning(
+        "Every sparrow is a bird. Every fish is a whale. "
+        "Mina is a sparrow. Which category is guaranteed for Mina?"
+    ) is None
