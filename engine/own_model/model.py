@@ -174,7 +174,7 @@ class SmallCausalLM(nn.Module):
             raise ValueError("dropout must be in the range [0, 1)")
         advanced_blocks = kv_heads < heads or normalization == "rms_norm" or feed_forward_type == "swiglu"
         architecture = (
-            "small-causal-transformer-v3-rope-gqa-rmsnorm-swiglu" if position_encoding == "rope" and advanced_blocks
+            f"small-causal-transformer-v3-{position_encoding}-gqa-rmsnorm-swiglu" if advanced_blocks
             else "small-causal-transformer-v2-rope" if position_encoding == "rope"
             else "small-causal-transformer-v1"
         )
@@ -191,7 +191,7 @@ class SmallCausalLM(nn.Module):
             TransformerBlock(width, heads, dropout, position_encoding, kv_heads,
                              normalization, feed_forward_type) for _ in range(layers)
         ])
-        self.final_norm = nn.LayerNorm(width)
+        self.final_norm = RMSNorm(width) if normalization == "rms_norm" else nn.LayerNorm(width)
         self.lm_head = nn.Linear(width, vocab_size, bias=False)
         self.lm_head.weight = self.token_embedding.weight
         self.apply(self._init_weights)
