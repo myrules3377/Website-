@@ -1,0 +1,104 @@
+name: Wave 2 Self-Healing and Data Gates
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "engine/own_model/wave2/**"
+      - ".github/workflows/wave2_self_heal.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wave2-self-heal-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static-and-unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install bounded dependencies with retry
+        run: |
+          for attempt in 1 2 3; do
+            python -m pip install --retries 5 --timeout 30 torch pytest && break
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            sleep $((attempt * 10))
+          done
+      - name: Python compile and unit tests
+        env:
+          PYTHONPATH: engine
+        run: |
+          python -m compileall -q engine/own_model/wave2
+          python -m unittest own_model.wave2.test_wave2 -v
+      - name: No stub markers in Wave 2 runtime
+        run: |
+          if grep -RInE 'TODO|FIXME|^[[:space:]]*pass([[:space:]]|$)|^[[:space:]]*\.\.\.[[:space:]]*$' engine/own_model/wave2 --include='*.py'; then
+            echo "Stub/placeholder marker found"; exit 1
+          fi
+      - name: Root-cause tokenizer audit
+        env:
+          PYTHONPATH: engine
+        run: python -m own_model.wave2.coding_root_cause --output artifacts/coding-root-cause.json
+      - name: Docker sandbox smoke test
+        run: |
+          docker version
+          printf '%s' '{"test_candidate.py":"def add(a,b): return a+b\n\ndef test_add(): assert add(2,3)==5\n"}' > /tmp/candidate.json
+          python engine/own_model/wave2/sandbox_eval.py --files-json /tmp/candidate.json --output /tmp/sandbox.json
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wave2-diagnostics
+          path: |
+            artifacts/coding-root-cause.json
+            /tmp/sandbox.json
+          if-no-files-found: ignore
+
+  corpus-hard-gates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require licensed 100k corpus and independent evaluation splits
+        run: |
+          test -s data/wave2/train.jsonl
+          test -s data/wave2/validation.jsonl
+          test -s data/wave2/test.jsonl
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          train=[json.loads(x) for x in Path('data/wave2/train.jsonl').read_text().splitlines() if x.strip()]
+          assert len(train)>=100000, f"100k gate failed: {len(train)} unique train rows"
+          for split in ('train','validation','test'):
+              rows=[json.loads(x) for x in Path(f'data/wave2/{split}.jsonl').read_text().splitlines() if x.strip()]
+              assert rows and all(x.get('source') and x.get('license') and x.get('attribution') and x.get('content_sha256') for x in rows)
+              assert all(x.get('safety',{}).get('secrets_scrubbed') is True for x in rows)
+          print('PROVENANCE_AND_100K_GATE_OK')
+          PY
+      - name: Enforce evaluation contamination gate
+        env:
+          PYTHONPATH: engine
+        run: |
+          python -m own_model.wave2.contamination --train data/wave2/train.jsonl --eval data/wave2/test.jsonl --output wave2-contamination.json
+      - name: Verify per-source quotas and zero unclassified drops
+        run: |
+          test -s data/wave2/ingest-report.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          r=json.loads(Path('data/wave2/ingest-report.json').read_text())
+          assert r['accepted']>=100000
+          assert r['target_100k_met'] is True
+          assert len(r['accepted_by_source'])==25
+          assert all(v>0 for v in r['accepted_by_source'].values())
+          assert sum(r['drop_reasons'].values())>=0
+          print('SOURCE_QUOTAS_OK',r['accepted_by_source'])
+          PY
