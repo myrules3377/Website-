@@ -8,7 +8,7 @@
 
 The original project-owned model checkpoints are present in the Run #59 artifact. Both checkpoint bundles passed the safe integrity/metadata audit. The earlier message that no original checkpoint was ready was too broad: the checkpoint files exist and are structurally valid, but the browser-only Studio currently has no installed inference runtime or model loader.
 
-The audit used PyTorch `torch.load(..., weights_only=True)`. It checked the checkpoint digest, manifest, tokenizer fingerprint, tokenizer vocabulary, architecture configuration, training-data fingerprint, tensor structure, finite floating-point weights, embedding shape, and training step.
+The first audit used PyTorch `torch.load(..., weights_only=True)` and passed 14 integrity/metadata checks for each real checkpoint. A stricter follow-up gate was then added to reconstruct the exact `SmallCausalLM` architecture and load the complete state dictionary with `strict=True`; that final real-checkpoint CI run is still pending.
 
 | Check | Pass 1 | Pass 2 |
 |---|---:|---:|
@@ -73,4 +73,4 @@ python -m own_model.audit_checkpoint --model-dir /path/to/pass-2
 
 The command emits a JSON report and exits non-zero if any required integrity or architecture check fails.
 
-**Phase 1 acceptance:** checkpoint and tokenizer metadata audit — PASS for both Run #59 checkpoints. Runtime loading/inference remains a separate future acceptance gate.
+**Phase 1 status:** real checkpoint hash/tokenizer/tensor metadata audit — PASS for both Run #59 checkpoints. The newly added strict architecture reconstruction test is awaiting the latest GitHub Actions run. Runtime inference and website integration remain later acceptance gates.
