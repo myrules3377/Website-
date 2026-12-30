@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Literal
 
 import httpx
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
@@ -349,6 +349,75 @@ async def runtime_status():
         "cpu_int8_quantization_enabled": OWN_MODEL_QUANTIZE_CPU,
         "note": "Owned-model inference loads the hash-verified checkpoint directly in this process; the compatible server field is diagnostic only.",
     }
+
+
+@app.post("/own-model/install")
+async def install_owned_model_bundle(request: Request):
+    """Install a verified ZIP bundle containing model-manifest.json and its checkpoint."""
+    raw = await request.body()
+    max_upload = 256 * 1024 * 1024
+    if not raw or len(raw) > max_upload:
+        raise HTTPException(status_code=413, detail="Model bundle must be between 1 byte and 256 MB.")
+    if not zipfile.is_zipfile(io.BytesIO(raw)):
+        raise HTTPException(status_code=400, detail="Select a ZIP model bundle containing model-manifest.json and checkpoint weights.")
+    parent = MODEL_HOME.parent
+    parent.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=".model-install-", dir=str(parent)))
+    backup = parent / (MODEL_HOME.name + ".previous")
+    try:
+        with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+            entries = archive.infolist()
+            if len(entries) > 8:
+                raise HTTPException(status_code=400, detail="Model bundle contains too many files.")
+            total = sum(item.file_size for item in entries)
+            if total > 512 * 1024 * 1024:
+                raise HTTPException(status_code=413, detail="Uncompressed model bundle exceeds 512 MB.")
+            names = set()
+            for item in entries:
+                name = item.filename.replace("\\", "/")
+                mode = (item.external_attr >> 16) & 0o170000
+                if (not name or name.startswith("/") or "/" in name or name in {".", ".."}
+                        or item.is_dir() or mode == 0o120000):
+                    raise HTTPException(status_code=400, detail="Bundle entries must be plain files at the ZIP root.")
+                if name not in {"model-manifest.json", "checkpoint.pt", "checkpoint.pth", "model.pt", "model.pth"}:
+                    raise HTTPException(status_code=400, detail="Bundle may contain only model-manifest.json and a checkpoint file.")
+                if name in names:
+                    raise HTTPException(status_code=400, detail="Bundle contains duplicate filenames.")
+                names.add(name)
+                if item.file_size > max_upload:
+                    raise HTTPException(status_code=413, detail="A model file exceeds the upload limit.")
+                (staging / name).write_bytes(archive.read(item))
+        if "model-manifest.json" not in names:
+            raise HTTPException(status_code=400, detail="Model bundle is missing model-manifest.json.")
+        manifest = json.loads((staging / "model-manifest.json").read_text(encoding="utf-8"))
+        checkpoint_name = manifest.get("checkpoint", {}).get("file")
+        if not isinstance(checkpoint_name, str) or checkpoint_name not in names or checkpoint_name == "model-manifest.json":
+            raise HTTPException(status_code=400, detail="Manifest checkpoint filename does not match a bundle file.")
+        from own_model.inference import load_owned_model
+        load_owned_model(staging, device="cpu")
+        if backup.exists():
+            shutil.rmtree(backup) if backup.is_dir() else backup.unlink()
+        if MODEL_HOME.exists():
+            os.replace(MODEL_HOME, backup)
+        try:
+            os.replace(staging, MODEL_HOME)
+        except Exception:
+            if backup.exists() and not MODEL_HOME.exists():
+                os.replace(backup, MODEL_HOME)
+            raise
+        if backup.exists():
+            shutil.rmtree(backup) if backup.is_dir() else backup.unlink()
+        _OWN_MODEL_CACHE.clear()
+        return {"installed": True, "model_name": manifest.get("model_name", "MY OWN model"),
+                "checkpoint_sha256": manifest["checkpoint"]["sha256"], "ready": True,
+                "message": "Checkpoint hash, architecture, weights and tokenizer were verified and loaded."}
+    except HTTPException:
+        raise
+    except (OSError, ValueError, KeyError, TypeError, zipfile.BadZipFile) as exc:
+        raise HTTPException(status_code=422, detail=f"Model bundle verification failed: {str(exc)[:240]}") from exc
+    finally:
+        if staging.exists():
+            shutil.rmtree(staging, ignore_errors=True)
 
 
 @app.post("/own-model/generate")
