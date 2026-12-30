@@ -12,7 +12,11 @@ from own_model.tokenizer import ByteBPETokenizer, ByteTokenizer
 def _write_checkpoint(folder, model, tokenizer, *, architecture=None):
     folder.mkdir(parents=True, exist_ok=True)
     checkpoint = folder / "checkpoint.pt"
-    torch.save({"model_state": model.state_dict(), "config": model.config}, checkpoint)
+    saved_config = dict(model.config)
+    if saved_config["architecture"] == "small-causal-transformer-v1":
+        saved_config.pop("kv_heads", None)
+        saved_config.pop("feed_forward_type", None)
+    torch.save({"model_state": model.state_dict(), "config": saved_config}, checkpoint)
     digest = hashlib.sha256(checkpoint.read_bytes()).hexdigest()
     manifest = {
         "format_version": 2,
