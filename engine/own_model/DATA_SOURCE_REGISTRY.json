@@ -1,0 +1,238 @@
+{
+  "version": 1,
+  "policy": "Deny by default. No scraping, mirroring or training unless the exact dataset/file/repository item has compatible licence evidence and attribution. API access is not a training licence.",
+  "sources": [
+    {
+      "id": 1,
+      "name": "Hugging Face Datasets",
+      "url": "https://huggingface.co/datasets",
+      "mode": "Hub API/datasets library for pinned dataset revisions",
+      "license": "Per dataset and per file; review The Stack v2, Open-R1 and MetaMathQA separately",
+      "gate": "Require dataset card, immutable revision, compatible licence, attribution; skip unknown/restricted subsets."
+    },
+    {
+      "id": 2,
+      "name": "GitHub",
+      "url": "https://github.com",
+      "mode": "GitHub REST API or clone selected repositories at commit SHA",
+      "license": "Per repository and sometimes per file; no licence means no reuse permission",
+      "gate": "Require SPDX/licence evidence and file notices; exclude secrets and unlicensed code."
+    },
+    {
+      "id": 3,
+      "name": "Stack Overflow / Stack Exchange",
+      "url": "https://stackoverflow.com",
+      "mode": "Official Stack Exchange API or data dump",
+      "license": "Content commonly CC BY-SA; verify version and attribution/share-alike duties",
+      "gate": "Preserve author, post URL, revision and licence; legal review before mixing."
+    },
+    {
+      "id": 4,
+      "name": "arXiv",
+      "url": "https://arxiv.org",
+      "mode": "OAI-PMH/API metadata; full text only when item licence permits",
+      "license": "Per paper author-selected licence; metadata does not grant full-text rights",
+      "gate": "Store arXiv ID, version and licence URI; skip unlicensed full text."
+    },
+    {
+      "id": 5,
+      "name": "LeetCode / Codeforces",
+      "url": "https://leetcode.com / https://codeforces.com",
+      "mode": "Manual links or explicitly licensed datasets only; no scraping",
+      "license": "Terms and problem/solution rights vary; public visibility is not a training grant",
+      "gate": "Exclude statements, editorials and user submissions absent written permission."
+    },
+    {
+      "id": 6,
+      "name": "Exploit Database",
+      "url": "https://www.exploit-db.com",
+      "mode": "Advisory metadata/manual review only where permitted",
+      "license": "Per record/site terms; PoC code may have separate rights",
+      "gate": "Use defensive summaries and patches; no automatic PoC ingestion."
+    },
+    {
+      "id": 7,
+      "name": "OWASP",
+      "url": "https://owasp.org",
+      "mode": "Official project downloads/repositories",
+      "license": "Per project; verify current licence and third-party content",
+      "gate": "Record project/version/licence; focus on controls and remediation."
+    },
+    {
+      "id": 8,
+      "name": "NVD / CVE Details",
+      "url": "https://nvd.nist.gov",
+      "mode": "NVD API 2.0 and official CVE JSON feeds",
+      "license": "NVD data generally public domain; CVE Details third-party content separate",
+      "gate": "Prefer official NVD; retain CVE ID, modified date, CPE/CWE/CVSS."
+    },
+    {
+      "id": 9,
+      "name": "HackTricks",
+      "url": "https://book.hacktricks.xyz",
+      "mode": "Official repository/docs after licence review",
+      "license": "Check current repository licence and third-party exclusions",
+      "gate": "Defensive hardening/detection only; preserve attribution."
+    },
+    {
+      "id": 10,
+      "name": "PortSwigger Web Security Academy",
+      "url": "https://portswigger.net/web-security",
+      "mode": "Manual reference; no bulk extraction",
+      "license": "Site terms; no blanket model-training grant assumed",
+      "gate": "Write original notes and link sources; obtain permission before copying lessons."
+    },
+    {
+      "id": 11,
+      "name": "Wireshark Documentation & Sample Captures",
+      "url": "https://www.wireshark.org",
+      "mode": "Official docs repository and individually licensed sample captures",
+      "license": "Docs, code and captures may differ",
+      "gate": "Record exact capture licence; sanitize personal data."
+    },
+    {
+      "id": 12,
+      "name": "IEEE / RFC Editor",
+      "url": "https://www.rfc-editor.org",
+      "mode": "RFC Editor text; IEEE only through licensed access",
+      "license": "RFC text follows IETF Trust provisions; IEEE standards copyrighted/licensed",
+      "gate": "Use RFC text under stated permissions; do not redistribute IEEE standards without rights."
+    },
+    {
+      "id": 13,
+      "name": "Android Developers Docs",
+      "url": "https://developer.android.com",
+      "mode": "Official docs pages and permitted samples",
+      "license": "Google docs terms; sample code may have separate terms",
+      "gate": "Record page/version and sample notices; prefer original summaries."
+    },
+    {
+      "id": 14,
+      "name": "OWASP Mobile / MASTG",
+      "url": "https://mas.owasp.org",
+      "mode": "Official MASTG repository/docs",
+      "license": "Verify current repository licence and asset notices",
+      "gate": "Mobile defensive tests, secure storage/auth/network remediation."
+    },
+    {
+      "id": 15,
+      "name": "AOSP & F-Droid",
+      "url": "https://source.android.com / https://f-droid.org",
+      "mode": "Selected Git repositories and source packages",
+      "license": "Per-module SPDX; F-Droid packages have diverse licences",
+      "gate": "Require file notices and SBOM; exclude incompatible modules/signing material."
+    },
+    {
+      "id": 16,
+      "name": "Aircrack-ng",
+      "url": "https://github.com/aircrack-ng/aircrack-ng",
+      "mode": "Selected official docs/source at pinned commit",
+      "license": "Repository licence plus file notices",
+      "gate": "Protocol parsing and defensive auditing only; exclude password cracking workflows."
+    },
+    {
+      "id": 17,
+      "name": "Scapy",
+      "url": "https://scapy.readthedocs.io",
+      "mode": "Official docs and source repository pinned to release",
+      "license": "Check source and documentation licences separately",
+      "gate": "Offline PCAP parsing and authorized lab diagnostics only."
+    },
+    {
+      "id": 18,
+      "name": "Nmap / NSE",
+      "url": "https://nmap.org/book/nse.html",
+      "mode": "Official docs/source after licence review",
+      "license": "Project licence does not automatically grant docs reuse",
+      "gate": "Defensive inventory on owned assets; exclude stealth/evasion."
+    },
+    {
+      "id": 19,
+      "name": "OpenWrt",
+      "url": "https://openwrt.org/docs/start",
+      "mode": "Official docs and selected source packages",
+      "license": "Docs/packages have different licences",
+      "gate": "Router hardening, firewall configuration and secure updates."
+    },
+    {
+      "id": 20,
+      "name": "libpcap / tcpdump / PyShark",
+      "url": "https://www.tcpdump.org / https://github.com/KimiNewt/pyshark",
+      "mode": "Official docs/source pinned to versions",
+      "license": "Per-project licence and file notices",
+      "gate": "Offline authorized capture parsing; remove credentials and personal data."
+    },
+    {
+      "id": 21,
+      "name": "MDN Web Docs",
+      "url": "https://developer.mozilla.org",
+      "mode": "MDN content repository or approved API",
+      "license": "Most prose CC BY-SA 2.5; code examples generally CC0; verify file notices",
+      "gate": "Preserve attribution/share-alike for prose; keep code licence separate."
+    },
+    {
+      "id": 22,
+      "name": "FastAPI Docs",
+      "url": "https://fastapi.tiangolo.com",
+      "mode": "Official docs repository pinned to commit",
+      "license": "Verify current docs and sample-code licence",
+      "gate": "Use permitted examples and secure API patterns."
+    },
+    {
+      "id": 23,
+      "name": "React & Next.js Docs",
+      "url": "https://react.dev / https://nextjs.org/docs",
+      "mode": "Official documentation repositories",
+      "license": "Verify current content and code-example licences",
+      "gate": "Use version-tagged API facts; avoid wholesale copying."
+    },
+    {
+      "id": 24,
+      "name": "Flutter Docs",
+      "url": "https://docs.flutter.dev",
+      "mode": "Official docs repository and samples",
+      "license": "Verify current docs and sample-code terms",
+      "gate": "Use permitted snippets; record SDK version."
+    },
+    {
+      "id": 25,
+      "name": "Linux / Termux Networking Docs",
+      "url": "https://tldp.org / https://wiki.termux.com",
+      "mode": "Official docs/repositories only",
+      "license": "Per-document and per-project licences",
+      "gate": "Socket programming and local diagnostics; exclude stealth/persistence guidance."
+    }
+  ],
+  "pipeline": {
+    "required": [
+      "canonical_url",
+      "revision_or_version",
+      "retrieved_at",
+      "content_sha256",
+      "license_spdx_or_uri",
+      "attribution",
+      "usage_decision"
+    ],
+    "secret_scrubbing": [
+      "private_keys",
+      "cloud_tokens",
+      "GitHub_tokens",
+      "passwords",
+      "cookies",
+      "authorization_headers",
+      "personal_identifiers"
+    ],
+    "dedup": [
+      "exact_sha256",
+      "normalized_sha256",
+      "MinHash_shingles"
+    ],
+    "anti_contamination": [
+      "split_by_source_and_problem_family_before_augmentation",
+      "test_set_hash_registry",
+      "no_train_test_near_duplicates",
+      "keep_benchmark_prompts_out_of_training"
+    ],
+    "security_scope": "Defensive and authorized educational content only"
+  }
+}
