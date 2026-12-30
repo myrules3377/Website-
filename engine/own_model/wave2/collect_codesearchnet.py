@@ -67,6 +67,7 @@ def collect(output: Path, train_target: int = 100000, validation_target: int = 1
     targets = {"train": train_target, "validation": validation_target, "test": test_target}
     rows = {name: [] for name in targets}
     seen = {name: set() for name in targets}
+    global_seen = set()
     dropped = 0
     ds = load_dataset(DATASET, split="train", revision=REVISION, streaming=True)
     for raw in ds:
@@ -76,10 +77,11 @@ def collect(output: Path, train_target: int = 100000, validation_target: int = 1
                 break
             continue
         record = normalize(raw, split)
-        if record is None or record["content_sha256"] in seen[split]:
+        if record is None or record["content_sha256"] in global_seen:
             dropped += 1
             continue
         seen[split].add(record["content_sha256"])
+        global_seen.add(record["content_sha256"])
         rows[split].append(record)
     report = {
         "dataset": DATASET, "revision": REVISION,
