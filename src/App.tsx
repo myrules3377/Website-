@@ -140,7 +140,10 @@ export default function App() {
     setBusy(true);
     try {
       const result = await runOwnedModel(engineUrl, prompt.trim(), reasoningMode);
-      setAiReply(result.model_name + " · " + result.architecture + " · " + (result.reasoning_mode || reasoningMode) + " reasoning (" + (result.reasoning_passes || 1) + " pass(es))" + "\n\n" + result.output + "\n\nWarning: " + result.warning);
+      setAiReply(result.model_name + " · " + result.architecture + " · " + (result.reasoning_mode || reasoningMode) + " reasoning" +
+        (result.tool_verified ? " · VERIFIED LOCAL TOOL: " + (result.tool_category || "structured reasoning") :
+          " · " + (result.reasoning_passes || 1) + " model pass(es)") +
+        "\n\n" + result.output + "\n\nWarning: " + result.warning);
       setChatMessages(old => [...old, { role: "user", text: prompt.trim() }, { role: "assistant", text: result.output }]);
     } catch (error) {
       setAiReply(error instanceof Error ? error.message : "Original model inference unavailable.");
