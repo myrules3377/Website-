@@ -9,7 +9,7 @@ async function digest(bytes: Uint8Array): Promise<string> {
 
 async function fixtureFile(options: { corruptHash?: boolean; architecture?: string } = {}): Promise<Blob & { name: string }> {
   const config = { vocab_size: 259, context_length: 16, width: 8, layers: 1, heads: 2, kv_heads: 1,
-    dropout: 0, position_encoding: "rope", normalization: "rms_norm", feed_forward_type: "swiglu",
+    dropout: 0, position_encoding: "rope", normalization: "rms_norm", feed_forward_type: "swiglu", architecture: "small-causal-transformer-v3-rope-gqa-rmsnorm-swiglu",
     embedding_weights_tied: true };
   const shapes: Record<string, number[]> = {
     "token_embedding.weight": [259, 8], "final_norm.weight": [8],
