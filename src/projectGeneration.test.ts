@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { countSubstantiveCodeLines, generateProjectInChunks } from "./projectGeneration";
+import { diagnoseProject } from "./projectDiagnostics";
 
 const json = (value: unknown) => JSON.stringify(value);
 
@@ -23,6 +24,29 @@ describe("Phase 6 structured project generation", () => {
     expect(result.progress.calls).toBe(2);
     expect(result.files.map(file => file.path)).toEqual(["src/app.js", "index.html"]);
     expect(prompts[1]).toContain("src/app.js");
+  });
+
+  it("feeds structural validation failures back into a repair call", async () => {
+    const prompts: string[] = [];
+    const chunks = [
+      json({ path: "index.html", action: "create", content: '<!doctype html><script src="app.js"></script>\\n', done: true }),
+      json({ path: "app.js", action: "create", content: "console.log('ready');\\n", done: true }),
+    ];
+    const result = await generateProjectInChunks(
+      "Create a two-file web project with a valid script reference.",
+      async prompt => { prompts.push(prompt); return chunks.shift()!; },
+      {
+        mode: "multi-file",
+        validateProject: files => {
+          const errors = diagnoseProject(files).filter(item => item.severity === "error");
+          return { passed: files.length >= 2 && errors.length === 0, feedback: errors.map(item => item.message).join("\\n") };
+        },
+      },
+    );
+    expect(result.progress.repairAttempts).toBe(1);
+    expect(result.progress.calls).toBe(2);
+    expect(prompts[1]).toContain("Validation feedback that must be fixed");
+    expect(result.files).toHaveLength(2);
   });
 
   it("continues long-code output until more than 5,000 substantive lines exist", async () => {
