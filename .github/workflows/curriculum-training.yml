@@ -212,12 +212,12 @@ jobs:
               if path.exists() and path.stat().st_size:
                   with path.open('rb') as current:
                       current.seek(-1, 2)
-                      needs_newline = current.read(1) != b'\\n'
+                      needs_newline = current.read(1) != b'\n'
               with path.open('a', encoding='utf-8') as output:
                   if needs_newline:
-                      output.write('\\n')
+                      output.write('\n')
                   for item in rows:
-                      output.write(json.dumps(item, ensure_ascii=False) + '\\n')
+                      output.write(json.dumps(item, ensure_ascii=False) + '\n')
           for split, rows in (('validation', coding_validation), ('test', coding_test)):
               append_jsonl(combined / f'{split}.jsonl', rows)
           train_path = combined / 'train.jsonl'
