@@ -99,6 +99,8 @@ jobs:
           assert manifest["training"]["steps"] == 14
           assert manifest["training"]["resumed_from_step"] == 12
           assert manifest["training"]["steps_this_run"] == 2
+          assert manifest["training"]["rng_state_saved"] is True
+          assert manifest["training"]["rng_state_restored"] is True
           print("RESUMABLE_TRAINING_OK")
           PY
       - name: Run held-out generation and syntax benchmark
