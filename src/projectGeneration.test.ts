@@ -38,8 +38,8 @@ describe("Phase 6 structured project generation", () => {
       {
         mode: "multi-file",
         validateProject: files => {
-          const errors = diagnoseProject(files).filter(item => item.severity === "error");
-          return { passed: files.length >= 2 && errors.length === 0, feedback: errors.map(item => item.message).join("\\n") };
+          const diagnostics = diagnoseProject(files);
+          return { passed: files.length >= 2 && diagnostics.length === 0, feedback: diagnostics.map(item => item.message).join("\n") };
         },
       },
     );
