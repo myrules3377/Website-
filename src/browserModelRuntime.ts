@@ -41,10 +41,56 @@ async function sha256(bytes: Uint8Array): Promise<string> {
   return Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2, "0")).join("");
 }
 
+function validateZipEnvelope(bytes: Uint8Array): void {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const min = Math.max(0, bytes.length - 65557);
+  let eocd = -1;
+  for (let i = bytes.length - 22; i >= min; i--) {
+    if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  }
+  assert(eocd >= 0, "Invalid ZIP: end-of-central-directory record is missing.");
+  const disk = view.getUint16(eocd + 4, true);
+  const centralDisk = view.getUint16(eocd + 6, true);
+  const entries = view.getUint16(eocd + 10, true);
+  const centralSize = view.getUint32(eocd + 12, true);
+  const centralOffset = view.getUint32(eocd + 16, true);
+  assert(disk === 0 && centralDisk === 0 && entries === 2, "ZIP must contain exactly two files on one disk.");
+  assert(centralOffset + centralSize <= eocd, "ZIP central directory is out of bounds.");
+  let cursor = centralOffset;
+  const names = new Set<string>();
+  let totalUncompressed = 0;
+  for (let index = 0; index < entries; index++) {
+    assert(cursor + 46 <= eocd && view.getUint32(cursor, true) === 0x02014b50, "Invalid ZIP central directory entry.");
+    const flags = view.getUint16(cursor + 8, true);
+    const method = view.getUint16(cursor + 10, true);
+    const compressed = view.getUint32(cursor + 20, true);
+    const uncompressed = view.getUint32(cursor + 24, true);
+    const nameLength = view.getUint16(cursor + 28, true);
+    const extraLength = view.getUint16(cursor + 30, true);
+    const commentLength = view.getUint16(cursor + 32, true);
+    const nameStart = cursor + 46;
+    const nameEnd = nameStart + nameLength;
+    assert(nameEnd + extraLength + commentLength <= eocd, "ZIP entry metadata is out of bounds.");
+    const name = new TextDecoder().decode(bytes.subarray(nameStart, nameEnd));
+    assert((flags & 1) === 0 && (method === 0 || method === 8), "Encrypted or unsupported ZIP compression is not allowed.");
+    assert(name === "model-manifest.json" || name === "weights.bin", "Unexpected file in model ZIP.");
+    assert(!names.has(name), "Duplicate file in model ZIP.");
+    assert(uncompressed <= MAX_PACKAGE_BYTES && compressed <= MAX_PACKAGE_BYTES, "ZIP entry exceeds the supported size limit.");
+    totalUncompressed += uncompressed;
+    assert(totalUncompressed <= MAX_PACKAGE_BYTES, "Uncompressed model ZIP exceeds the 64 MB safety limit.");
+    names.add(name);
+    cursor = nameEnd + extraLength + commentLength;
+  }
+  assert(cursor === centralOffset + centralSize, "ZIP central directory size is inconsistent.");
+  assert(names.has("model-manifest.json") && names.has("weights.bin"), "ZIP is missing required model files.");
+}
+
 export async function loadBrowserModel(file: Blob & { name: string }): Promise<BrowserModel> {
   assert(file.size > 0 && file.size <= MAX_PACKAGE_BYTES, "Model ZIP must be between 1 byte and 64 MB.");
   assert(file.name.toLowerCase().endsWith(".zip"), "Select the model package ZIP exported by this project.");
-  const archive = unzipSync(new Uint8Array(await file.arrayBuffer()));
+  const archiveBytes = new Uint8Array(await file.arrayBuffer());
+  validateZipEnvelope(archiveBytes);
+  const archive = unzipSync(archiveBytes);
   const manifestBytes = archive["model-manifest.json"];
   const weights = archive["weights.bin"];
   assert(manifestBytes && weights, "ZIP must contain model-manifest.json and weights.bin.");
