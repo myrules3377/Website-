@@ -240,14 +240,15 @@ async def call_local_model(messages: list[dict], timeout: float = 240) -> str:
 
 @app.get("/health")
 async def health():
-    ready = False
-    try:
-        async with httpx.AsyncClient(timeout=1.5) as client:
-            response = await client.get(f"{MODEL_URL}/models")
-            ready = response.is_success
-    except httpx.HTTPError:
-        pass
-    return {"status": "ok", "model_ready": ready, "model_endpoint": "loopback-local"}
+    # The owned checkpoint is loaded directly by PyTorch; an unrelated
+    # OpenAI-compatible server is not a prerequisite for this runtime.
+    status = await runtime_status()
+    return {
+        "status": "ok",
+        "model_ready": status["owned_model"]["ready"],
+        "generation_ready": status["generation_ready"],
+        "model_endpoint": "in-process-owned-checkpoint",
+    }
 
 
 @app.get("/engine/languages")
@@ -329,10 +330,10 @@ async def runtime_status():
             "directory": "configured-local-model-directory",
             "manifest_error": manifest_error,
         },
-        "generation_ready": owned_model_ready and server_connected,
+        "generation_ready": owned_model_ready,
         "inference_model_cached": bool(_OWN_MODEL_CACHE),
         "cpu_int8_quantization_enabled": OWN_MODEL_QUANTIZE_CPU,
-        "note": "A compatible model server alone does not prove that model weights were trained from random initialization.",
+        "note": "Owned-model inference loads the hash-verified checkpoint directly in this process; the compatible server field is diagnostic only.",
     }
 
 
