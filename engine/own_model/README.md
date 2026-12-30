@@ -108,7 +108,18 @@ python -m own_model.benchmark \
   --output models/my-own-v3/deep-reasoning-benchmark.json
 ```
 
-The benchmark only awards an exact-answer pass when the model's completion contains a matching final answer. A prompt echo or a marker copied from the prompt cannot pass. A high score on generated templates still does not prove broad reasoning intelligence.
+The model benchmark only awards an exact-answer pass when the model's completion contains a matching final answer. A prompt echo or a marker copied from the prompt cannot pass. A high score on generated templates still does not prove broad reasoning intelligence.
+
+Evaluate the deterministic Deep-mode tools separately against the held-out split:
+
+```bash
+python -m own_model.benchmark_reasoning_tools \
+  --tasks data/reasoning-curriculum/reasoning-benchmark.jsonl \
+  --output models/my-own-v3/reasoning-tools-benchmark.json \
+  --require-exact
+```
+
+This report measures task coverage and exact answers from narrow local algorithms. It must never be combined with the model-only reasoning score or presented as evidence that the Transformer learned those abilities.
 
 ## 3. Evaluate on untouched test data
 
