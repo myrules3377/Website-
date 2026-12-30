@@ -90,6 +90,32 @@ describe("Phase 6 structured project generation", () => {
     expect(result.files).toHaveLength(1);
   });
 
+  it("validates and repairs long-code output before accepting the 5,000-line target", async () => {
+    const prompts: string[] = [];
+    const broken = ["const BROKEN = true;", ...Array.from({ length: 5000 }, (_, index) => "const first" + index + " = " + index + ";")].join("\n");
+    const repaired = Array.from({ length: 5001 }, (_, index) => "const repaired" + index + " = " + index + ";").join("\n");
+    const chunks = [
+      json({ path: "src/large.js", action: "create", content: broken, done: true }),
+      json({ path: "src/large.js", action: "replace", content: repaired, done: true }),
+    ];
+    const result = await generateProjectInChunks(
+      "Generate a long JavaScript module and fix structural validation errors.",
+      async prompt => { prompts.push(prompt); return chunks.shift()!; },
+      {
+        mode: "long-code",
+        maxChunks: 3,
+        validateProject: files => ({
+          passed: files.every(file => !file.content.includes("BROKEN")),
+          feedback: "Remove the BROKEN marker from generated source.",
+        }),
+      },
+    );
+    expect(result.progress.substantiveLines).toBe(5001);
+    expect(result.progress.repairAttempts).toBe(1);
+    expect(prompts[1]).toContain("Validation feedback to fix");
+    expect(result.files[0].content).not.toContain("BROKEN");
+  });
+
   it("retries a malformed JSON chunk using explicit format feedback", async () => {
     const prompts: string[] = [];
     const chunks = [
