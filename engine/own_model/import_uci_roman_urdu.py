@@ -11,15 +11,16 @@ import hashlib
 import io
 import json
 import random
+import re
 from collections import defaultdict
 from pathlib import Path
 
 # Mask complete Pakistani mobile and landline patterns before writing public artifacts.
 PHONE_RE = re.compile("|".join([
-    r"\\(?\\+\\s*92[\\s\\-)]*\\d{2,3}[\\s\\-)]*\\d{3}[\\s\\-]*\\d{3}[\\s\\-]*\\d{2}(?!\\d)",
-    r"(?<!\\d)(?:(?:\\+|00)92|0)?3\\d{2}[ .\\-]?\\d{7}(?!\\d)",
-    r"(?<!\\d)0\\d{2,4}\\s*-\\s*\\d{6,8}(?:\\s*-\\s*\\d{1,3})?(?!\\d)",
-    r"(?<!\\d)(?:00)?(?:92|0)?3\\d{9,}(?!\\d)",
+    r"\(?\+\s*92[\s\-)]*\d{2,3}[\s\-)]*\d{3}[\s\-]*\d{3}[\s\-]*\d{2}(?!\d)",
+    r"(?<!\d)(?:(?:\+|00)92|0)?3\d{2}[ .\-]?\d{7}(?!\d)",
+    r"(?<!\d)0\d{2,4}\s*-\s*\d{6,8}(?:\s*-\s*\d{1,3})?(?!\d)",
+    r"(?<!\d)(?:00)?(?:92|0)?3\d{9,}(?!\d)",
 ]))
 
 
