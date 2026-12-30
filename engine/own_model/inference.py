@@ -161,6 +161,17 @@ def generate_deliberate_answer(model: SmallCausalLM, tokenizer, prompt: str, *,
     """
     if max_new_tokens < 16 or max_new_tokens > 512:
         raise ValueError("Deep reasoning max_new_tokens must be between 16 and 512")
+    from .reasoning_tools import solve_structured_reasoning
+    tool_result = solve_structured_reasoning(prompt)
+    if tool_result is not None:
+        return {
+            "output": tool_result["output"],
+            "reasoning_passes": 0,
+            "draft_kept_private": True,
+            "reasoning_method": tool_result["method"],
+            "tool_verified": True,
+            "tool_category": tool_result["category"],
+        }
     draft_prompt = (
         "Solve the user's task carefully. Identify the goal, relevant facts, constraints, "
         "and a short sequence of steps. Check calculations and implications before answering. "
