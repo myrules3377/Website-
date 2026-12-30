@@ -2,7 +2,7 @@
 
 ## Status
 
-**IN PROGRESS — not accepted and not complete.** This document records the initial repository audit and defines the two Phase 6 acceptance tests. A green unit-test suite alone is not sufficient: both tests must run against the actual owned-model checkpoint and produce inspectable artifacts.
+**IN PROGRESS — not accepted and not complete.** Safe static project validation and CI smoke coverage have now been added; actual-checkpoint acceptance remains pending. This document records the initial repository audit and defines the two Phase 6 acceptance tests. A green unit-test suite alone is not sufficient: both tests must run against the actual owned-model checkpoint and produce inspectable artifacts.
 
 ## Scope (exactly two new acceptance tests)
 
