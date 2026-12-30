@@ -349,6 +349,9 @@ async def generate_with_owned_model(request: OwnModelGenerateRequest):
             )
             output = deliberate["output"]
             reasoning_passes = deliberate["reasoning_passes"]
+            reasoning_method = deliberate.get("reasoning_method", "local-model-draft-review")
+            tool_verified = bool(deliberate.get("tool_verified", False))
+            tool_category = deliberate.get("tool_category")
         else:
             output = generate_text(
                 model, tokenizer, request.prompt,
@@ -356,6 +359,9 @@ async def generate_with_owned_model(request: OwnModelGenerateRequest):
                 temperature=1.0, top_k=1, do_sample=False,
             )
             reasoning_passes = 1
+            reasoning_method = "greedy-model"
+            tool_verified = False
+            tool_category = None
     except ImportError as exc:
         raise HTTPException(
             status_code=503,
@@ -371,6 +377,9 @@ async def generate_with_owned_model(request: OwnModelGenerateRequest):
         "training_steps": manifest.get("training", {}).get("steps"),
         "reasoning_mode": request.reasoning_mode,
         "reasoning_passes": reasoning_passes,
+        "reasoning_method": reasoning_method,
+        "tool_verified": tool_verified,
+        "tool_category": tool_category,
         "output": output,
         "warning": manifest.get("warning", "Evaluate model quality before relying on generated output."),
     }
