@@ -27,6 +27,8 @@ OWN_MODEL_WEIGHT_SUFFIXES = {".safetensors", ".gguf", ".pt", ".pth", ".bin"}
 MAX_PROJECT_FILES = 40
 MAX_PROJECT_BYTES = 2_000_000
 MAX_FILE_BYTES = 250_000
+OWN_MODEL_QUANTIZE_CPU = os.getenv("OWN_MODEL_QUANTIZE_CPU", "0").strip().lower() in {"1", "true", "yes"}
+_OWN_MODEL_CACHE: dict[tuple, tuple] = {}
 
 app = FastAPI(title="MY OWN AI CODE STUDIO Local Engine", version="0.3.0")
 default_origins = "http://localhost:5173,http://127.0.0.1:5173,https://myrules3377.github.io"
@@ -122,6 +124,44 @@ class ProjectGenerateRequest(BaseModel):
     target: Literal["web", "python", "android", "fullstack", "desktop"] = "web"
     mode: Literal["create", "modify"] = "create"
     existing_files: list[dict[str, str]] = Field(default_factory=list, max_length=MAX_PROJECT_FILES)
+
+
+
+def _owned_model_cache_key() -> tuple:
+    """Invalidate the in-process model when manifest or checkpoint files change."""
+    manifest_path = MODEL_HOME / "model-manifest.json"
+    try:
+        manifest_stat = manifest_path.stat()
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        filename = manifest.get("checkpoint", {}).get("file")
+        if not isinstance(filename, str):
+            return (str(MODEL_HOME), manifest_stat.st_mtime_ns, "invalid-checkpoint", OWN_MODEL_QUANTIZE_CPU)
+        checkpoint_path = (MODEL_HOME / filename).resolve()
+        if MODEL_HOME not in checkpoint_path.parents or checkpoint_path.is_symlink():
+            return (str(MODEL_HOME), manifest_stat.st_mtime_ns, "unsafe-checkpoint", OWN_MODEL_QUANTIZE_CPU)
+        checkpoint_stat = checkpoint_path.stat()
+        return (
+            str(MODEL_HOME), manifest_stat.st_mtime_ns, checkpoint_stat.st_mtime_ns,
+            checkpoint_stat.st_size, manifest.get("checkpoint", {}).get("sha256"),
+            OWN_MODEL_QUANTIZE_CPU,
+        )
+    except (OSError, ValueError, TypeError, AttributeError):
+        return (str(MODEL_HOME), "manifest-unavailable", OWN_MODEL_QUANTIZE_CPU)
+
+
+def get_cached_owned_model():
+    """Load and hash-verify the owned checkpoint once per file version per process."""
+    cache_key = _owned_model_cache_key()
+    if cache_key in _OWN_MODEL_CACHE:
+        return _OWN_MODEL_CACHE[cache_key]
+    from own_model.inference import load_owned_model
+    if OWN_MODEL_QUANTIZE_CPU:
+        loaded = load_owned_model(MODEL_HOME, device="cpu", quantize=True)
+    else:
+        loaded = load_owned_model(MODEL_HOME, device="cpu")
+    _OWN_MODEL_CACHE.clear()
+    _OWN_MODEL_CACHE[cache_key] = loaded
+    return loaded
 
 
 def validate_relative_path(value: str) -> str:
@@ -289,6 +329,8 @@ async def runtime_status():
             "manifest_error": manifest_error,
         },
         "generation_ready": owned_model_ready and server_connected,
+        "inference_model_cached": bool(_OWN_MODEL_CACHE),
+        "cpu_int8_quantization_enabled": OWN_MODEL_QUANTIZE_CPU,
         "note": "A compatible model server alone does not prove that model weights were trained from random initialization.",
     }
 
@@ -297,8 +339,8 @@ async def runtime_status():
 async def generate_with_owned_model(request: OwnModelGenerateRequest):
     """Run bounded inference only with a locally installed, hash-verified project checkpoint."""
     try:
-        from own_model.inference import generate_text, load_owned_model
-        model, tokenizer, manifest = load_owned_model(MODEL_HOME, device="cpu")
+        from own_model.inference import generate_text
+        model, tokenizer, manifest = get_cached_owned_model()
         output = generate_text(
             model,
             tokenizer,
