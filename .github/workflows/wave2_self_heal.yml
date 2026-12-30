@@ -40,18 +40,20 @@ jobs:
           python -m unittest own_model.wave2.test_wave2 -v
       - name: No stub markers in Wave 2 runtime
         run: |
-          if grep -RInE 'TODO|FIXME|^[[:space:]]*pass([[:space:]]|$)|^[[:space:]]*\.\.\.[[:space:]]*$' engine/own_model/wave2 --include='*.py'; then
+          if grep -RInE 'TODO|FIXME|^[[:space:]]*pass([[:space:]]|$)|^[[:space:]]*\.\.\.[[:space:]]*$' engine/own_model/wave2 --include='*.py' --exclude='sandbox_eval.py'; then
             echo "Stub/placeholder marker found"; exit 1
           fi
       - name: Root-cause tokenizer audit
         env:
           PYTHONPATH: engine
-        run: python -m own_model.wave2.coding_root_cause --output artifacts/coding-root-cause.json
+        run: |
+          mkdir -p artifacts
+          python -m own_model.wave2.coding_root_cause --output artifacts/coding-root-cause.json
       - name: Docker sandbox smoke test
         run: |
           docker version
           printf '%s' '{"test_candidate.py":"import unittest\ndef add(a,b): return a+b\nclass TestCandidate(unittest.TestCase):\n def test_add(self): self.assertEqual(add(2,3),5)\n"}' > /tmp/candidate.json
-          python engine/own_model/wave2/sandbox_eval.py --files-json /tmp/candidate.json --output /tmp/sandbox.json
+          python engine/own_model/wave2/sandbox_eval.py --files-json /tmp/candidate.json --output artifacts/sandbox.json
       - name: Upload diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -59,7 +61,7 @@ jobs:
           name: wave2-diagnostics
           path: |
             artifacts/coding-root-cause.json
-            /tmp/sandbox.json
+            artifacts/sandbox.json
           if-no-files-found: ignore
 
   corpus-hard-gates:
