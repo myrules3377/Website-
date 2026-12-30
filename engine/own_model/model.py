@@ -151,8 +151,8 @@ class SmallCausalLM(nn.Module):
         layers: int = 4, heads: int = 4, dropout: float = 0.1,
         position_encoding: str = "rope",
         kv_heads: int | None = None,
-        normalization: str = "pre_layer_norm",
-        feed_forward_type: str = "gelu",
+        normalization: str = "rms_norm",
+        feed_forward_type: str = "swiglu",
     ) -> None:
         super().__init__()
         if min(vocab_size, context_length, width, layers, heads) <= 0:
@@ -165,7 +165,7 @@ class SmallCausalLM(nn.Module):
             raise ValueError("normalization must be pre_layer_norm or rms_norm")
         if feed_forward_type not in {"gelu", "swiglu"}:
             raise ValueError("feed_forward_type must be gelu or swiglu")
-        kv_heads = heads if kv_heads is None else kv_heads
+        kv_heads = max(1, heads // 2) if kv_heads is None else kv_heads
         if kv_heads <= 0 or heads % kv_heads:
             raise ValueError("kv_heads must be a positive divisor of heads")
         if position_encoding == "rope" and (width // heads) % 2:
