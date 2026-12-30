@@ -53,3 +53,32 @@ def test_expected_markers_must_appear_in_generated_completion_not_prompt():
     )
     assert result["expected_markers_passed"] is False
     assert result["passed"] is False
+
+
+def test_exact_reasoning_answer_is_extracted_and_normalized():
+    from own_model.benchmark import extract_final_answer, score_output
+    completion = "Reasoning summary: 12 plus 8 equals 20.\\nFinal answer: 20."
+    assert extract_final_answer(completion) == "20."
+    result = score_output("text", completion, generated_text=completion, expected_answer="20")
+    assert result["expected_answer_passed"] is True
+    assert result["passed"] is True
+
+
+def test_exact_reasoning_answer_cannot_be_satisfied_by_prompt_text():
+    from own_model.benchmark import score_output
+    result = score_output(
+        "text", "Question asks for 42.\\nFinal answer: 41",
+        generated_text="Final answer: 41", expected_answer="42",
+    )
+    assert result["expected_answer_passed"] is False
+    assert result["passed"] is False
+
+
+def test_task_loader_accepts_exact_expected_answer(tmp_path):
+    source = tmp_path / "reasoning.jsonl"
+    source.write_text(
+        '{"prompt":"Calculate this","category":"arithmetic","locale":"en","expected_answer":"12"}\\n',
+        encoding="utf-8",
+    )
+    task = load_tasks(source)[0]
+    assert task["expected_answer"] == "12"
