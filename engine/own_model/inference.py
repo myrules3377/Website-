@@ -111,6 +111,7 @@ def generate_text(model: SmallCausalLM, tokenizer, prompt: str, *,
     if not tokens:
         tokens = [tokenizer.bos_id]
     context_limit = model.config["context_length"]
+    output_tokens = list(tokens)
     history = list(tokens[-context_limit:])
     input_ids = torch.tensor([history], dtype=torch.long, device=device)
     cache = None
@@ -145,9 +146,10 @@ def generate_text(model: SmallCausalLM, tokenizer, prompt: str, *,
             next_token = torch.argmax(next_logits, dim=-1, keepdim=True)
         next_token_id = int(next_token.item())
         history.append(next_token_id)
+        output_tokens.append(next_token_id)
         if next_token_id == tokenizer.eos_id:
             break
-    return tokenizer.decode(history)
+    return tokenizer.decode(output_tokens)
 
 
 @torch.inference_mode()
@@ -195,6 +197,8 @@ def generate_deliberate_answer(model: SmallCausalLM, tokenizer, prompt: str, *,
         model, tokenizer, review_prompt, max_new_tokens=max_new_tokens,
         temperature=1.0, top_k=1, do_sample=False, repetition_penalty=1.05,
     )
+    if reviewed.startswith(review_prompt):
+        reviewed = reviewed[len(review_prompt):].lstrip()
     prefix = "Reviewed response:"
     if reviewed.startswith(prefix):
         reviewed = reviewed[len(prefix):].lstrip()
