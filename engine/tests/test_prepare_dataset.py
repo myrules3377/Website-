@@ -1,6 +1,6 @@
 import json
 
-from own_model.prepare_dataset import prepare_file, prepare_records
+from own_model.prepare_dataset import evaluate_quality_gate, prepare_file, prepare_records
 
 
 def test_prepare_records_deduplicates_and_uses_disjoint_stable_splits():
@@ -60,3 +60,17 @@ def test_prepare_records_reports_language_balance_and_corpus_scale():
     assert report["language_counts"]["programming-code"] == 1
     assert report["dataset_scale_assessment"] == "small_prototype"
     assert any("below 10,000" in warning for warning in report["warnings"])
+
+
+def test_dataset_quality_gate_enforces_minimum_records_and_language_coverage():
+    records = [
+        {"text": f"Category: python\\nprint('example {i}')", "source": "author", "license": "CC0"}
+        for i in range(300)
+    ]
+    _, report = prepare_records(records)
+    assert evaluate_quality_gate(report, min_records=300, required_languages=["programming-code"],
+                                 min_language_count=300) == []
+    failures = evaluate_quality_gate(report, min_records=10_000,
+                                     required_languages=["urdu-script", "roman-urdu"],
+                                     min_language_count=100)
+    assert len(failures) == 3
