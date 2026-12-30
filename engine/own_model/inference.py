@@ -54,6 +54,9 @@ def load_owned_model(model_dir: Path, device: str = "cpu", *, quantize: bool = F
     config = checkpoint.get("config")
     if not isinstance(config, dict) or config.get("architecture") != manifest.get("architecture"):
         raise ValueError("Checkpoint architecture does not match the manifest")
+    manifest_config = manifest.get("model_config")
+    if isinstance(manifest_config, dict) and manifest_config != config:
+        raise ValueError("Checkpoint model configuration does not match the manifest")
     # Old v1 checkpoints did not record a position_encoding field.
     position_encoding = config.get("position_encoding", "learned_absolute")
     model = SmallCausalLM(
@@ -69,9 +72,17 @@ def load_owned_model(model_dir: Path, device: str = "cpu", *, quantize: bool = F
         if torch.device(device).type != "cpu":
             raise ValueError("quantize=True is available only with device='cpu'")
         model = quantize_model_for_cpu(model)
-    tokenizer = _load_tokenizer(manifest.get("tokenizer"))
+    tokenizer_spec = manifest.get("tokenizer")
+    tokenizer = _load_tokenizer(tokenizer_spec)
     if tokenizer.vocab_size != model.config["vocab_size"]:
         raise ValueError("Tokenizer vocabulary does not match model embedding vocabulary")
+    expected_tokenizer_hash = manifest.get("tokenizer_sha256")
+    if expected_tokenizer_hash is not None:
+        actual_tokenizer_hash = hashlib.sha256(
+            json.dumps(tokenizer.to_dict(), ensure_ascii=False, sort_keys=True).encode("utf-8")
+        ).hexdigest()
+        if actual_tokenizer_hash != expected_tokenizer_hash:
+            raise ValueError("Tokenizer SHA-256 does not match the model manifest")
     model.eval()
     return model, tokenizer, manifest
 
