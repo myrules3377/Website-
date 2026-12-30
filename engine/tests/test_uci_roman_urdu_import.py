@@ -108,3 +108,20 @@ def test_rusad_file_column_order_matches_official_label_tab_review_layout(tmp_pa
     assert {record["text"].splitlines()[-1] for record in records} == {
         "Sentiment: positive", "Sentiment: negative"
     }
+
+
+def test_import_drops_every_copy_when_same_review_has_conflicting_labels(tmp_path):
+    source = tmp_path / "conflicting.csv"
+    source.write_text(
+        '"same review text",positive\\n'
+        '"same review text",negative\\n'
+        '"independent review",positive\\n',
+        encoding="utf-8",
+    )
+    output = tmp_path / "clean.jsonl"
+    report = import_dataset(source, output, dataset="uci-458")
+    records = [json.loads(line) for line in output.read_text(encoding="utf-8").splitlines()]
+    assert report["conflicting_duplicate_labels"] == 1
+    assert report["accepted"] == 1
+    assert len(records) == 1
+    assert "independent review" in records[0]["text"]
