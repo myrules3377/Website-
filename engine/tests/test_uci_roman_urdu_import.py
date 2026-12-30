@@ -113,9 +113,9 @@ def test_rusad_file_column_order_matches_official_label_tab_review_layout(tmp_pa
 def test_import_drops_every_copy_when_same_review_has_conflicting_labels(tmp_path):
     source = tmp_path / "conflicting.csv"
     source.write_text(
-        '"same review text",positive\\n'
-        '"same review text",negative\\n'
-        '"independent review",positive\\n',
+        '"same review text",positive\n'
+        '"same review text",negative\n'
+        '"independent review",positive\n',
         encoding="utf-8",
     )
     output = tmp_path / "clean.jsonl"
