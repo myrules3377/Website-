@@ -27,17 +27,17 @@ def test_editor_comment_prompts_match_completion_workflows_without_benchmark_lea
     comment_rows = [row for row in rows if row["prompt"].startswith(("# Complete this Python function:", "// Complete this JavaScript function:", "<!-- Create an HTML unordered list", "/* Create a .panel"))]
     assert len(comment_rows) == 140
     assert all(row["text"].startswith(row["prompt"]) for row in comment_rows)
-    assert any("def clamp_" in row["text"] for row in comment_rows)
-    assert any("function formatGreeting" in row["text"] for row in comment_rows)
+    assert any("def clamp(" in row["text"] for row in comment_rows)
+    assert any("function formatGreeting(name)" in row["text"] for row in comment_rows)
     assert any("<li>Apple</li>" in row["text"] for row in comment_rows)
     assert all("<li>Apple " not in row["text"] and "<li>Mango " not in row["text"] for row in comment_rows)
-    assert any(".panel" in row["text"] and "padding:" in row["text"] for row in comment_rows)
+    assert any(".panel {" in row["text"] and "padding:" in row["text"] for row in comment_rows)
 
 
 def test_benchmark_adjacent_html_and_css_examples_are_not_prompt_leaks():
     rows = list(records())
     html = [row for row in rows if row["language"] == "html" and "<li>Apple</li>" in row["text"]]
-    css = [row for row in rows if row["language"] == "css" and ".panel {" in row["text"] and "padding: 16px" in row["text"]]
+    css = [row for row in rows if row["language"] == "css" and row["prompt"].startswith(("/* Write CSS for .panel using", "/* Set .panel padding", "/* Add 16px padding"))]
     assert len(html) == 67
     assert len(css) == 3
     benchmark_prompts = {
