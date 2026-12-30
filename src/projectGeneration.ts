@@ -155,7 +155,7 @@ export async function generateProjectInChunks(
     validateProjectFiles(files);
     const summary = summarize(files);
     done = chunk.done && (options.mode !== "long-code" || summary.lines > 5000);
-    if (done && options.mode === "multi-file" && options.validateProject) {
+    if (done && options.validateProject) {
       const validation = await options.validateProject(files);
       if (!validation.passed) {
         repairAttempts++;
