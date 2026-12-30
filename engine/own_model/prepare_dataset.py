@@ -94,10 +94,16 @@ def prepare_records(records: list[dict]) -> tuple[dict[str, list[dict]], dict]:
         category = _category(text)
         language = _language_family(text, category, item.get("language"))
         clean_source, clean_license = source.strip()[:300], license_name.strip()[:100]
-        splits[split].append({
+        prepared_record = {
             "text": text.strip(), "source": clean_source, "license": clean_license,
             "content_sha256": digest, "category": category, "language": language,
-        })
+        }
+        # Preserve the provenance needed for CC BY attribution and data audits.
+        for metadata_field in ("source_url", "attribution", "original_record_sha256"):
+            metadata_value = item.get(metadata_field)
+            if isinstance(metadata_value, str) and metadata_value.strip():
+                prepared_record[metadata_field] = metadata_value.strip()[:1000]
+        splits[split].append(prepared_record)
         report["accepted"] += 1
         categories[category] += 1
         category_splits[category][split] += 1
