@@ -1,0 +1,25 @@
+import pytest
+torch = pytest.importorskip("torch")
+from own_model.model import SmallCausalLM
+
+
+def test_cached_incremental_logits_match_full_prefix_logits():
+    torch.manual_seed(7)
+    model = SmallCausalLM(vocab_size=32, context_length=12, width=16, layers=2, heads=2, dropout=0.0)
+    model.eval()
+    tokens = torch.tensor([[1, 4, 7, 9, 3]])
+    full, _ = model(tokens)
+    prefill, _, cache = model(tokens[:, :3], use_cache=True)
+    step, _, cache = model(tokens[:, 3:4], past_key_values=cache, use_cache=True)
+    step2, _, cache = model(tokens[:, 4:5], past_key_values=cache, use_cache=True)
+    assert torch.allclose(prefill[:, -1], full[:, 2], atol=1e-5, rtol=1e-4)
+    assert torch.allclose(step[:, -1], full[:, 3], atol=1e-5, rtol=1e-4)
+    assert torch.allclose(step2[:, -1], full[:, 4], atol=1e-5, rtol=1e-4)
+
+
+def test_cache_rejects_context_overflow():
+    model = SmallCausalLM(vocab_size=32, context_length=4, width=16, layers=1, heads=2, dropout=0.0)
+    model.eval()
+    _, _, cache = model(torch.tensor([[1, 2, 3, 4]]), use_cache=True)
+    with pytest.raises(ValueError, match="context length"):
+        model(torch.tensor([[5]]), past_key_values=cache, use_cache=True)
