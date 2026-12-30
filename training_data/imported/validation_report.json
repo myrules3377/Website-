@@ -1,0 +1,27 @@
+{
+  "status": "prepared_not_trained",
+  "records_received": 4,
+  "records_structurally_parsed": 4,
+  "records_approved_for_training": 0,
+  "records_quarantined": 4,
+  "reasons": [
+    "License/source claims were not independently verified.",
+    "REC-003 uses archetype/engine values absent from the supplied pattern axes.",
+    "REC-004 contains an inaccurate or unsupported linkage between WorkManager's internal database WAL and application edit-history replay; corrected wording remains a design premise requiring tests.",
+    "REC-002's offline peer-to-peer synchronization requires a defined connectivity model."
+  ],
+  "pattern_count_correction": {
+    "archetypes_in_supplied_list": 14,
+    "engines": 15,
+    "concurrency": 10,
+    "storage": 10,
+    "ux": 8,
+    "twists": 7,
+    "raw_cartesian_product": 1176000,
+    "claimed_product": 25200000,
+    "note": "The raw Cartesian product includes incompatible combinations and is not a count of validated novel patterns."
+  },
+  "planned_100k_records_are_not_present": true,
+  "training_executed": false,
+  "website_model_integration_executed": false
+}
