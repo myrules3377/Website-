@@ -15,6 +15,8 @@ export type OwnModelResult = {
   model_name: string;
   architecture: string;
   training_steps?: number;
+  reasoning_mode?: "fast" | "deep";
+  reasoning_passes?: number;
   output: string;
   warning: string;
 };
@@ -38,12 +40,16 @@ export async function getLocalRuntimeStatus(baseUrl: string): Promise<LocalRunti
   return data;
 }
 
-export async function runOwnedModel(baseUrl: string, prompt: string): Promise<OwnModelResult> {
+export async function runOwnedModel(
+  baseUrl: string,
+  prompt: string,
+  reasoningMode: "fast" | "deep" = "deep",
+): Promise<OwnModelResult> {
   const base = normalizeEngineUrl(baseUrl);
   const response = await fetch(base + "/own-model/generate", {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ prompt, max_new_tokens: 256, temperature: 0.7, top_k: 40 }),
+    body: JSON.stringify({ prompt, max_new_tokens: 256, temperature: 0.7, top_k: 40, reasoning_mode: reasoningMode }),
   });
   const data = await response.json().catch(() => ({})) as Partial<OwnModelResult> & { detail?: string };
   if (!response.ok) throw new Error(data.detail || "Owned model generation failed (" + response.status + ").");
