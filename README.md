@@ -4,7 +4,7 @@ A mobile-first, browser-based coding workspace designed to work offline after it
 
 ## Offline-first behavior
 
-- The Studio does not connect to an external or local generation server.
+- The Studio has no external or local generation server, HTTP API, or model installer.
 - Project drafts, workspace tabs, and saved projects are stored in this browser using localStorage.
 - Website preview runs inside a sandboxed browser frame.
 - Project ZIP files are created in the browser and downloaded directly to the device.
@@ -32,7 +32,7 @@ These are deterministic local templates, not a general-purpose trained AI model.
 
 - GitHub Pages is the initial static host, so the first visit and future published updates require internet access.
 - Offline access is available only after the website's files have been cached by the browser. Clearing browser site data may remove the cache and locally saved projects.
-- The built-in generator supports only the listed templates. General-purpose AI code generation, AI debugging, and arbitrary project modification are not included in this offline-only build.
+- The built-in browser generator supports a limited set of deterministic web templates. General-purpose AI code generation, AI debugging, Android/Flutter/native builds, and arbitrary AI project modification are not included. No server is part of this build.
 - Browser localStorage has limited capacity. Export important work as ZIP backups.
 
 ## Development
