@@ -49,10 +49,10 @@ jobs:
           ]
           with open("artifacts/smoke-data/train.jsonl", "w", encoding="utf-8") as f:
             for i in range(80):
-              f.write(json.dumps({"text": rows[i % len(rows)]}, ensure_ascii=False) + "\n")
+              f.write(json.dumps({"text": rows[i % len(rows)], "source": "Workflow-authored synthetic smoke corpus", "license": "CC0-1.0"}, ensure_ascii=False) + "\n")
           with open("artifacts/smoke-data/heldout.jsonl", "w", encoding="utf-8") as f:
             for text in ["def multiply(a, b): return a * b", "Roman Urdu: function ko asaan alfaaz mein samjhao."]:
-              f.write(json.dumps({"text": text}, ensure_ascii=False) + "\n")
+              f.write(json.dumps({"text": text, "source": "Workflow-authored held-out smoke examples", "license": "CC0-1.0"}, ensure_ascii=False) + "\n")
           PY
       - name: Train a tiny model from random initialization
         run: |
@@ -111,6 +111,36 @@ jobs:
             --tasks artifacts/smoke-data/benchmark.jsonl \
             --max-new-tokens 8 \
             --output artifacts/own-model-smoke-pass-1/benchmark.json
+      - name: Verify BPE tokenizer training, save/load and local generation
+        run: |
+          PYTHONPATH=engine python -m own_model.train \
+            --data artifacts/smoke-data/train.jsonl \
+            --validation-data artifacts/smoke-data/heldout.jsonl \
+            --output artifacts/own-model-bpe-smoke \
+            --steps 2 --batch-size 1 --context 64 \
+            --width 32 --layers 1 --heads 2 \
+            --tokenizer-type bpe --tokenizer-merges 40 \
+            --learning-rate 0.001 --seed 43 --device cpu \
+            --dataset-source "Workflow-authored CC0-1.0 synthetic smoke corpus."
+          PYTHONPATH=engine python - <<'PY'
+          from pathlib import Path
+          from own_model.inference import load_owned_model, generate_text
+          model, tokenizer, manifest = load_owned_model(Path("artifacts/own-model-bpe-smoke"), "cpu")
+          sample = "Roman Urdu: salam — اردو — Python code"
+          assert tokenizer.decode(tokenizer.encode(sample)) == sample
+          assert tokenizer.vocab_size == model.config["vocab_size"]
+          assert manifest["tokenizer"]["type"] == "byte-bpe-v1"
+          generated = generate_text(model, tokenizer, "English: hello", max_new_tokens=3)
+          assert generated.startswith("English: hello")
+          print("BPE_TRAIN_SAVE_LOAD_INFERENCE_OK")
+          PY
+      - name: Run multilingual reasoning and language-understanding diagnostics
+        run: |
+          PYTHONPATH=engine python -m own_model.benchmark \
+            --model-dir artifacts/own-model-smoke-pass-1 \
+            --tasks engine/own_model/benchmarks/multilingual_reasoning.jsonl \
+            --max-new-tokens 4 \
+            --output artifacts/own-model-smoke-pass-1/multilingual-reasoning-benchmark.json
       - name: Repeat scratch training and inference — verification pass 2
         run: |
           PYTHONPATH=engine python -m own_model.train \
