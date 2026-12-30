@@ -1,0 +1,86 @@
+name: Phase 1 Data and Evaluation Gates
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, phase1-data-quality-sprint]
+    paths:
+      - "engine/own_model/audit_generation.py"
+      - "engine/own_model/DATA_SOURCE_REGISTRY.json"
+      - "engine/own_model/schemas/**"
+      - "engine/own_model/curriculum/examples/**"
+      - "engine/own_model/prepare_dataset.py"
+      - ".github/workflows/data_eval_pipeline.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phase1-data-eval-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  data-and-eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install validation dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r engine/requirements-training.txt pytest jsonschema
+      - name: Validate JSONL examples and schema
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from jsonschema import Draft202012Validator
+          schema=json.loads(Path('engine/own_model/schemas/training-example.schema.json').read_text())
+          validator=Draft202012Validator(schema)
+          paths=sorted(Path('engine/own_model/curriculum/examples').glob('*.jsonl'))
+          assert len(paths)>=2
+          for path in paths:
+              for number,line in enumerate(path.read_text(encoding='utf-8').splitlines(),1):
+                  if not line.strip(): continue
+                  item=json.loads(line)
+                  errors=list(validator.iter_errors(item))
+                  assert not errors, f'{path}:{number}: {errors[0].message}'
+                  assert item['safety']['secrets_scrubbed'] is True
+          print('SCHEMA_OK',len(paths))
+          PY
+      - name: Validate 25-source deny-by-default registry
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          d=json.loads(Path('engine/own_model/DATA_SOURCE_REGISTRY.json').read_text())
+          assert len(d['sources'])==25
+          assert len({x['id'] for x in d['sources']})==25
+          assert 'Deny by default' in d['policy']
+          assert all(x.get('gate') and x.get('license') and x.get('mode') for x in d['sources'])
+          print('SOURCE_REGISTRY_OK',len(d['sources']))
+          PY
+      - name: Run engine unit tests
+        run: PYTHONPATH=engine pytest -q engine/tests
+      - name: Validate Python examples with AST only
+        run: |
+          python - <<'PY'
+          import ast,json
+          from pathlib import Path
+          p=Path('engine/own_model/curriculum/examples/defensive_packet_review.jsonl')
+          row=json.loads(p.read_text().splitlines()[0])
+          code=row['completion'].split('// FILE: tests/test_analyzer.py')[0].replace('// FILE: analyzer.py','',1).strip()
+          ast.parse(code)
+          print('DEFENSIVE_PYTHON_AST_OK')
+          PY
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase1-data-eval-reports
+          path: engine/own_model/DATA_SOURCE_REGISTRY.json
+          if-no-files-found: ignore
