@@ -63,3 +63,22 @@ npm run build
 ```
 
 The deployed browser application does not require Node.js, Python, a local server, or an API backend to run its supported offline features.
+
+
+## Offline own-model browser runtime
+
+The existing Studio can import a portable ZIP exported from the project's own audited V3 checkpoint. The browser runtime is architecture-specific and uses local JavaScript Float32 CPU inference; it does not use a server or cloud AI API.
+
+Export from the `engine` directory:
+
+```bash
+PYTHONPATH=. python -m own_model.export_browser --model-dir /path/to/checkpoint --output own-model.zip
+```
+
+In the Studio, use **Own model ZIP**, select the exported ZIP from your device, and wait for integrity checks. Enter a prompt and choose **Generate with my model**. Raw output is saved in `model-output.md`.
+
+The current adapter supports only `small-causal-transformer-v3-rope-gqa-rmsnorm-swiglu`. It rejects unknown architectures and invalid model packages. It uses Float32 CPU inference, with a maximum of 64 new tokens per request. No WebGPU or phone-specific acceleration is claimed.
+
+The current 141,056-parameter model was trained from random initialization and previously scored 0/5 on the coding diagnostic. It can now execute in the browser, but it is not yet a useful or reliable coding assistant. Review all generated output. CI exports portable ZIPs for both original checkpoint passes as the `own-model-browser-packages` artifact.
+
+See [Phase 3 browser runtime report](engine/own_model/PHASE_3_BROWSER_RUNTIME.md) for the complete scope and limits.
