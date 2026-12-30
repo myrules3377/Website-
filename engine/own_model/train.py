@@ -189,7 +189,7 @@ def main() -> int:
     parser.add_argument("--position-encoding", choices=["rope", "learned_absolute"], default="rope",
                         help="RoPE is the default scalable positional method; learned_absolute is for legacy checkpoint compatibility.")
     parser.add_argument("--kv-heads", type=int, default=0,
-                        help="Grouped-query attention K/V heads; defaults to full multi-head attention.")
+                        help="Grouped-query attention K/V heads; defaults to half the query heads (minimum one).")
     parser.add_argument("--normalization", choices=["pre_layer_norm", "rms_norm"], default="rms_norm")
     parser.add_argument("--feed-forward-type", choices=["gelu", "swiglu"], default="swiglu")
     parser.add_argument("--dataset-source", required=True, help="Human-readable provenance/licence note")
