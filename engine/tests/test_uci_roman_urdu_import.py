@@ -16,12 +16,12 @@ def test_import_uci_458_csv_adds_cc_by_attribution_and_classification_prompt(tmp
     report = import_dataset(source, output, dataset="uci-458")
     records = [json.loads(line) for line in output.read_text(encoding="utf-8").splitlines()]
     assert report["accepted"] == 2
-    assert report["rejected_or_duplicate"] == 2
+    assert report["duplicates"] + report["malformed"] == 2
     assert len(records) == 2
     assert records[0]["license"] == "CC-BY-4.0"
     assert records[0]["language"] == "roman-urdu"
-    assert records[0]["source_url"].startswith("https://archive.ics.uci.edu/")
-    assert "Sentiment: positive" in records[0]["text"]
+    assert all(record["source_url"].startswith("https://archive.ics.uci.edu/") for record in records)
+    assert any("Sentiment: positive" in record["text"] for record in records)
 
 
 def test_import_uci_854_tsv_uses_label_then_review_column_order(tmp_path):
@@ -31,9 +31,8 @@ def test_import_uci_854_tsv_uses_label_then_review_column_order(tmp_path):
     report = import_dataset(source, output, dataset="uci-854")
     records = [json.loads(line) for line in output.read_text(encoding="utf-8").splitlines()]
     assert report["accepted"] == 2
-    assert "Review: bohat achi service" in records[0]["text"]
-    assert "Sentiment: positive" in records[0]["text"]
-    assert records[1]["license"] == "CC-BY-4.0"
+    assert any("Review: bohat achi service" in record["text"] and "Sentiment: positive" in record["text"] for record in records)
+    assert all(record["license"] == "CC-BY-4.0" for record in records)
 
 
 def test_import_rejects_ambiguous_columns(tmp_path):
@@ -45,3 +44,28 @@ def test_import_rejects_ambiguous_columns(tmp_path):
         assert "different" in str(exc)
     else:
         raise AssertionError("Expected invalid column configuration to be rejected")
+
+
+def test_import_caps_each_label_deterministically(tmp_path):
+    source = tmp_path / "balanced.csv"
+    rows = []
+    for label in ("positive", "negative", "neutral"):
+        for i in range(12):
+            rows.append(f'"{label} review number {i}",{label}')
+    source.write_text("\\n".join(rows) + "\\n", encoding="utf-8")
+    out1, out2 = tmp_path / "one.jsonl", tmp_path / "two.jsonl"
+    report1 = import_dataset(source, out1, dataset="uci-458", max_per_label=4, seed=2026)
+    report2 = import_dataset(source, out2, dataset="uci-458", max_per_label=4, seed=2026)
+    assert report1["accepted"] == 12
+    assert report1["imported_by_label"] == {"negative": 4, "neutral": 4, "positive": 4}
+    assert report1 == report2
+    assert out1.read_bytes() == out2.read_bytes()
+
+
+def test_import_skips_declared_header(tmp_path):
+    source = tmp_path / "header.csv"
+    source.write_text("review,sentiment\\n\"achi film\",positive\\n", encoding="utf-8")
+    output = tmp_path / "header.jsonl"
+    report = import_dataset(source, output, dataset="uci-458", has_header=True)
+    assert report["accepted"] == 1
+    assert report["malformed"] == 0
