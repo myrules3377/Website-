@@ -92,3 +92,15 @@ def test_transitive_deduction_refuses_mismatched_individual_or_query():
         "Every sparrow is a bird. Every fish is a whale. "
         "Mina is a sparrow. Which category is guaranteed for Mina?"
     ) is None
+
+
+def test_explicit_arithmetic_supports_roman_urdu_and_urdu_prefixes():
+    roman = solve_structured_reasoning("Hisab karo: (18 + 6) * 3 - 4")
+    urdu = solve_structured_reasoning("حساب کریں: (18 + 6) * 3 - 4")
+    assert roman is not None and roman["answer"] == "68"
+    assert urdu is not None and urdu["answer"] == "68"
+
+
+def test_explicit_arithmetic_rejects_non_arithmetic_code_injection():
+    result = solve_structured_reasoning("calculate: __import__('os').system('echo unsafe')")
+    assert result is None
