@@ -2,7 +2,10 @@
 from __future__ import annotations
 import argparse
 import json
-import resource
+try:
+    import resource
+except ImportError:  # pragma: no cover - Windows
+    resource = None
 import statistics
 import sys
 import time
@@ -18,6 +21,7 @@ def profile(model_dir: Path, *, prompt: str, new_tokens: int = 64,
     model, tokenizer, manifest = load_owned_model(model_dir, device=device, quantize=quantize_cpu)
     durations = []
     output_chars = 0
+    generated_tokens = 0
     for _ in range(iterations):
         started = time.perf_counter()
         output = generate_text(model, tokenizer, prompt, max_new_tokens=new_tokens, temperature=0.7)
@@ -25,11 +29,12 @@ def profile(model_dir: Path, *, prompt: str, new_tokens: int = 64,
             torch.cuda.synchronize()
         durations.append(time.perf_counter() - started)
         output_chars = len(output)
-    peak_rss_kib = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    if sys.platform == "darwin":
-        peak_rss_mib = peak_rss_kib / (1024 * 1024)
+        generated_tokens = max(0, tokenizer.count_tokens(output) - tokenizer.count_tokens(prompt))
+    if resource is None:
+        peak_rss_mib = None
     else:
-        peak_rss_mib = peak_rss_kib / 1024
+        peak_rss_raw = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        peak_rss_mib = peak_rss_raw / (1024 * 1024) if sys.platform == "darwin" else peak_rss_raw / 1024
     return {
         "model_name": manifest.get("model_name"),
         "checkpoint_sha256": manifest.get("checkpoint", {}).get("sha256"),
@@ -37,13 +42,14 @@ def profile(model_dir: Path, *, prompt: str, new_tokens: int = 64,
         "quantized_int8": quantize_cpu,
         "context_limit_tokens": model.config["context_length"],
         "position_encoding": model.config.get("position_encoding"),
-        "parameter_count": model.parameter_count(),
+        "parameter_count": None if quantize_cpu else model.parameter_count(),
         "prompt_tokens": tokenizer.count_tokens(prompt),
         "requested_new_tokens": new_tokens,
         "iterations": iterations,
         "latency_seconds": durations,
         "mean_latency_seconds": statistics.mean(durations),
-        "tokens_per_second_estimate": new_tokens / statistics.mean(durations),
+        "generated_tokens_last_run": generated_tokens,
+        "tokens_per_second_estimate": generated_tokens / durations[-1] if durations[-1] else 0.0,
         "peak_process_memory_mib": peak_rss_mib,
         "output_characters_last_run": output_chars,
         "measurement_note": "Machine-specific diagnostic. Run on the target Android device to measure its actual latency and RAM; this report is not a mobile-device claim.",
