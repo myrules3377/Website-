@@ -388,8 +388,6 @@ async def install_owned_model_bundle(request: Request):
                 if is_directory:
                     continue
                 unpacked_bytes += item.file_size
-                if extracted_files > max_files:
-                    raise ValueError("A maximum of 30 model files is supported per import.")
                 if unpacked_bytes > max_unpacked:
                     raise ValueError("Uncompressed model files exceed the 1 GB safety limit.")
                 if item.file_size > 512 * 1024 * 1024:
