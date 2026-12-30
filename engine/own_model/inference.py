@@ -91,7 +91,11 @@ def load_owned_model(model_dir: Path, device: str = "cpu", *, quantize: bool = F
 def generate_text(model: SmallCausalLM, tokenizer, prompt: str, *,
                   max_new_tokens: int = 128, temperature: float = 0.8, top_k: int = 40,
                   do_sample: bool = True, repetition_penalty: float = 1.0) -> str:
-    """Generate with cached attention; greedy decoding avoids sampling overhead."""
+    """Generate with cached attention and a list-backed token history.
+
+    Greedy decoding avoids sampling overhead. Keeping history in a Python list
+    avoids copying the entire prefix tensor after every generated token.
+    """
     if max_new_tokens < 1 or max_new_tokens > 2048:
         raise ValueError("max_new_tokens must be between 1 and 2048")
     if temperature <= 0:
@@ -102,30 +106,31 @@ def generate_text(model: SmallCausalLM, tokenizer, prompt: str, *,
         raise ValueError("repetition_penalty must be between 1.0 and 2.0")
     device = next(model.parameters()).device
     tokens = tokenizer.encode(prompt)
-    # The tokenizer appends EOS for training; generation prompts must end
-    # at the user text so the model predicts the next continuation token.
     if tokens and tokens[-1] == tokenizer.eos_id:
         tokens = tokens[:-1]
     if not tokens:
         tokens = [tokenizer.bos_id]
     context_limit = model.config["context_length"]
-    generated = torch.tensor([tokens[-context_limit:]], dtype=torch.long, device=device)
+    history = list(tokens[-context_limit:])
+    input_ids = torch.tensor([history], dtype=torch.long, device=device)
     cache = None
     for _ in range(max_new_tokens):
-        # Prefill once; subsequent calls process only fresh tokens with cached K/V.
+        # Prefill once; each later iteration feeds only the newest token.
         if cache is None:
-            logits, _, cache = model(generated, use_cache=True)
+            logits, _, cache = model(input_ids, use_cache=True)
         elif cache[0][0].shape[2] >= context_limit:
-            # Re-prefill a rolling window; this bounds cache memory.
-            generated = generated[:, -context_limit:]
-            logits, _, cache = model(generated, use_cache=True)
+            # Re-prefill only when the cache reaches the fixed context limit.
+            history = history[-context_limit:]
+            input_ids = torch.tensor([history], dtype=torch.long, device=device)
+            logits, _, cache = model(input_ids, use_cache=True)
         else:
-            logits, _, cache = model(generated[:, -1:], past_key_values=cache, use_cache=True)
+            input_ids = torch.tensor([[history[-1]]], dtype=torch.long, device=device)
+            logits, _, cache = model(input_ids, past_key_values=cache, use_cache=True)
         next_logits = logits[:, -1, :]
         if repetition_penalty > 1.0:
-            seen_tokens = generated[0].unique()
-            seen_logits = next_logits[0, seen_tokens]
-            next_logits[0, seen_tokens] = torch.where(
+            seen = torch.tensor(sorted(set(history)), dtype=torch.long, device=device)
+            seen_logits = next_logits[0, seen]
+            next_logits[0, seen] = torch.where(
                 seen_logits < 0, seen_logits * repetition_penalty,
                 seen_logits / repetition_penalty,
             )
@@ -138,10 +143,11 @@ def generate_text(model: SmallCausalLM, tokenizer, prompt: str, *,
             next_token = torch.multinomial(torch.softmax(next_logits, dim=-1), num_samples=1)
         else:
             next_token = torch.argmax(next_logits, dim=-1, keepdim=True)
-        generated = torch.cat((generated, next_token), dim=1)
-        if int(next_token.item()) == tokenizer.eos_id:
+        next_token_id = int(next_token.item())
+        history.append(next_token_id)
+        if next_token_id == tokenizer.eos_id:
             break
-    return tokenizer.decode(generated[0].tolist())
+    return tokenizer.decode(history)
 
 
 @torch.inference_mode()
