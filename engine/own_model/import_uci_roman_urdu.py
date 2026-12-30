@@ -1,9 +1,8 @@
-"""Convert the two official UCI Roman Urdu sentiment datasets into provenance-tagged JSONL.
+"""Convert official UCI Roman Urdu sentiment CSV/TSV files to provenance-tagged JSONL.
 
-The importer is offline: download the licensed source files yourself, keep their
-licence/attribution notices, then point this script at the local CSV/TSV file.
-It does not fetch data, publish raw corpora, or claim that sentiment data teaches
-general language understanding.
+Offline importer: download the source archives yourself, retain the licence and
+attribution notices, then run this against the local file. The importer never
+fetches files and clearly identifies the narrow sentiment domain.
 """
 from __future__ import annotations
 import argparse
@@ -11,6 +10,8 @@ import csv
 import hashlib
 import io
 import json
+import random
+from collections import defaultdict
 from pathlib import Path
 
 DATASETS = {
@@ -18,83 +19,105 @@ DATASETS = {
         "source": "UCI Roman Urdu Data Set (id 458), Zareen Sharf (2017), DOI 10.24432/C58325",
         "url": "https://archive.ics.uci.edu/dataset/458/roman+urdu+data+set",
         "license": "CC-BY-4.0",
-        "default_text_column": 0,
-        "default_label_column": 1,
-        "default_delimiter": ",",
+        "text_column": 0,
+        "label_column": 1,
+        "delimiter": ",",
+        "allowed_labels": {"positive", "negative", "neutral"},
     },
     "uci-854": {
-        "source": "UCI Roman Urdu Sentiment Analysis Dataset (RUSAD, id 854), Mehmood, Essam & Malik, DOI 10.24432/C59046",
+        "source": "UCI Roman Urdu Sentiment Analysis Dataset (RUSAD, id 854), Mehmood, Essam & Malik (2018), DOI 10.24432/C59046",
         "url": "https://archive.ics.uci.edu/dataset/854/roman+urdu+sentiment+analysis+dataset+(rusad)",
         "license": "CC-BY-4.0",
-        "default_text_column": 1,
-        "default_label_column": 0,
-        "default_delimiter": "\t",
+        "text_column": 1,
+        "label_column": 0,
+        "delimiter": "\t",
+        "allowed_labels": {"positive", "negative"},
     },
 }
-LABELS = {"positive", "negative", "neutral"}
 
 
 def import_dataset(input_path: Path, output_path: Path, *, dataset: str,
                    text_column: int | None = None, label_column: int | None = None,
-                   delimiter: str | None = None, has_header: bool = False) -> dict:
+                   delimiter: str | None = None, has_header: bool = False,
+                   max_per_label: int = 0, seed: int = 42) -> dict:
     if dataset not in DATASETS:
         raise ValueError(f"Unsupported dataset preset: {dataset}")
+    if max_per_label < 0:
+        raise ValueError("max_per_label must be zero (all) or a positive integer")
     spec = DATASETS[dataset]
-    text_column = spec["default_text_column"] if text_column is None else text_column
-    label_column = spec["default_label_column"] if label_column is None else label_column
-    delimiter = spec["default_delimiter"] if delimiter is None else delimiter
+    text_column = spec["text_column"] if text_column is None else text_column
+    label_column = spec["label_column"] if label_column is None else label_column
+    delimiter = spec["delimiter"] if delimiter is None else delimiter
     if min(text_column, label_column) < 0 or text_column == label_column:
         raise ValueError("Text and label columns must be different non-negative indexes")
     if len(delimiter) != 1:
         raise ValueError("Delimiter must be exactly one character")
 
     raw = input_path.read_bytes()
-    decoded = raw.decode("utf-8-sig")
-    reader = csv.reader(io.StringIO(decoded, newline=""), delimiter=delimiter)
-    accepted = rejected = conflicts = 0
+    reader = csv.reader(io.StringIO(raw.decode("utf-8-sig"), newline=""), delimiter=delimiter)
+    grouped: dict[str, list[dict]] = defaultdict(list)
     seen: dict[str, str] = {}
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    with output_path.open("w", encoding="utf-8", newline="") as destination:
-        if has_header:
-            next(reader, None)
-        for row_number, row in enumerate(reader, 2 if has_header else 1):
-            required_index = max(text_column, label_column)
-            if len(row) <= required_index:
-                rejected += 1
-                continue
-            review = row[text_column].strip()
-            label = row[label_column].strip().casefold()
-            if not review or label not in LABELS:
-                rejected += 1
-                continue
-            digest = hashlib.sha256(review.encode("utf-8")).hexdigest()
-            if digest in seen:
-                rejected += 1
-                if seen[digest] != label:
-                    conflicts += 1
-                continue
-            seen[digest] = label
-            task_text = (
-                "Category: roman-urdu-sentiment-classification\n"
-                "Language: Roman Urdu\n"
-                "Task: Classify the sentiment of the following Roman Urdu review. "
-                "Use exactly one label: positive, negative, or neutral.\n"
-                f"Review: {review}\n"
-                f"Sentiment: {label}"
-            )
-            record = {
-                "text": task_text,
-                "source": spec["source"],
-                "source_url": spec["url"],
-                "license": spec["license"],
-                "attribution": spec["source"],
-                "language": "roman-urdu",
-                "category": "sentiment-classification",
-                "original_record_sha256": digest,
-            }
-            destination.write(json.dumps(record, ensure_ascii=False) + "\n")
-            accepted += 1
+    malformed = duplicate = conflicts = 0
+    for row in reader:
+        if has_header and row is None:
+            continue
+        if len(row) <= max(text_column, label_column):
+            malformed += 1
+            continue
+        review = row[text_column].strip()
+        label = row[label_column].strip().casefold()
+        if not review or label not in spec["allowed_labels"]:
+            malformed += 1
+            continue
+        digest = hashlib.sha256(review.encode("utf-8")).hexdigest()
+        if digest in seen:
+            duplicate += 1
+            if seen[digest] != label:
+                conflicts += 1
+            continue
+        seen[digest] = label
+        task_text = (
+            f"Category: roman-urdu-sentiment-classification-{label}\n"
+            "Language: Roman Urdu\n"
+            "Task: Classify the sentiment of the following Roman Urdu review. "
+            "Use exactly one label: positive, negative, or neutral.\n"
+            f"Review: {review}\n"
+            f"Sentiment: {label}"
+        )
+        grouped[label].append({
+            "text": task_text,
+            "source": spec["source"],
+            "source_url": spec["url"],
+            "license": spec["license"],
+            "attribution": spec["source"],
+            "language": "roman-urdu",
+            "category": f"sentiment-classification-{label}",
+            "original_record_sha256": digest,
+        })
 
+    selected = []
+    available_by_label = {label: len(rows) for label, rows in sorted(grouped.items())}
+    for label, rows in sorted(grouped.items()):
+        # Hash-based deterministic sampling keeps each sentiment label balanced.
+        rows = sorted(
+            rows,
+            key=lambda item: hashlib.sha256(
+                f"{seed}:{item['original_record_sha256']}".encode("utf-8")
+            ).hexdigest(),
+        )
+        if max_per_label:
+            rows = rows[:max_per_label]
+        selected.extend(rows)
+    selected.sort(key=lambda item: item["original_record_sha256"])
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text(
+        "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in selected),
+        encoding="utf-8",
+    )
+    label_counts: dict[str, int] = defaultdict(int)
+    for item in selected:
+        label_counts[item["category"].rsplit("-", 1)[-1]] += 1
     return {
         "dataset": dataset,
         "source": spec["source"],
@@ -103,19 +126,23 @@ def import_dataset(input_path: Path, output_path: Path, *, dataset: str,
         "input_file": input_path.name,
         "input_sha256": hashlib.sha256(raw).hexdigest(),
         "output_file": output_path.name,
-        "accepted": accepted,
-        "rejected_or_duplicate": rejected,
+        "accepted": len(selected),
+        "malformed": malformed,
+        "duplicates": duplicate,
         "conflicting_duplicate_labels": conflicts,
-        "has_header": has_header,
+        "available_by_label": available_by_label,
+        "imported_by_label": dict(sorted(label_counts.items())),
+        "max_per_label": max_per_label,
+        "sampling_seed": seed,
         "text_column": text_column,
         "label_column": label_column,
         "delimiter": delimiter,
-        "note": "Keep original attribution/licence notices. This is sentiment-domain data, not a general reasoning corpus.",
+        "note": "CC BY 4.0 sentiment-domain data only; not general reasoning or coding instruction. Preserve creator attribution and licence.",
     }
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Import a locally stored official UCI Roman Urdu sentiment CSV/TSV.")
+    parser = argparse.ArgumentParser(description="Import a locally downloaded official UCI Roman Urdu sentiment dataset.")
     parser.add_argument("--dataset", choices=sorted(DATASETS), required=True)
     parser.add_argument("--input", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
@@ -123,12 +150,16 @@ def main() -> int:
     parser.add_argument("--label-column", type=int)
     parser.add_argument("--delimiter")
     parser.add_argument("--has-header", action="store_true")
+    parser.add_argument("--max-per-label", type=int, default=0,
+                        help="Deterministically cap each label (zero imports all).")
+    parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
     report = import_dataset(
         args.input, args.output, dataset=args.dataset,
         text_column=args.text_column, label_column=args.label_column,
         delimiter=args.delimiter, has_header=args.has_header,
+        max_per_label=args.max_per_label, seed=args.seed,
     )
     rendered = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
     if args.report:
