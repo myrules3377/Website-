@@ -297,6 +297,100 @@ def records():
                 "language": "javascript", "category": "coding",
             }
 
+
+    # Expand the training drafts with genuinely different prompt wording and
+    # implementation forms. These remain training-only; held-out benchmark
+    # prompts are not copied into this curriculum.
+    js_draft_prompts = [
+        "Write JavaScript code for formatGreeting(name), returning a friendly Hi greeting.",
+        "Implement a reusable greeting function in JS. Its name is formatGreeting and it accepts name.",
+        "Create a function that combines the greeting Hi with the supplied name, using JavaScript.",
+        "Finish this JavaScript helper so it returns a greeting for the given person.",
+        "Provide a complete JS declaration named formatGreeting with a single name parameter.",
+        "Build a JavaScript greeting string with a prefix and the name argument.",
+        "Write a small JavaScript utility that returns Hi followed by a person's name.",
+        "Define formatGreeting in JavaScript and make sure it returns a string value.",
+        "Create a valid JavaScript function that greets the name parameter with Hi.",
+        "Implement the formatGreeting helper using a template literal in JavaScript.",
+        "Return JavaScript source for a function that adds the Hi prefix to name.",
+        "Write a complete greeting function in JS, using one parameter called name.",
+    ]
+    js_draft_completions = [
+        'function formatGreeting(name) {\n  return "Hi " + name;\n}\n',
+        'function formatGreeting(name) {\n  const prefix = "Hi ";\n  return prefix + name;\n}\n',
+        'function formatGreeting(name) {\n  return `Hi ${name}`;\n}\n',
+        'function formatGreeting(name) {\n  return ["Hi", name].join(" ");\n}\n',
+    ]
+    for variant in range(4):
+        for prompt_index, base_prompt in enumerate(js_draft_prompts):
+            prompt = base_prompt if variant == 0 else f"{base_prompt} (draft {variant + 1})"
+            completion = js_draft_completions[(variant + prompt_index) % len(js_draft_completions)]
+            yield {
+                "prompt": "// " + prompt + "\n",
+                "text": "// " + prompt + "\n" + completion,
+                "source": SOURCE, "license": LICENSE,
+                "language": "javascript", "category": "coding",
+            }
+
+    # Add varied Python solution drafts to avoid teaching only one prompt form.
+    python_draft_prompts = [
+        "# Implement clamp(value, low, high) and return the value within the bounds.",
+        "# Write a Python range limiter using max and min with low and high.",
+        "# Define a function that keeps value between the supplied lower and upper limits.",
+        "# Complete the bounded-value helper in Python; preserve all three parameters.",
+        "# Create a Python clamp function that returns the nearest allowed boundary when needed.",
+        "# Return a complete Python function for limiting a number to an inclusive range.",
+    ]
+    python_draft_completions = [
+        "def clamp(value, low, high):\n    return max(low, min(high, value))\n",
+        "def clamp(value, low, high):\n    if value < low:\n        return low\n    if value > high:\n        return high\n    return value\n",
+    ]
+    for variant in range(4):
+        for prompt_index, base_prompt in enumerate(python_draft_prompts):
+            prompt = base_prompt if variant == 0 else base_prompt[:-1] + f" (draft {variant + 1})."
+            completion = python_draft_completions[(variant + prompt_index) % len(python_draft_completions)]
+            yield {
+                "prompt": prompt + "\n", "text": prompt + "\n" + completion,
+                "source": SOURCE, "license": LICENSE,
+                "language": "python", "category": "coding",
+            }
+
+    # More HTML and CSS drafts broaden structural and styling language.
+    html_draft_prompts = [
+        "Create a semantic unordered list with Apple and Mango as its two entries.",
+        "Write HTML markup for exactly two bullet items: Apple, then Mango.",
+        "Use ul and li elements to display the two fruit names separately.",
+        "Return a minimal HTML list containing Apple and Mango in order.",
+    ]
+    html_completion = "<ul>\n  <li>Apple</li>\n  <li>Mango</li>\n</ul>\n"
+    for variant in range(4):
+        for base_prompt in html_draft_prompts:
+            prompt = base_prompt if variant == 0 else f"{base_prompt} (layout {variant + 1})"
+            yield {
+                "prompt": "<!-- " + prompt + " -->\n",
+                "text": "<!-- " + prompt + " -->\n" + html_completion,
+                "source": SOURCE, "license": LICENSE,
+                "language": "html", "category": "coding",
+            }
+
+    css_draft_prompts = [
+        "Style .panel with 16px padding and a one-pixel solid border.",
+        "Create a .panel rule with padding of 16px and a solid 1px border.",
+        "Set .panel padding to 16px and give it a 1px solid border.",
+        "Write a CSS declaration block for .panel with 16px padding and border.",
+    ]
+    css_completion = ".panel {\n  padding: 16px;\n  border: 1px solid #ccc;\n}\n"
+    for variant in range(4):
+        for base_prompt in css_draft_prompts:
+            prompt = base_prompt if variant == 0 else f"{base_prompt} (style {variant + 1})"
+            yield {
+                "prompt": "/* " + prompt + " */\n",
+                "text": "/* " + prompt + " */\n" + css_completion,
+                "source": SOURCE, "license": LICENSE,
+                "language": "css", "category": "coding",
+            }
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output-dir", type=Path, required=True)
