@@ -180,6 +180,18 @@ export default function App() {
           mode: generationMode,
           initialFiles,
           maxNewTokens: modelTokens,
+          validateProject: generationMode === "multi-file" ? generated => {
+            const diagnostics = diagnoseProject(generated);
+            const errors = diagnostics.filter(item => item.severity === "error");
+            const enoughFiles = generated.length >= 2;
+            return {
+              passed: enoughFiles && errors.length === 0,
+              feedback: [
+                enoughFiles ? "" : "Project must contain at least two related files.",
+                ...errors.map(item => item.file + ": " + item.message),
+              ].filter(Boolean).join("\\n") || "No validation errors found.",
+            };
+          } : undefined,
           onProgress: progress => setAiReply(
             "Phase 6 generation · calls " + progress.calls +
             " · files " + progress.files +
@@ -206,8 +218,8 @@ export default function App() {
       const summary = "Phase 6 " + generationMode + " draft generated · " +
         result.progress.files + " files · " + result.progress.substantiveLines +
         " substantive lines · " + result.progress.calls + " model calls · repeated-line ratio " +
-        result.repeatedLineRatio.toFixed(3) +
-        ". Static and execution-backed project verification is still required; generation alone is not a pass.";
+        result.repeatedLineRatio.toFixed(3) + " · repair attempts " + result.progress.repairAttempts +
+        ". Browser-side structural validation ran; execution-backed project tests are still required, so generation alone is not a pass.";
       setChatMessages(old => [...old, { role: "user", text: prompt.trim() }, { role: "assistant", text: summary }]);
       setAiReply(summary);
     } catch (error) {
