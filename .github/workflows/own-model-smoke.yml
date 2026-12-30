@@ -134,6 +134,21 @@ jobs:
           assert generated.startswith("English: hello")
           print("BPE_TRAIN_SAVE_LOAD_INFERENCE_OK")
           PY
+      - name: Profile INT8 CPU offline inference
+        run: |
+          PYTHONPATH=engine python -m own_model.profile_inference \
+            --model-dir artifacts/own-model-bpe-smoke \
+            --device cpu --quantize-cpu --new-tokens 4 --iterations 1 \
+            --output artifacts/own-model-bpe-smoke/int8-profile.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("artifacts/own-model-bpe-smoke/int8-profile.json").read_text())
+          assert report["quantized_int8"] is True
+          assert report["mean_latency_seconds"] > 0
+          assert report["peak_process_memory_mib"] is None or report["peak_process_memory_mib"] > 0
+          print("INT8_CPU_PROFILE_OK", report["mean_latency_seconds"], report["peak_process_memory_mib"])
+          PY
       - name: Run multilingual reasoning and language-understanding diagnostics
         run: |
           PYTHONPATH=engine python -m own_model.benchmark \
