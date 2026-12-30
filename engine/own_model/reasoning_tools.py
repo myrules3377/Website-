@@ -6,8 +6,10 @@ language model; this module never evaluates arbitrary user code.
 """
 from __future__ import annotations
 
+import ast
 import re
 from collections import defaultdict
+from fractions import Fraction
 
 
 def _result(category: str, explanation: str, answer: str) -> dict:
@@ -78,6 +80,62 @@ def _solve_arithmetic(prompt: str) -> dict | None:
     return None
 
 
+
+def _eval_arithmetic_node(node: ast.AST, *, depth: int = 0) -> Fraction:
+    if depth > 20:
+        raise ValueError('Expression is too deeply nested')
+    if isinstance(node, ast.Expression):
+        value = _eval_arithmetic_node(node.body, depth=depth + 1)
+    elif isinstance(node, ast.Constant) and type(node.value) in (int, float):
+        value = Fraction(str(node.value))
+    elif isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+        operand = _eval_arithmetic_node(node.operand, depth=depth + 1)
+        value = operand if isinstance(node.op, ast.UAdd) else -operand
+    elif isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Sub, ast.Mult, ast.Div, ast.FloorDiv, ast.Mod)):
+        left = _eval_arithmetic_node(node.left, depth=depth + 1)
+        right = _eval_arithmetic_node(node.right, depth=depth + 1)
+        if isinstance(node.op, ast.Add):
+            value = left + right
+        elif isinstance(node.op, ast.Sub):
+            value = left - right
+        elif isinstance(node.op, ast.Mult):
+            value = left * right
+        elif isinstance(node.op, ast.Div):
+            value = left / right
+        elif isinstance(node.op, ast.FloorDiv):
+            value = Fraction(left // right, 1)
+        else:
+            value = left % right
+    else:
+        raise ValueError('Unsupported arithmetic syntax')
+    if abs(value.numerator) > 10**12 or value.denominator > 10**9:
+        raise ValueError('Arithmetic value is outside the supported range')
+    return value
+
+
+def _solve_explicit_arithmetic(prompt: str) -> dict | None:
+    match = re.search(
+        r'\\b(?:calculate|compute|evaluate|what is)\\s*:?[ \\t]*([0-9][0-9\\s()+*/.%\\-]{0,80})',
+        prompt, flags=re.IGNORECASE,
+    )
+    if not match:
+        return None
+    expression = match.group(1).strip().rstrip(' .!?؟۔')
+    if not expression or not re.search(r'[+*/%\\-]', expression):
+        return None
+    try:
+        tree = ast.parse(expression, mode='eval')
+        if sum(1 for _ in ast.walk(tree)) > 40:
+            return None
+        value = _eval_arithmetic_node(tree)
+    except (SyntaxError, ValueError, ZeroDivisionError, OverflowError):
+        return None
+    answer = str(value.numerator) if value.denominator == 1 else f'{value.numerator}/{value.denominator}'
+    return _result(
+        'arithmetic-expression',
+        f'The expression {expression} was evaluated using normal arithmetic precedence. The exact result is {answer}.',
+        answer,
+    )
 def _solve_python_trace(prompt: str) -> dict | None:
     code_match = re.search(r"```python\s*(.*?)```", prompt, flags=re.DOTALL | re.IGNORECASE)
     if not code_match:
@@ -101,32 +159,25 @@ def _solve_python_trace(prompt: str) -> dict | None:
 
 def _solve_transitive(prompt: str) -> dict | None:
     pattern = re.compile(
-        r"Every (.+?) is a (.+?)\. Every (.+?) is a (.+?)\. "
-        r"([A-Z][A-Za-z]*) is a (.+?)\. Which category is guaranteed for ([A-Z][A-Za-z]*)",
+        r'Every (.+?) is a (.+?)\\. Every (.+?) is a (.+?)\\. '
+        r'([A-Z][A-Za-z]*) is a (.+?)\\. Which category is guaranteed for ([A-Z][A-Za-z]*)',
         re.IGNORECASE,
     )
     match = pattern.search(prompt)
     if not match:
-        # Older phrasing and punctuation can be safely matched by a narrower chain.
-        pattern = re.compile(
-            r"Every (.+?) is a (.+?)\. Every (.+?) is a (.+?)\. "
-            r"([A-Z][A-Za-z]*) is a (.+?)\.",
-            re.IGNORECASE,
-        )
-        match = pattern.search(prompt)
-    if not match:
         return None
-    first, middle1, middle2, last = (match.group(i).strip().casefold() for i in range(1, 5))
-    if middle1 != middle2:
-        return None
-    answer = match.group(4).strip()
-    return _result(
-        "transitive-deduction",
-        f"Every member of {first} belongs to {middle1}, and every {middle1} belongs to {last}. "
-        f"The stated individual belongs to {first}, so the guaranteed category is {last}.",
-        answer,
+    first, middle1, middle2, last, person, person_class, asked_person = (
+        match.group(i).strip().casefold() for i in range(1, 8)
     )
-
+    # Every premise must match the queried entity and the two-link category chain.
+    if middle1 != middle2 or person_class != first or person != asked_person:
+        return None
+    return _result(
+        'transitive-deduction',
+        f'Every {first} belongs to {middle1}, and every {middle1} belongs to {last}. '
+        f'The question states that {person} is a {first}; therefore the guaranteed category is {last}.',
+        last,
+    )
 
 def _solve_ordering(prompt: str) -> dict | None:
     edges = re.findall(r"([A-Z][A-Za-z]+) finishes before ([A-Z][A-Za-z]+)", prompt)
@@ -194,6 +245,7 @@ def solve_structured_reasoning(prompt: str) -> dict | None:
         return None
     for solver in (
         _solve_arithmetic,
+        _solve_explicit_arithmetic,
         _solve_python_trace,
         _solve_transitive,
         _solve_ordering,
