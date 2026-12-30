@@ -89,11 +89,17 @@ def load_owned_model(model_dir: Path, device: str = "cpu", *, quantize: bool = F
 
 @torch.inference_mode()
 def generate_text(model: SmallCausalLM, tokenizer, prompt: str, *,
-                  max_new_tokens: int = 128, temperature: float = 0.8, top_k: int = 40) -> str:
+                  max_new_tokens: int = 128, temperature: float = 0.8, top_k: int = 40,
+                  do_sample: bool = True, repetition_penalty: float = 1.0) -> str:
+    """Generate with cached attention; greedy decoding avoids sampling overhead."""
     if max_new_tokens < 1 or max_new_tokens > 2048:
         raise ValueError("max_new_tokens must be between 1 and 2048")
     if temperature <= 0:
         raise ValueError("temperature must be greater than zero")
+    if top_k < 0 or top_k > model.config["vocab_size"]:
+        raise ValueError("top_k must be between zero and the model vocabulary size")
+    if repetition_penalty < 1.0 or repetition_penalty > 2.0:
+        raise ValueError("repetition_penalty must be between 1.0 and 2.0")
     device = next(model.parameters()).device
     tokens = tokenizer.encode(prompt)
     # The tokenizer appends EOS for training; generation prompts must end
@@ -102,25 +108,77 @@ def generate_text(model: SmallCausalLM, tokenizer, prompt: str, *,
         tokens = tokens[:-1]
     if not tokens:
         tokens = [tokenizer.bos_id]
-    generated = torch.tensor([tokens[-model.config["context_length"]:]], dtype=torch.long, device=device)
+    context_limit = model.config["context_length"]
+    generated = torch.tensor([tokens[-context_limit:]], dtype=torch.long, device=device)
     cache = None
     for _ in range(max_new_tokens):
         # Prefill once; subsequent calls process only fresh tokens with cached K/V.
         if cache is None:
             logits, _, cache = model(generated, use_cache=True)
-        elif cache[0][0].shape[2] >= model.config["context_length"]:
+        elif cache[0][0].shape[2] >= context_limit:
             # Re-prefill a rolling window; this bounds cache memory.
-            generated = generated[:, -model.config["context_length"]:]
+            generated = generated[:, -context_limit:]
             logits, _, cache = model(generated, use_cache=True)
         else:
             logits, _, cache = model(generated[:, -1:], past_key_values=cache, use_cache=True)
-        next_logits = logits[:, -1, :] / temperature
-        if top_k > 0:
-            k = min(top_k, next_logits.size(-1))
-            threshold = torch.topk(next_logits, k).values[:, -1, None]
-            next_logits = next_logits.masked_fill(next_logits < threshold, float("-inf"))
-        next_token = torch.multinomial(torch.softmax(next_logits, dim=-1), num_samples=1)
+        next_logits = logits[:, -1, :]
+        if repetition_penalty > 1.0:
+            seen_tokens = generated[0].unique()
+            seen_logits = next_logits[0, seen_tokens]
+            next_logits[0, seen_tokens] = torch.where(
+                seen_logits < 0, seen_logits * repetition_penalty,
+                seen_logits / repetition_penalty,
+            )
+        if do_sample:
+            next_logits = next_logits / temperature
+            if top_k > 0:
+                k = min(top_k, next_logits.size(-1))
+                threshold = torch.topk(next_logits, k).values[:, -1, None]
+                next_logits = next_logits.masked_fill(next_logits < threshold, float("-inf"))
+            next_token = torch.multinomial(torch.softmax(next_logits, dim=-1), num_samples=1)
+        else:
+            next_token = torch.argmax(next_logits, dim=-1, keepdim=True)
         generated = torch.cat((generated, next_token), dim=1)
         if int(next_token.item()) == tokenizer.eos_id:
             break
     return tokenizer.decode(generated[0].tolist())
+
+
+@torch.inference_mode()
+def generate_deliberate_answer(model: SmallCausalLM, tokenizer, prompt: str, *,
+                               max_new_tokens: int = 192) -> dict:
+    """Two-pass private draft/review inference; returns only the reviewed response.
+
+    This uses additional inference compute but is not a formal proof checker.
+    The checkpoint must have been trained to follow structured reasoning prompts
+    for the extra pass to improve answer quality.
+    """
+    if max_new_tokens < 16 or max_new_tokens > 512:
+        raise ValueError("Deep reasoning max_new_tokens must be between 16 and 512")
+    draft_prompt = (
+        "Solve the user's task carefully. Identify the goal, relevant facts, constraints, "
+        "and a short sequence of steps. Check calculations and implications before answering. "
+        "Write a concise reasoning summary and a line beginning 'Final answer:'. "
+        "Do not invent facts.\n\nTask:\n" + prompt + "\n\nReasoning summary:"
+    )
+    draft = generate_text(
+        model, tokenizer, draft_prompt, max_new_tokens=max_new_tokens,
+        temperature=1.0, top_k=1, do_sample=False, repetition_penalty=1.02,
+    )
+    review_prompt = (
+        "You are reviewing a draft answer. Independently check whether it answers the task, "
+        "follows every stated constraint, and contains correct calculations or logic. "
+        "Fix errors rather than repeating them. Return a concise user-facing explanation "
+        "and finish with 'Final answer:'. Do not mention this review process.\n\n"
+        f"Original task:\n{prompt}\n\nDraft to check:\n{draft}\n\n"
+        "Reviewed response:"
+    )
+    reviewed = generate_text(
+        model, tokenizer, review_prompt, max_new_tokens=max_new_tokens,
+        temperature=1.0, top_k=1, do_sample=False, repetition_penalty=1.05,
+    )
+    prefix = "Reviewed response:"
+    if reviewed.startswith(prefix):
+        reviewed = reviewed[len(prefix):].lstrip()
+    return {"output": reviewed, "reasoning_passes": 2, "draft_kept_private": True}
+
