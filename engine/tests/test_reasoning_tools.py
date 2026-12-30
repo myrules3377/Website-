@@ -128,3 +128,11 @@ def test_sequential_word_problem_solver_handles_english_and_roman_urdu():
     )
     assert english is not None and english["answer"] == "33"
     assert roman is not None and roman["answer"] == "35"
+
+
+def test_transitive_deduction_generalizes_all_are_and_plural_categories():
+    result = solve_structured_reasoning(
+        "All sparrows are birds. Every bird is an animal. Mina is a sparrow. "
+        "Which category is guaranteed for Mina?"
+    )
+    assert result is not None and result["answer"] == "animal"
