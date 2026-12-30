@@ -255,8 +255,15 @@ class SmallCausalLM(nn.Module):
         logits = self.lm_head(self.final_norm(x))
         loss = None
         if targets is not None:
-            if targets.numel() and (targets.min() < 0 or targets.max() >= self.config["vocab_size"]):
+            # -100 is PyTorch's explicit ignore_index for completion-only SFT.
+            # Validate every real target while permitting masked prompt/pad labels.
+            valid_targets = targets[targets != -100]
+            if valid_targets.numel() and (
+                valid_targets.min() < 0 or valid_targets.max() >= self.config["vocab_size"]
+            ):
                 raise ValueError("Target token ID is outside the configured vocabulary")
+            if not valid_targets.numel():
+                raise ValueError("targets must contain at least one non-masked token")
             loss = nn.functional.cross_entropy(
                 logits.reshape(-1, logits.size(-1)), targets.reshape(-1),
                 ignore_index=-100,
