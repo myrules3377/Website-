@@ -8,6 +8,7 @@ on:
       - "engine/own_model/train.py"
       - "engine/own_model/prepare_dataset.py"
       - "engine/own_model/import_uci_roman_urdu.py"
+      - "engine/own_model/merge_uci_roman_urdu.py"
       - "engine/own_model/reasoning_curriculum.py"
       - "engine/own_model/benchmark.py"
       - "engine/own_model/benchmark_reasoning_tools.py"
@@ -81,12 +82,30 @@ jobs:
           assert all(r['attribution'] if 'attribution' in r else r['source'] for r in reports)
           print('UCI_ROMAN_URDU_IMPORT_OK', [(r['dataset'], r['accepted'], r['imported_by_label']) for r in reports])
           PY
+      - name: Cross-source deduplicate UCI reviews and remove conflicting labels
+        run: |
+          PYTHONPATH=engine python -m own_model.merge_uci_roman_urdu \
+            --input artifacts/uci/roman-urdu-458.jsonl \
+            --input artifacts/uci/rusad-854.jsonl \
+            --output artifacts/uci/combined-roman-urdu.jsonl \
+            --report artifacts/uci/combined-roman-urdu-report.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path('artifacts/uci/combined-roman-urdu-report.json').read_text())
+          assert report['accepted'] >= 2000, f"Too few unique, non-conflicting reviews: {report['accepted']}"
+          assert report['same_label_duplicates_removed'] >= 0
+          assert report['conflicting_label_records_dropped'] >= 0
+          assert all(count >= 400 for count in report['label_counts'].values())
+          print('UCI_CROSS_SOURCE_DEDUP_OK', report['accepted'], report['label_counts'],
+                'same-label duplicates:', report['same_label_duplicates_removed'],
+                'conflicting rows dropped:', report['conflicting_label_records_dropped'])
+          PY
       - name: Combine programming and defensive cybersecurity curricula
         run: |
           cat engine/own_model/curriculum/multilingual_foundations.jsonl \
               engine/own_model/curriculum/ethical_cybersecurity.jsonl \
-              artifacts/uci/roman-urdu-458.jsonl \
-              artifacts/uci/rusad-854.jsonl > /tmp/combined-curriculum.jsonl
+              artifacts/uci/combined-roman-urdu.jsonl > /tmp/combined-curriculum.jsonl
           python - <<'PY'
           import json
           from pathlib import Path
