@@ -12,6 +12,7 @@ on:
       - "engine/own_model/reasoning_curriculum.py"
       - "engine/own_model/benchmark.py"
       - "engine/own_model/benchmarks/coding_5.jsonl"
+      - "engine/own_model/coding_curriculum.py"
       - "engine/own_model/benchmark_reasoning_tools.py"
       - ".github/workflows/curriculum-training.yml"
   pull_request:
@@ -184,28 +185,28 @@ jobs:
                   encoding='utf-8',
               )
               all_counts[split] = len(rows)
-          # Oversample only the deterministic training partition of our original
-          # coding instruction pairs. Validation/test examples remain untouched.
-          import hashlib
-          coding_path = Path('engine/own_model/curriculum/coding_instruction_pairs.jsonl')
-          coding_train = []
-          for line in coding_path.read_text(encoding='utf-8').splitlines():
-              if not line.strip():
-                  continue
-              item = json.loads(line)
-              normalized = ' '.join(item['text'].split()).casefold()
-              digest = hashlib.sha256(normalized.encode('utf-8')).hexdigest()
-              if int(digest[:8], 16) % 100 < 80:
-                  coding_train.append(item)
-          assert len(coding_train) >= 12, f'Expected at least 12 coding training examples, found {len(coding_train)}'
+          # Append a deterministic, hash-split code curriculum. Only its training
+          # partition is oversampled; validation and held-out test remain untouched.
+          coding_dir = Path('artifacts/coding-curriculum')
+          coding_train = [json.loads(line) for line in (coding_dir / 'train.jsonl').read_text(encoding='utf-8').splitlines() if line.strip()]
+          coding_validation = [json.loads(line) for line in (coding_dir / 'validation.jsonl').read_text(encoding='utf-8').splitlines() if line.strip()]
+          coding_test = [json.loads(line) for line in (coding_dir / 'test.jsonl').read_text(encoding='utf-8').splitlines() if line.strip()]
+          assert len(coding_train) >= 300, f'Expected >=300 unique coding training examples, found {len(coding_train)}'
+          for split, rows in (('validation', coding_validation), ('test', coding_test)):
+              with (combined / f'{split}.jsonl').open('a', encoding='utf-8') as output:
+                  for item in rows:
+                      output.write(json.dumps(item, ensure_ascii=False) + '\\n')
           train_path = combined / 'train.jsonl'
           with train_path.open('a', encoding='utf-8') as output:
-              for _ in range(12):
+              for _ in range(8):
                   for item in coding_train:
-                      output.write(json.dumps(item, ensure_ascii=False) + '\n')
-          weighted_count = len(coding_train) * 12
+                      output.write(json.dumps(item, ensure_ascii=False) + '\\n')
+          weighted_count = len(coding_train) * 8
           all_counts['train'] += weighted_count
-          print('CODING_INSTRUCTION_OVERSAMPLING', len(coding_train), 'unique training examples x12 =', weighted_count)
+          all_counts['validation'] += len(coding_validation)
+          all_counts['test'] += len(coding_test)
+          print('CODING_CURRICULUM_OVERSAMPLING', len(coding_train), 'unique examples x8 =', weighted_count,
+                'validation=', len(coding_validation), 'test=', len(coding_test))
           print('REASONING_CURRICULUM_READY', all_counts)
           print('BALANCED_LANGUAGE_COVERAGE', language_counts)
           assert all_counts['train'] >= 2500, f'Training split too small: {all_counts}'
@@ -219,6 +220,18 @@ jobs:
               'language_counts': language_counts,
               'licensed_roman_urdu_sources': ['UCI-458 CC-BY-4.0', 'UCI-854 CC-BY-4.0']
           }, indent=2))
+          PY
+      - name: Generate deterministic multi-language coding curriculum
+        run: |
+          PYTHONPATH=engine python -m own_model.coding_curriculum --output-dir artifacts/coding-curriculum
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path('artifacts/coding-curriculum/report.json').read_text())
+          assert report['total'] >= 300
+          assert set(report['languages']) == {'python', 'javascript', 'html', 'css'}
+          assert min(report['splits'].values()) > 0
+          print('GENERATED_CODING_CURRICULUM_OK', report)
           PY
       - name: Benchmark deterministic reasoning tools on held-out examples
         run: |
