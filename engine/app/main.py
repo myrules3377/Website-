@@ -97,9 +97,10 @@ class CoreGenerateRequest(BaseModel):
 
 class OwnModelGenerateRequest(BaseModel):
     prompt: str = Field(min_length=1, max_length=8000)
-    max_new_tokens: int = Field(default=128, ge=1, le=512)
+    max_new_tokens: int = Field(default=128, ge=16, le=512)
     temperature: float = Field(default=0.8, gt=0.0, le=2.0)
     top_k: int = Field(default=40, ge=0, le=259)
+    reasoning_mode: Literal["fast", "deep"] = "deep"
 
 
 
@@ -339,16 +340,22 @@ async def runtime_status():
 async def generate_with_owned_model(request: OwnModelGenerateRequest):
     """Run bounded inference only with a locally installed, hash-verified project checkpoint."""
     try:
-        from own_model.inference import generate_text
+        from own_model.inference import generate_deliberate_answer, generate_text
         model, tokenizer, manifest = get_cached_owned_model()
-        output = generate_text(
-            model,
-            tokenizer,
-            request.prompt,
-            max_new_tokens=request.max_new_tokens,
-            temperature=request.temperature,
-            top_k=request.top_k,
-        )
+        if request.reasoning_mode == "deep":
+            deliberate = generate_deliberate_answer(
+                model, tokenizer, request.prompt,
+                max_new_tokens=request.max_new_tokens,
+            )
+            output = deliberate["output"]
+            reasoning_passes = deliberate["reasoning_passes"]
+        else:
+            output = generate_text(
+                model, tokenizer, request.prompt,
+                max_new_tokens=request.max_new_tokens,
+                temperature=1.0, top_k=1, do_sample=False,
+            )
+            reasoning_passes = 1
     except ImportError as exc:
         raise HTTPException(
             status_code=503,
@@ -362,6 +369,8 @@ async def generate_with_owned_model(request: OwnModelGenerateRequest):
         "model_name": manifest.get("model_name", "MY OWN Coding Model"),
         "architecture": manifest.get("architecture"),
         "training_steps": manifest.get("training", {}).get("steps"),
+        "reasoning_mode": request.reasoning_mode,
+        "reasoning_passes": reasoning_passes,
         "output": output,
         "warning": manifest.get("warning", "Evaluate model quality before relying on generated output."),
     }
