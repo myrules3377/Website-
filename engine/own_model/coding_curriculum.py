@@ -61,8 +61,8 @@ def records():
              f"<h1>Welcome {index}</h1>\n"),
             (f"Create an HTML paragraph that says Sample message {index}.",
              f"<p>Sample message {index}</p>\n"),
-            (f"Create an HTML unordered list with two items: Apple {index} and Mango {index}.",
-             f"<ul>\n  <li>Apple {index}</li>\n  <li>Mango {index}</li>\n</ul>\n"),
+            (f"Create an HTML unordered list with two items: Apple and Mango in example {index}.",
+             "<ul>\n  <li>Apple</li>\n  <li>Mango</li>\n</ul>\n"),
             (f"Create an accessible HTML button labelled Continue {index}.",
              f'<button type="button" aria-label="Continue {index}">Continue {index}</button>\n'),
         ]
@@ -105,8 +105,8 @@ def records():
                  f"function isPositive{index}(value) {{\n  return value > 0;\n}}\n"),
             ]),
             ("html", [
-                (f"<!-- Create an HTML unordered list with two items: Apple {index} and Mango {index}. -->\n",
-                 f"<ul>\n  <li>Apple {index}</li>\n  <li>Mango {index}</li>\n</ul>\n"),
+                (f"<!-- Create an HTML unordered list with two items: Apple and Mango in example {index}. -->\n",
+                 "<ul>\n  <li>Apple</li>\n  <li>Mango</li>\n</ul>\n"),
             ]),
             ("css", [
                 (f"/* Create a .panel{index} CSS rule with {a}px padding and a 1px solid border. */\n",
