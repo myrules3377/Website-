@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState, type ChangeEvent } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { strToU8, zipSync } from "fflate";
 import { generateWithBrowserModel, loadBrowserModel, type BrowserModel } from "./browserModelRuntime";
 import { generateBrowserWebsite } from "./browserGenerator";
@@ -58,7 +58,7 @@ export default function App() {
       try {
         const cacheName = "own-model-bundle-v1";
         const cache = "caches" in window ? await caches.open(cacheName) : null;
-        const modelUrl = new URL(import.meta.env.BASE_URL + "models/own-model.zip", window.location.origin).toString();
+        const modelUrl = new URL("models/own-model.zip", window.location.href).toString();
         let response = cache ? await cache.match(modelUrl) : undefined;
         if (!response) {
           response = await fetch(modelUrl, { cache: "no-cache" });
@@ -153,24 +153,8 @@ export default function App() {
     setFiles(old => [...old, file]); setActivePath(path); setCode("");
   }
   function selectFile(file: FileItem) { setActivePath(file.path); setCode(file.content); if (window.matchMedia("(max-width: 600px)").matches) setShowFiles(false); }
-  async function importOwnModel(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) return;
-    setModelBusy(true); setModelStatus("Verifying model package…");
-    try {
-      const loaded = await loadBrowserModel(file);
-      setBrowserModel(loaded);
-      setModelStatus("Verified for local inference · " + loaded.manifest.model_name + " · " + loaded.manifest.architecture + " · SHA-256 passed · quality not certified");
-      setAiReply("Apna model offline browser runtime mein load ho gaya. Generation ab isi model ke weights se hogi; quality checkpoint ki training par depend karti hai.");
-    } catch (error) {
-      setBrowserModel(null);
-      setModelStatus("Model package rejected");
-      setAiReply(error instanceof Error ? error.message : "Model ZIP load nahi ho saka.");
-    } finally { setModelBusy(false); }
-  }
   async function generateWithOwnModel() {
-    if (!browserModel) { setAiReply("Pehle apna verified model ZIP import karein."); return; }
+    if (!browserModel) { setAiReply("Built-in model abhi load nahi hua; status check karein."); return; }
     if (prompt.trim().length < 1) { setAiReply("Model prompt likhein."); return; }
     setModelBusy(true);
     setAiReply("Apna local model prompt process kar raha hai…");
