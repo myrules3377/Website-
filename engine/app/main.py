@@ -402,8 +402,8 @@ async def generate_project_with_owned_model(request: OwnModelProjectRequest):
         + f"At most {MAX_PROJECT_FILES} files. Existing files: {json.dumps([item.model_dump() for item in request.existing_files], ensure_ascii=False)}"
     )
     try:
-        from own_model.inference import generate_text, load_owned_model
-        model, tokenizer, manifest = load_owned_model(MODEL_HOME, device="cpu")
+        from own_model.inference import generate_text
+        model, tokenizer, manifest = get_cached_owned_model()
         raw = generate_text(model, tokenizer, prompt, max_new_tokens=request.max_new_tokens, temperature=0.2, top_k=20)
     except ImportError as exc:
         raise HTTPException(status_code=503, detail="PyTorch is not installed. Install engine/requirements-training.txt.") from exc
