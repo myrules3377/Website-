@@ -41,7 +41,7 @@ export default function App() {
   const [browserModel, setBrowserModel] = useState<BrowserModel | null>(null);
   const [modelBusy, setModelBusy] = useState(false);
   const [modelStatus, setModelStatus] = useState("Loading your built-in model…");
-  const [modelTokens, setModelTokens] = useState(32);
+  const [modelTokens, setModelTokens] = useState(256);
   const [generationMode, setGenerationMode] = useState<"multi-file" | "long-code">("multi-file");
   const [chatMessages, setChatMessages] = useState<{role:"user"|"assistant";text:string}[]>(initial.chatMessages || []);
   const [savedProjects, setSavedProjects] = useState<Record<string, FileItem[]>>(() => safeRead(SAVED_KEY, {}));
@@ -179,6 +179,7 @@ export default function App() {
         {
           mode: generationMode,
           initialFiles,
+          maxNewTokens: modelTokens,
           onProgress: progress => setAiReply(
             "Phase 6 generation · calls " + progress.calls +
             " · files " + progress.files +
