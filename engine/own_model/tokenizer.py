@@ -85,6 +85,12 @@ class ByteBPETokenizer:
     bos_id: int = 1
     eos_id: int = 2
 
+    def __post_init__(self) -> None:
+        if len({self.pad_id, self.bos_id, self.eos_id}) != 3 or set(
+            (self.pad_id, self.bos_id, self.eos_id)
+        ) != {0, 1, 2}:
+            raise ValueError("BPE special token IDs must be the reserved values 0, 1 and 2")
+
     @property
     def vocab_size(self) -> int:
         return 259 + len(self.merges)
