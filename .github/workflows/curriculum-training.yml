@@ -201,6 +201,8 @@ jobs:
           name: multilingual-curriculum-training-experiment
           path: |
             artifacts/curriculum/
+            artifacts/reasoning-curriculum/
+            artifacts/combined-curriculum/
             artifacts/curriculum-model-pass-1/
             artifacts/curriculum-model-pass-2/
           if-no-files-found: error
