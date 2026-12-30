@@ -21,7 +21,7 @@ except ImportError as exc:  # pragma: no cover - optional dependency
     raise SystemExit("PyTorch missing. Install with: pip install -r engine/requirements-training.txt") from exc
 
 from .model import SmallCausalLM
-from .tokenizer import ByteTokenizer
+from .tokenizer import ByteBPETokenizer, ByteTokenizer
 
 
 def load_texts(path: Path) -> list[str]:
@@ -130,6 +130,10 @@ def main() -> int:
     parser.add_argument("--learning-rate", type=float, default=3e-4)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--device", choices=["auto", "cpu", "cuda"], default="auto")
+    parser.add_argument("--tokenizer-type", choices=["byte", "bpe"], default="byte",
+                        help="Use lossless UTF-8 byte tokens or train a corpus-specific byte-level BPE vocabulary.")
+    parser.add_argument("--tokenizer-merges", type=int, default=1000,
+                        help="Maximum BPE merges when --tokenizer-type=bpe.")
     parser.add_argument("--dataset-source", required=True, help="Human-readable provenance/licence note")
     args = parser.parse_args()
     if min(args.steps, args.batch_size, args.context, args.width, args.layers, args.heads, args.gradient_accumulation_steps) <= 0:
@@ -147,7 +151,10 @@ def main() -> int:
     validation_texts = load_texts(args.validation_data) if args.validation_data else None
     if validation_texts is not None and {text.strip() for text in texts}.intersection(text.strip() for text in validation_texts):
         parser.error("Training and validation datasets contain identical examples; use disjoint splits.")
-    tokenizer = ByteTokenizer()
+    if args.tokenizer_merges < 0:
+        parser.error("--tokenizer-merges must be non-negative")
+    tokenizer = (ByteTokenizer() if args.tokenizer_type == "byte"
+                 else ByteBPETokenizer.train(texts, num_merges=args.tokenizer_merges))
     tokens = [token for text in texts for token in tokenizer.encode(text)]
     model = SmallCausalLM(
         vocab_size=tokenizer.vocab_size, context_length=args.context,
@@ -203,6 +210,7 @@ def main() -> int:
         "architecture": model.config["architecture"],
         "model_config": model.config,
         "tokenizer": tokenizer.to_dict(),
+        "tokenizer_training": {"type": args.tokenizer_type, "requested_merges": args.tokenizer_merges if args.tokenizer_type == "bpe" else 0},
         "training_origin": "random_initialization",
         "training_data": {"path_name": args.data.name, "sha256": training_data_sha256, "examples": len(texts), "source_and_license": args.dataset_source},
         "validation_data": ({"path_name": args.validation_data.name, "sha256": file_sha256(args.validation_data)} if args.validation_data else None),
