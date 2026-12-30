@@ -79,12 +79,12 @@ def _arithmetic_urdu(r: random.Random) -> dict:
 
 def _transitive(r: random.Random) -> dict:
     groups = [
-        ("sparrows", "birds", "animals"), ("eagles", "birds", "animals"),
-        ("robins", "birds", "animals"), ("roses", "flowers", "plants"),
-        ("tulips", "flowers", "plants"), ("squares", "rectangles", "quadrilaterals"),
-        ("cubes", "three-dimensional solids", "geometric objects"),
-        ("whales", "mammals", "animals"), ("seconds", "units of time", "measurable quantities"),
-        ("oak trees", "trees", "plants"),
+        ("sparrow", "bird", "animal"), ("eagle", "bird", "animal"),
+        ("robin", "bird", "animal"), ("rose", "flower", "plant"),
+        ("tulip", "flower", "plant"), ("square", "rectangle", "quadrilateral"),
+        ("cube", "three-dimensional solid", "geometric object"),
+        ("whale", "mammal", "animal"), ("second", "unit of time", "measurable quantity"),
+        ("oak tree", "tree", "plant"),
     ]
     first, second, third = r.choice(groups)
     person = r.choice(["Mina", "Ayan", "Sara", "Noor", "Zain", "Hadi", "Ibrahim", "Aisha"])
