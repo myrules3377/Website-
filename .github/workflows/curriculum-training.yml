@@ -143,6 +143,18 @@ jobs:
           assert counts["test"] >= 2, "Held-out test split is empty or too small"
           assert report["rejected"] == 0, "Curriculum contains rejected records"
           PY
+      - name: Generate deterministic multi-language coding curriculum
+        run: |
+          PYTHONPATH=engine python -m own_model.coding_curriculum --output-dir artifacts/coding-curriculum
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path('artifacts/coding-curriculum/report.json').read_text())
+          assert report['total'] >= 300
+          assert set(report['languages']) == {'python', 'javascript', 'html', 'css'}
+          assert min(report['splits'].values()) > 0
+          print('GENERATED_CODING_CURRICULUM_OK', report)
+          PY
       - name: Generate and merge multilingual multi-step reasoning curriculum
         run: |
           PYTHONPATH=engine python -m own_model.reasoning_curriculum --output-dir artifacts/reasoning-curriculum --per-category 100 --seed 20261230
@@ -220,18 +232,6 @@ jobs:
               'language_counts': language_counts,
               'licensed_roman_urdu_sources': ['UCI-458 CC-BY-4.0', 'UCI-854 CC-BY-4.0']
           }, indent=2))
-          PY
-      - name: Generate deterministic multi-language coding curriculum
-        run: |
-          PYTHONPATH=engine python -m own_model.coding_curriculum --output-dir artifacts/coding-curriculum
-          python - <<'PY'
-          import json
-          from pathlib import Path
-          report = json.loads(Path('artifacts/coding-curriculum/report.json').read_text())
-          assert report['total'] >= 300
-          assert set(report['languages']) == {'python', 'javascript', 'html', 'css'}
-          assert min(report['splits'].values()) > 0
-          print('GENERATED_CODING_CURRICULUM_OK', report)
           PY
       - name: Benchmark deterministic reasoning tools on held-out examples
         run: |
