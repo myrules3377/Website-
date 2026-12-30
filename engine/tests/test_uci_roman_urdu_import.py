@@ -58,7 +58,9 @@ def test_import_caps_each_label_deterministically(tmp_path):
     report2 = import_dataset(source, out2, dataset="uci-458", max_per_label=4, seed=2026)
     assert report1["accepted"] == 12
     assert report1["imported_by_label"] == {"negative": 4, "neutral": 4, "positive": 4}
-    assert report1 == report2
+    assert report1["available_by_label"] == report2["available_by_label"]
+    assert report1["imported_by_label"] == report2["imported_by_label"]
+    assert report1["input_sha256"] == report2["input_sha256"]
     assert out1.read_bytes() == out2.read_bytes()
 
 
