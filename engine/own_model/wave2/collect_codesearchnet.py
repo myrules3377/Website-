@@ -61,11 +61,24 @@ def normalize(row: dict, split: str) -> dict | None:
         "upstream_record_id": row.get("id", "")
     }
 
+def balanced_language_targets(total: int) -> dict[str, int]:
+    languages = ("python", "go", "java", "ruby")
+    base, remainder = divmod(total, len(languages))
+    return {lang: base + (index < remainder) for index, lang in enumerate(languages)}
+
 def collect(output: Path, train_target: int = 100000, validation_target: int = 10000, test_target: int = 10000):
+    """Collect balanced, source-split-preserving candidate records across four languages.
+
+    The upstream parquet is ordered in a way that can place only Go/Java in the
+    first 100k train rows. Scan the full stream until per-language quotas are met;
+    never stop just because the aggregate split count has been reached.
+    """
     output.mkdir(parents=True, exist_ok=True)
     targets = {"train": train_target, "validation": validation_target, "test": test_target}
+    languages = ("python", "go", "java", "ruby")
+    language_targets = {split: balanced_language_targets(total) for split, total in targets.items()}
     rows = {name: [] for name in targets}
-    seen = {name: set() for name in targets}
+    counts = {name: {lang: 0 for lang in languages} for name in targets}
     global_seen = set()
     dropped = 0
     try:
@@ -75,25 +88,39 @@ def collect(output: Path, train_target: int = 100000, validation_target: int = 1
     ds = load_dataset(DATASET, split="train", revision=REVISION, streaming=True)
     for raw in ds:
         split = raw.get("split")
-        if split not in targets or len(rows[split]) >= targets[split]:
-            if all(len(rows[k]) >= targets[k] for k in targets):
-                break
+        language = str(raw.get("language") or "unknown").lower()
+        if split not in targets or language not in languages:
+            continue
+        if counts[split][language] >= language_targets[split][language]:
             continue
         record = normalize(raw, split)
         if record is None or record["content_sha256"] in global_seen:
             dropped += 1
             continue
-        seen[split].add(record["content_sha256"])
         global_seen.add(record["content_sha256"])
         rows[split].append(record)
+        counts[split][language] += 1
+        if all(
+            counts[s][lang] >= language_targets[s][lang]
+            for s in targets for lang in languages
+        ):
+            break
     report = {
         "dataset": DATASET, "revision": REVISION,
-        "targets": targets, "collected": {k: len(v) for k, v in rows.items()},
-        "total_collected": sum(map(len, rows.values())), "dropped": dropped,
-        "collection_complete": all(len(rows[k]) == targets[k] for k in targets),
+        "targets": targets,
+        "language_targets": language_targets,
+        "collected": {k: len(v) for k, v in rows.items()},
+        "collected_by_language": counts,
+        "total_collected": sum(map(len, rows.values())),
+        "dropped": dropped,
+        "collection_complete": all(
+            counts[s][lang] == language_targets[s][lang]
+            for s in targets for lang in languages
+        ),
         "training_approval": "BLOCKED_PENDING_HUMAN_RIGHTS_AND_PRIVACY_REVIEW",
         "limitations": [
-            "Upstream dataset card reports MIT-only selection and per-repository licence API checks.",
+            "The upstream dataset card reports four languages: Python, Go, Java and Ruby.",
+            "Upstream card reports MIT-only selection and per-repository licence API checks.",
             "Upstream card also reports that licence detection may be imperfect and vendored/generated files were not fully checked.",
             "Automated email/secret screening is not a substitute for full privacy review.",
             "Preserve upstream copyright and MIT permission notices before redistribution or training."
@@ -101,8 +128,8 @@ def collect(output: Path, train_target: int = 100000, validation_target: int = 1
     }
     for split, items in rows.items():
         path = output / f"{split}.jsonl"
-        path.write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in items), encoding="utf-8")
-    (output / "collection-report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        path.write_text("".join(json.dumps(x, ensure_ascii=False) + "\\n" for x in items), encoding="utf-8")
+    (output / "collection-report.json").write_text(json.dumps(report, indent=2) + "\\n", encoding="utf-8")
     return report
 
 def main():
