@@ -61,7 +61,8 @@ jobs:
             --validation-data artifacts/smoke-data/heldout.jsonl \
             --output artifacts/own-model-smoke-pass-1 \
             --steps 12 --batch-size 2 --context 64 \
-            --width 32 --layers 1 --heads 2 \
+            --width 32 --layers 1 --heads 2 --kv-heads 1 \
+            --normalization rms_norm --feed-forward-type swiglu \
             --learning-rate 0.001 --seed 42 --device cpu \
             --dataset-source "Synthetic smoke-test strings authored in this workflow; not a production training corpus."
       - name: Verify checkpoint hash and run inference
@@ -87,7 +88,8 @@ jobs:
             --resume-from artifacts/own-model-smoke-pass-1/checkpoint.pt \
             --output artifacts/own-model-smoke-resumed \
             --steps 2 --batch-size 2 --context 64 \
-            --width 32 --layers 1 --heads 2 \
+            --width 32 --layers 1 --heads 2 --kv-heads 1 \
+            --normalization rms_norm --feed-forward-type swiglu \
             --learning-rate 0.001 --seed 42 --device cpu \
             --dataset-source "Same synthetic smoke corpus; resume validation only."
           PYTHONPATH=engine python - <<'PY'
@@ -118,7 +120,8 @@ jobs:
             --validation-data artifacts/smoke-data/heldout.jsonl \
             --output artifacts/own-model-bpe-smoke \
             --steps 2 --batch-size 1 --context 64 \
-            --width 32 --layers 1 --heads 2 \
+            --width 32 --layers 1 --heads 2 --kv-heads 1 \
+            --normalization rms_norm --feed-forward-type swiglu \
             --tokenizer-type bpe --tokenizer-merges 40 \
             --learning-rate 0.001 --seed 43 --device cpu \
             --dataset-source "Workflow-authored CC0-1.0 synthetic smoke corpus."
@@ -163,7 +166,8 @@ jobs:
             --validation-data artifacts/smoke-data/heldout.jsonl \
             --output artifacts/own-model-smoke-pass-2 \
             --steps 12 --batch-size 2 --context 64 \
-            --width 32 --layers 1 --heads 2 \
+            --width 32 --layers 1 --heads 2 --kv-heads 1 \
+            --normalization rms_norm --feed-forward-type swiglu \
             --learning-rate 0.001 --seed 42 --device cpu \
             --dataset-source "Synthetic smoke-test strings authored in this workflow; not a production training corpus."
           PYTHONPATH=engine python - <<'PY'
