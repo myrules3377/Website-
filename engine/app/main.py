@@ -240,14 +240,15 @@ async def call_local_model(messages: list[dict], timeout: float = 240) -> str:
 
 @app.get("/health")
 async def health():
-    ready = False
-    try:
-        async with httpx.AsyncClient(timeout=1.5) as client:
-            response = await client.get(f"{MODEL_URL}/models")
-            ready = response.is_success
-    except httpx.HTTPError:
-        pass
-    return {"status": "ok", "model_ready": ready, "model_endpoint": "loopback-local"}
+    # The owned checkpoint is loaded directly by PyTorch; an unrelated
+    # OpenAI-compatible server is not a prerequisite for this runtime.
+    status = await runtime_status()
+    return {
+        "status": "ok",
+        "model_ready": status["owned_model"]["ready"],
+        "generation_ready": status["generation_ready"],
+        "model_endpoint": "in-process-owned-checkpoint",
+    }
 
 
 @app.get("/engine/languages")
@@ -317,7 +318,19 @@ async def runtime_status():
             except OSError:
                 checkpoint_verified = False
 
-    owned_model_ready = manifest_valid and weights_present and checkpoint_verified
+    integrity_ready = manifest_valid and weights_present and checkpoint_verified
+    inference_load_verified = False
+    inference_load_error = None
+    if integrity_ready:
+        try:
+            # Readiness means the exact checkpoint can be instantiated and its
+            # weights/tokenizer loaded, not merely that its file hash matches.
+            get_cached_owned_model()
+            inference_load_verified = True
+        except Exception as exc:
+            inference_load_error = f"{type(exc).__name__}: {str(exc)[:240]}"
+
+    owned_model_ready = integrity_ready and inference_load_verified
     return {
         "engine_ready": True,
         "compatible_model_server_connected": server_connected,
@@ -326,13 +339,15 @@ async def runtime_status():
             "weights_present": weights_present,
             "checkpoint_verified": checkpoint_verified,
             "ready": owned_model_ready,
+            "inference_load_verified": inference_load_verified,
+            "inference_load_error": inference_load_error,
             "directory": "configured-local-model-directory",
             "manifest_error": manifest_error,
         },
-        "generation_ready": owned_model_ready and server_connected,
+        "generation_ready": owned_model_ready,
         "inference_model_cached": bool(_OWN_MODEL_CACHE),
         "cpu_int8_quantization_enabled": OWN_MODEL_QUANTIZE_CPU,
-        "note": "A compatible model server alone does not prove that model weights were trained from random initialization.",
+        "note": "Owned-model inference loads the hash-verified checkpoint directly in this process; the compatible server field is diagnostic only.",
     }
 
 
