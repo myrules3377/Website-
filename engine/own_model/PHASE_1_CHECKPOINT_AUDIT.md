@@ -8,7 +8,7 @@
 
 The original project-owned model checkpoints are present in the Run #59 artifact. Both checkpoint bundles passed the safe integrity/metadata audit. The earlier message that no original checkpoint was ready was too broad: the checkpoint files exist and are structurally valid, but the browser-only Studio currently has no installed inference runtime or model loader.
 
-The first local audit used PyTorch `torch.load(..., weights_only=True)` and passed 14 integrity/metadata checks for each real checkpoint. GitHub Actions now downloads the original Run #59 artifact and runs the audit CLI against both real checkpoint directories. The same workflow also runs strict `SmallCausalLM` reconstruction and `load_state_dict(..., strict=True)` tests with a real-architecture fixture. The latest run before this workflow enhancement passed both CI jobs; the new real-artifact CI run must pass before Phase 1 is fully signed off.
+The first local audit used PyTorch `torch.load(..., weights_only=True)` and passed 14 integrity/metadata checks for each real checkpoint. GitHub Actions Run #553 downloaded the original Run #59 artifact (and verified its ZIP digest), audited both real checkpoint directories, reconstructed the exact `SmallCausalLM` architecture, and loaded both state dictionaries with `strict=True`. Both real checkpoint audits passed with zero errors. The same workflow ran the positive and corrupted-checkpoint tests (2 passed), and both frontend verification passes succeeded.
 
 | Check | Pass 1 | Pass 2 |
 |---|---:|---:|
@@ -21,7 +21,7 @@ The first local audit used PyTorch `torch.load(..., weights_only=True)` and pass
 | Model state present; all entries tensors | PASS | PASS |
 | All floating-point weights finite | PASS | PASS |
 | Architecture dimensions and embedding shape | PASS | PASS |
-| Training step recorded | 6,000 | 6,000 |\n| Exact `SmallCausalLM` reconstruction + strict state load | Added to real-artifact CI; awaiting run | Added to real-artifact CI; awaiting run |
+| Training step recorded | 6,000 | 6,000 |\n| Exact `SmallCausalLM` reconstruction + strict state load | PASS | PASS |
 | Audit errors | 0 | 0 |
 
 ## Verified model configuration
@@ -53,7 +53,7 @@ Run #59 recorded:
 
 The benchmark sizes are small. These results are diagnostics, not a complete measure of intelligence or coding ability.
 
-## Checkpoint availability and integration state
+## Final Phase 1 verification\n\n- GitHub Actions Run #553: https://github.com/myrules3377/Website-/actions/runs/52733985713\n- Original Run #59 artifact downloaded and ZIP digest verified.\n- Pass 1 actual checkpoint audit: PASS, 16 checks true, zero errors.\n- Pass 2 actual checkpoint audit: PASS, 16 checks true, zero errors.\n- Checkpoint audit unit tests: 2 passed.\n- Frontend verification pass 1 and pass 2: PASS (typecheck, tests, build).\n\n## Checkpoint availability and integration state
 
 The audited weights are in the Run #59 Actions artifact, not committed as binary files in this repository. Artifact ID: `18223851291`; it expires 2027-01-29. Keep a local backup before expiry.
 
@@ -73,4 +73,4 @@ python -m own_model.audit_checkpoint --model-dir /path/to/pass-2
 
 The command emits a JSON report and exits non-zero if any required integrity or architecture check fails.
 
-**Phase 1 status:** local real-checkpoint integrity/metadata audit — PASS for both Run #59 checkpoints. GitHub Actions is now configured to download and strictly audit those exact original artifacts, in addition to the architecture fixture tests. Await that workflow result before declaring Phase 1 fully complete. Runtime inference and website integration remain later acceptance gates.
+**Phase 1 status: COMPLETE — checkpoint integrity, tokenizer/config consistency, exact architecture reconstruction, and strict state-dictionary loading passed for both original Run #59 checkpoints in GitHub Actions Run #553.** The checkpoint audit tests passed (2/2), and frontend typecheck/tests/build passed in both verification passes. This confirms checkpoint integrity and load compatibility only; it does not certify coding quality, inference speed, or website integration. Those are later phases.
