@@ -34,3 +34,23 @@ def test_multi_token_cached_chunk_matches_full_prefix_logits():
     _, _, cache = model(tokens[:, :2], use_cache=True)
     chunk, _, _ = model(tokens[:, 2:], past_key_values=cache, use_cache=True)
     assert torch.allclose(chunk, full[:, 2:], atol=1e-5, rtol=1e-4)
+
+
+def test_rope_supports_context_longer_than_legacy_position_table():
+    torch.manual_seed(13)
+    model = SmallCausalLM(vocab_size=32, context_length=640, width=32, layers=1, heads=2, dropout=0.0)
+    model.eval()
+    tokens = torch.randint(0, 32, (1, 513))
+    logits, _ = model(tokens)
+    assert logits.shape == (1, 513, 32)
+    assert model.config["position_encoding"] == "rope"
+
+
+def test_learned_absolute_v1_mode_remains_available_for_old_checkpoints():
+    model = SmallCausalLM(
+        vocab_size=32, context_length=16, width=32, layers=1, heads=2,
+        dropout=0.0, position_encoding="learned_absolute",
+    )
+    logits, _ = model(torch.tensor([[1, 2, 3]]))
+    assert logits.shape == (1, 3, 32)
+    assert model.config["architecture"] == "small-causal-transformer-v1"
