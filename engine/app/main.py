@@ -340,6 +340,7 @@ async def runtime_status():
 async def generate_with_owned_model(request: OwnModelGenerateRequest):
     """Prefer deterministic local reasoning tools; use the checkpoint for general prompts."""
     try:
+        review_fallback_used = False
         tool_result = None
         if request.reasoning_mode == "deep":
             # These narrow tools need no model weights and never execute user code.
