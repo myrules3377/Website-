@@ -90,6 +90,10 @@ jobs:
               assert len(rows) == count, f"{split}: {len(rows)} != {count}"
               current = {row["content_sha256"] for row in rows}
               assert len(current) == count, f"duplicate hashes in {split}"
+              language_counts = {lang: sum(row.get("language") == lang for row in rows) for lang in ("python", "go", "java", "ruby")}
+              per_language = count // 4
+              expected_languages = {lang: per_language for lang in ("python", "go", "java", "ruby")}
+              assert language_counts == expected_languages, f"{split} language balance mismatch: {language_counts}"
               assert all(row["rights_review"]["status"] == "pending_manual_review" for row in rows)
               hashes[split] = current
           assert not hashes["train"] & hashes["validation"]
