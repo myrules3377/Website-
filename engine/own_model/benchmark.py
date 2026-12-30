@@ -10,9 +10,12 @@ from collections import defaultdict
 from pathlib import Path
 
 
-def score_output(language: str, output: str, expected_contains: list[str] | None = None) -> dict:
+def score_output(language: str, output: str, expected_contains: list[str] | None = None,
+                 *, generated_text: str | None = None) -> dict:
     expected = expected_contains or []
-    markers_ok = all(marker in output for marker in expected)
+    # Markers must occur in the completion, never merely in the supplied prompt.
+    marker_source = output if generated_text is None else generated_text
+    markers_ok = all(marker in marker_source for marker in expected)
     syntax_status = "not_applicable"
     syntax_error = None
     normalized = language.lower()
@@ -89,13 +92,16 @@ def run_benchmark(model_dir: Path, tasks_path: Path, *, device: str = "cpu", max
     for index, task in enumerate(tasks, 1):
         output = generate_text(model, tokenizer, task["prompt"], max_new_tokens=max_new_tokens,
                                temperature=0.1, top_k=1)
-        score = score_output(task["language"], output, task["expected_contains"])
+        completion = output[len(task["prompt"]):] if output.startswith(task["prompt"]) else output
+        score = score_output(task["language"], output, task["expected_contains"],
+                             generated_text=completion)
         status = "passed" if score["passed"] else "failed"
         category_counts[task["category"]][status] += 1
         locale_counts[task["locale"]][status] += 1
         results.append({
             "task": index, "language": task["language"], "locale": task["locale"],
-            "category": task["category"], "output_preview": output[-500:], **score,
+            "category": task["category"], "output_preview": output[-500:],
+            "completion_preview": completion[-500:], **score,
         })
     passed = sum(item["passed"] for item in results)
     return {
