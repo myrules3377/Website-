@@ -101,22 +101,35 @@ class CausalSelfAttention(nn.Module):
         if past_key_value is not None:
             k = torch.cat((past_k, k), dim=2)
             v = torch.cat((past_v, v), dim=2)
-        # Expand compact K/V heads only for the attention operation. The cache
-        # itself remains compact, reducing autoregressive KV memory by H/KV.
-        attention_k = k.repeat_interleave(self.heads // self.kv_heads, dim=1)
-        attention_v = v.repeat_interleave(self.heads // self.kv_heads, dim=1)
         if past_key_value is None:
             attention_mask = None
             causal = True
         else:
             query_positions = past_length + torch.arange(steps, device=x.device)
-            key_positions = torch.arange(attention_k.shape[2], device=x.device)
+            key_positions = torch.arange(k.shape[2], device=x.device)
             attention_mask = key_positions[None, :] <= query_positions[:, None]
             causal = False
-        attended = torch.nn.functional.scaled_dot_product_attention(
-            q, attention_k, attention_v, attn_mask=attention_mask,
-            dropout_p=self.dropout.p if self.training else 0.0, is_causal=causal,
-        )
+        attention_args = {
+            "attn_mask": attention_mask,
+            "dropout_p": self.dropout.p if self.training else 0.0,
+            "is_causal": causal,
+        }
+        if self.kv_heads == self.heads:
+            attended = torch.nn.functional.scaled_dot_product_attention(q, k, v, **attention_args)
+        else:
+            # Prefer native SDPA GQA to avoid explicitly materializing repeated
+            # K/V heads. Older supported PyTorch releases do not expose
+            # enable_gqa, so retain a numerically equivalent compatibility path.
+            try:
+                attended = torch.nn.functional.scaled_dot_product_attention(
+                    q, k, v, enable_gqa=True, **attention_args
+                )
+            except TypeError:
+                repeat = self.heads // self.kv_heads
+                attended = torch.nn.functional.scaled_dot_product_attention(
+                    q, k.repeat_interleave(repeat, dim=1),
+                    v.repeat_interleave(repeat, dim=1), **attention_args
+                )
         attended = attended.transpose(1, 2).contiguous().view(batch, steps, width)
         return self.resid_dropout(self.output(attended)), ((k, v) if use_cache else None)
 
