@@ -3,7 +3,7 @@ from own_model.coding_curriculum import records
 
 def test_generated_curriculum_is_diverse_unique_and_provenance_labelled():
     rows = list(records())
-    assert len(rows) == 682
+    assert len(rows) == 746
     assert {row["language"] for row in rows} == {"python", "javascript", "html", "css"}
     assert len({row["text"] for row in rows}) == len(rows)
     assert all(row["source"] and row["license"] for row in rows)
@@ -25,7 +25,7 @@ def test_generated_examples_contain_real_code_structures():
 def test_editor_comment_prompts_match_completion_workflows_without_benchmark_leakage():
     rows = list(records())
     comment_rows = [row for row in rows if row["prompt"].startswith(("# Complete this Python function:", "// Complete this JavaScript function:", "<!-- Create an HTML unordered list", "/* Create a .panel"))]
-    assert len(comment_rows) == 140
+    assert len(comment_rows) == 204
     assert all(row["text"].startswith(row["prompt"]) for row in comment_rows)
     assert any("def clamp(" in row["text"] for row in comment_rows)
     assert any("function formatGreeting(name)" in row["text"] for row in comment_rows)
@@ -66,7 +66,7 @@ def test_css_numeric_curriculum_teaches_requested_padding_values():
 
 def test_javascript_greeting_curriculum_has_valid_complete_variants():
     rows = [row for row in records() if row["language"] == "javascript" and "formatGreeting" in row["text"]]
-    assert len(rows) == 36
+    assert len(rows) == 68
     for row in rows:
         assert row["text"].startswith(row["prompt"])
         completion = row["text"][len(row["prompt"]):]
@@ -75,3 +75,22 @@ def test_javascript_greeting_curriculum_has_valid_complete_variants():
         # prompts mention the requested function signature themselves.
         assert completion.count('function formatGreeting(name)') == 1
         assert completion.rstrip().endswith("}")
+
+
+def test_focused_clamp_examples_have_valid_three_argument_python_functions():
+    rows = [row for row in records() if row["language"] == "python" and "clamp(value, low, high)" in row["text"]]
+    assert len(rows) >= 32
+    for row in rows:
+        completion = row["text"][len(row["prompt"]):]
+        compile(completion, "<curriculum-clamp>", "exec")
+        assert "def clamp(value, low, high):" in completion
+        assert "return max(low, min(high, value))" in completion
+
+
+def test_focused_greeting_examples_have_complete_javascript_structure():
+    rows = [row for row in records() if row["language"] == "javascript" and row["prompt"].startswith("// Complete formatGreeting")]
+    assert len(rows) == 4
+    for row in rows:
+        completion = row["text"][len(row["prompt"]):]
+        assert completion.count("function formatGreeting(name)") == 1
+        assert "return" in completion and completion.rstrip().endswith("}")
