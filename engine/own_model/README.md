@@ -4,9 +4,9 @@ This folder contains the project-owned, from-scratch decoder-only Transformer. I
 
 ## Implemented foundation
 
-- Versioned Transformer: legacy V1 learned absolute positions remain loadable; new training defaults to V2 RoPE.
+- Versioned Transformer: legacy V1 learned-absolute checkpoints remain loadable; V2 adds RoPE; V3 adds RoPE + GQA + RMSNorm + SwiGLU.
 - Configurable context window (training CLI defaults to 512 tokens; model API defaults to 1024). RoPE is not tied to a fixed position-embedding table.
-- Causal attention, pre-layer normalization, residual connections, tied token/output embeddings and PyTorch scaled-dot-product attention.
+- Pre-normalized residual blocks, tied token/output embeddings and PyTorch scaled-dot-product attention. GQA stores fewer K/V heads in its cache to reduce decode memory.
 - KV-cache for incremental generation, with a rolling context window to bound cache memory.
 - Lossless UTF-8 byte tokenizer and optional corpus-trained byte-level BPE tokenizer with merge-table serialization.
 - Checkpoint SHA-256 validation, optimizer-state resume, training-dataset and tokenizer fingerprints.
@@ -29,13 +29,13 @@ python -m own_model.prepare_dataset \
 
 Inspect `data/multilingual-foundations/dataset-report.json`. Do not train when any required split is empty, the corpus is too small, category coverage is poor, or provenance is uncertain. The bundled project-authored curriculum is a starter corpus, not a large foundation-model dataset.
 
-## 2. Train the original V2 model
+## 2. Train the original V3 model
 
 ```bash
 python -m own_model.train \
   --data data/multilingual-foundations/train.jsonl \
   --validation-data data/multilingual-foundations/validation.jsonl \
-  --output models/my-own-v2 \
+  --output models/my-own-v3 \
   --steps 1000 \
   --batch-size 2 \
   --gradient-accumulation-steps 4 \
@@ -58,7 +58,7 @@ BPE is trained only from the training split and its exact merge table is saved i
 
 ```bash
 python -m own_model.evaluate \
-  --model-dir models/my-own-v2 \
+  --model-dir models/my-own-v3 \
   --data data/multilingual-foundations/test.jsonl \
   --device cpu \
   --output models/my-own-v2/heldout-evaluation.json
@@ -120,4 +120,4 @@ Phase 1 must not be called fully complete until all of the following are indepen
 4. Repeated independent verification on fresh, non-overlapping task sets.
 5. Measured target-device offline latency, peak RAM and quantized-model quality.
 
-V3 GQA reduces cached key/value heads compared with full multi-head attention; RMSNorm and SwiGLU provide more modern normalization and feed-forward blocks. RoPE removes the learned-position table limit, but it does not guarantee that a model trained on short sequences understands long documents. Long-context quality must be trained and measured at the lengths being claimed. Checkpoint integrity hashes do not measure model intelligence.
+V3 GQA reduces cached key/value heads compared with full multi-head attention; RMSNorm and SwiGLU provide modern normalization and feed-forward blocks. RoPE removes the learned-position table limit, but it does not guarantee that a model trained on short sequences understands long documents. Long-context quality must be trained and measured at the lengths being claimed. Checkpoint integrity hashes do not measure model intelligence.
