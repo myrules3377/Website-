@@ -28,7 +28,7 @@ jobs:
       - name: Install bounded dependencies with retry
         run: |
           for attempt in 1 2 3; do
-            python -m pip install --retries 5 --timeout 30 torch pytest && break
+            python -m pip install --retries 5 --timeout 30 pytest && break
             if [ "$attempt" = 3 ]; then exit 1; fi
             sleep $((attempt * 10))
           done
