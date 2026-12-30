@@ -50,7 +50,7 @@ jobs:
       - name: Docker sandbox smoke test
         run: |
           docker version
-          printf '%s' '{"test_candidate.py":"def add(a,b): return a+b\n\ndef test_add(): assert add(2,3)==5\n"}' > /tmp/candidate.json
+          printf '%s' '{"test_candidate.py":"import unittest\ndef add(a,b): return a+b\nclass TestCandidate(unittest.TestCase):\n def test_add(self): self.assertEqual(add(2,3),5)\n"}' > /tmp/candidate.json
           python engine/own_model/wave2/sandbox_eval.py --files-json /tmp/candidate.json --output /tmp/sandbox.json
       - name: Upload diagnostics
         if: always()
