@@ -8,7 +8,7 @@ def run(files,language="python",timeout=20):
  for name,content in files.items():
   p=Path(name)
   if p.is_absolute() or ".." in p.parts or not SAFE.fullmatch(name) or not isinstance(content,str): raise ValueError("unsafe path or invalid content")
-  if re.search(r"(?i)\b(TODO|FIXME)\b|^\s*pass\s*(?:#.*)?$|^\s*\.\.\.\s*$",content,re.M): raise ValueError(f"placeholder rejected: {name}")
+  if re.search(r"(?i)\b(TODO|FIXME)\b|(?:^|:)\s*pass\s*(?:#.*)?$|^\s*\.\.\.\s*$",content,re.M): raise ValueError(f"placeholder rejected: {name}")
  with tempfile.TemporaryDirectory(prefix="ownmodel-eval-") as d:
   root=Path(d)
   for name,content in files.items():
