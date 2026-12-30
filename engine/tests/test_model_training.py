@@ -202,5 +202,27 @@ def test_main_trainer_runs_completion_only_objective_end_to_end(tmp_path, monkey
     manifest = json.loads((output_path / "model-manifest.json").read_text(encoding="utf-8"))
     assert manifest["training"]["steps"] == 1
     assert manifest["training"]["objective"] == "completion-only-supervised-finetuning-with-full-text-fallback"
+    assert manifest["training"]["resumed_from_checkpoint_sha256"] is None
     assert manifest["validation"]["completion_tokens_scored"] > 0
     assert "average_completion_cross_entropy" in manifest["validation"]
+
+    import hashlib
+    first_checkpoint = output_path / "checkpoint.pt"
+    first_hash = hashlib.sha256(first_checkpoint.read_bytes()).hexdigest()
+    resumed_output = tmp_path / "checkpoint-resumed"
+    monkeypatch.setattr(sys, "argv", [
+        "own-model-train", "--data", str(train_path),
+        "--validation-data", str(validation_path), "--output", str(resumed_output),
+        "--resume-from", str(first_checkpoint),
+        "--steps", "1", "--batch-size", "1", "--gradient-accumulation-steps", "1",
+        "--context", "8", "--width", "16", "--layers", "1", "--heads", "2",
+        "--tokenizer-type", "bpe", "--tokenizer-merges", "10",
+        "--device", "cpu", "--dataset-source", "same test-only CC0 corpus",
+    ])
+    assert trainer.main() == 0
+    resumed_manifest = json.loads((resumed_output / "model-manifest.json").read_text(encoding="utf-8"))
+    resumed_checkpoint = __import__("torch").load(resumed_output / "checkpoint.pt", map_location="cpu", weights_only=True)
+    assert resumed_manifest["training"]["total_steps"] == 2
+    assert resumed_manifest["training"]["resumed_from_step"] == 1
+    assert resumed_manifest["training"]["resumed_from_checkpoint_sha256"] == first_hash
+    assert resumed_checkpoint["parent_checkpoint_sha256"] == first_hash
