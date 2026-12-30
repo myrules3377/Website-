@@ -197,8 +197,8 @@ jobs:
           from pathlib import Path
           report = json.loads(Path('artifacts/own-model-smoke-pass-1/independent-reasoning-tools.json').read_text())
           assert report['task_count'] == 12
-          assert report['exact_answers'] == 9
-          assert report['unsupported'] == 3
+          assert report['exact_answers'] == 11
+          assert report['unsupported'] == 1
           assert report['wrong_supported_answers'] == 0
           print('INDEPENDENT_REASONING_GENERALIZATION_OK',
                 report['exact_answers'], '/', report['task_count'],
