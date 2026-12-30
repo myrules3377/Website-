@@ -35,7 +35,7 @@ Phase 5's five-task and four-task semantic acceptance gates must remain unchange
 ## Known technical risks / blockers
 
 - The current checkpoint's small random-initialized architecture and earlier weak coding results are not evidence of the ability to pass either Phase 6 test.
-- A short context window and 64-token request cap create a substantial orchestration burden for large projects. The continuation protocol must be measured; it must not pretend the model can reliably maintain thousands of lines of global context.
+- The checkpoint context window and 256-token maximum request cap create a substantial orchestration burden for large projects. The continuation protocol must be measured; it must not pretend the model can reliably maintain thousands of lines of global context.
 - GitHub-hosted CI can validate the browser and CPU workflow, but cannot prove performance on the user's Android device.
 - GitHub Pages is static hosting. All inference must remain in the supported browser runtime.
 
@@ -50,4 +50,4 @@ Phase 5's five-task and four-task semantic acceptance gates must remain unchange
 
 ## Initial audit conclusion
 
-Phase 6 is authorized and its work branch has been created from the Phase 5 verification head. Implementation and evidence are still pending. No Phase 6 capability or acceptance result is claimed at this stage.
+Phase 6 is authorized and its work branch has been created from the Phase 5 verification head. The first structured chunk-generation path and its initial unit tests have been added to the branch. Real-checkpoint capability evidence, project-level validation, CI success on the latest commit, and integration/deployment checks are still pending. No Phase 6 acceptance result is claimed at this stage.
