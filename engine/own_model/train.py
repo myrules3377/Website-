@@ -198,6 +198,9 @@ def main() -> int:
         parser.error("Training dimensions and steps must be positive")
     if args.width % args.heads:
         parser.error("--width must be divisible by --heads")
+    selected_kv_heads = max(1, args.heads // 2) if args.kv_heads == 0 else args.kv_heads
+    if selected_kv_heads <= 0 or args.heads % selected_kv_heads:
+        parser.error("--kv-heads must be a positive divisor of --heads")
 
     random.seed(args.seed)
     torch.manual_seed(args.seed)
@@ -218,7 +221,7 @@ def main() -> int:
         vocab_size=tokenizer.vocab_size, context_length=args.context,
         width=args.width, layers=args.layers, heads=args.heads,
         position_encoding=args.position_encoding,
-        kv_heads=(max(1, args.heads // 2) if args.kv_heads == 0 else args.kv_heads),
+        kv_heads=selected_kv_heads,
         normalization=args.normalization,
         feed_forward_type=args.feed_forward_type,
     ).to(device)
