@@ -652,3 +652,91 @@ def test_runtime_status_rejects_hash_valid_but_unloadable_checkpoint(tmp_path, m
     assert data["owned_model"]["inference_load_verified"] is False
     assert data["owned_model"]["ready"] is False
     assert data["generation_ready"] is False
+
+
+def test_model_import_extracts_nested_zip_and_verifies_native_checkpoint(tmp_path, monkeypatch):
+    import hashlib
+    import io
+    import json
+    import sys
+    import types
+    import zipfile
+    import app.main as main
+
+    model_home = tmp_path / "models" / "own-model"
+    monkeypatch.setattr(main, "MODEL_HOME", model_home)
+    monkeypatch.setattr(main, "_OWN_MODEL_CACHE", {})
+
+    manifest = {
+        "training_origin": "random_initialization",
+        "model_name": "Nested ZIP test model",
+        "architecture": "test-architecture",
+        "model_config": {},
+        "tokenizer": {},
+        "checkpoint": {"file": "weights.pt", "sha256": hashlib.sha256(b"test-weights").hexdigest()},
+    }
+    nested = io.BytesIO()
+    with zipfile.ZipFile(nested, "w") as archive:
+        archive.writestr("model/model-manifest.json", json.dumps(manifest))
+        archive.writestr("model/weights.pt", b"test-weights")
+
+    outer = io.BytesIO()
+    with zipfile.ZipFile(outer, "w") as archive:
+        archive.writestr("downloaded/model-files.zip", nested.getvalue())
+
+    fake_module = types.ModuleType("own_model.inference")
+    def fake_load_owned_model(directory, device="cpu"):
+        assert (directory / "model-manifest.json").is_file()
+        assert (directory / "weights.pt").read_bytes() == b"test-weights"
+        return object(), object(), manifest
+    fake_module.load_owned_model = fake_load_owned_model
+    monkeypatch.setitem(sys.modules, "own_model.inference", fake_module)
+
+    response = client.post(
+        "/own-model/install",
+        content=outer.getvalue(),
+        headers={"Content-Type": "application/zip"},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["installed"] is True
+    assert response.json()["ready"] is True
+    assert response.json()["files_processed"] == 2
+    assert (model_home / "model-manifest.json").is_file()
+    assert (model_home / "weights.pt").read_bytes() == b"test-weights"
+
+
+def test_model_import_rejects_zip_path_traversal(tmp_path, monkeypatch):
+    import io
+    import zipfile
+    import app.main as main
+
+    monkeypatch.setattr(main, "MODEL_HOME", tmp_path / "models" / "own-model")
+    archive_bytes = io.BytesIO()
+    with zipfile.ZipFile(archive_bytes, "w") as archive:
+        archive.writestr("../outside.txt", "not allowed")
+    response = client.post(
+        "/own-model/install",
+        content=archive_bytes.getvalue(),
+        headers={"Content-Type": "application/zip"},
+    )
+    assert response.status_code == 422
+    assert "unsafe path" in response.json()["detail"].lower()
+
+
+def test_model_import_enforces_thirty_extracted_file_limit(tmp_path, monkeypatch):
+    import io
+    import zipfile
+    import app.main as main
+
+    monkeypatch.setattr(main, "MODEL_HOME", tmp_path / "models" / "own-model")
+    archive_bytes = io.BytesIO()
+    with zipfile.ZipFile(archive_bytes, "w") as archive:
+        for index in range(31):
+            archive.writestr(f"weights/part-{index}.bin", b"x")
+    response = client.post(
+        "/own-model/install",
+        content=archive_bytes.getvalue(),
+        headers={"Content-Type": "application/zip"},
+    )
+    assert response.status_code == 422
+    assert "30 model files" in response.json()["detail"].lower()

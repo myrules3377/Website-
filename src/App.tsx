@@ -5,7 +5,7 @@ import { inferUniversalTarget } from "./universalProjectGenerator";
 import { getModelConnectionState, resolveCapabilities } from "./capabilityRegistry";
 import { diagnoseProject } from "./projectDiagnostics";
 import { analyzePrompt, formatPromptPlan } from "./promptPlanner";
-import { generateOwnedModelProject, getLocalRuntimeStatus, runOwnedModel, type LocalRuntimeStatus } from "./localEngineClient";
+import { generateOwnedModelProject, getLocalRuntimeStatus, installOwnedModelBundle, runOwnedModel, type LocalRuntimeStatus } from "./localEngineClient";
 const CodeEditor = lazy(() => import("./CodeEditor"));
 
 type FileItem = { name: string; path: string; language: string; content: string };
@@ -37,7 +37,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [engineUrl, setEngineUrl] = useState(() => localStorage.getItem("vip-local-engine-url") || "http://127.0.0.1:8000");
   const [engineStatus, setEngineStatus] = useState<LocalRuntimeStatus | null>(null);
-  const [selectedModelFile, setSelectedModelFile] = useState<File | null>(null);
+  const [selectedModelFiles, setSelectedModelFiles] = useState<File[]>([]);
   const modelFileInputRef = useRef<HTMLInputElement>(null);
   const [reasoningMode, setReasoningMode] = useState<"fast" | "deep">("deep");
   const [aiReply, setAiReply] = useState("Offline workspace tayyar hai. Prompt se web ya Android project scaffold banayein, ya files manually edit karein.");
@@ -136,6 +136,28 @@ export default function App() {
       setEngineStatus(null);
       setAiReply(error instanceof Error ? error.message : "Local engine connect nahi hua. Engine ko isi device par start karein.");
     }
+  }
+  async function installSelectedModel() {
+    if (!selectedModelFiles.length) { setAiReply("Pehle model files select karein."); return; }
+    setBusy(true);
+    try {
+      const packageFiles: Record<string, Uint8Array> = {};
+      for (const file of selectedModelFiles) {
+        const relative = (file as File & { webkitRelativePath?: string }).webkitRelativePath;
+        const safeName = (relative || file.name).replace(/\\\\/g, "/").split("/").filter(part => part && part !== "." && part !== "..").join("/");
+        if (!safeName || safeName.startsWith("/")) throw new Error("Model file path invalid hai.");
+        packageFiles[safeName] = new Uint8Array(await file.arrayBuffer());
+      }
+      const bundleBytes = zipSync(packageFiles, { level: 0 });
+      const bundle = new File([bundleBytes], "selected-model-files.zip", { type: "application/zip" });
+      const installed = await installOwnedModelBundle(engineUrl, bundle);
+      const status = await getLocalRuntimeStatus(engineUrl);
+      setEngineStatus(status);
+      setAiReply(installed.model_name + " install aur verify ho gaya. " + installed.message +
+        (status.generation_ready ? " Ab prompts isi local owned model ko bheje jayenge." : " Model ready nahi; prompts abhi run nahi honge."));
+    } catch (error) {
+      setAiReply(error instanceof Error ? error.message : "Model install nahi ho saka. Local engine start karke dobara koshish karein.");
+    } finally { setBusy(false); }
   }
   async function runOriginalModel() {
     if (prompt.trim().length < 3) { setAiReply("Pehle model ke liye prompt likhein."); return; }
@@ -267,18 +289,20 @@ export default function App() {
           <div className="assistant-panel"><div className="assistant-head"><div className="ai-icon"><Sparkles size={17}/></div><div><strong>Apna project idea yahan likhein</strong><small>Web, Android, Flutter, iOS, Desktop, 2D Games, Backend aur SQLite starter files local generate hote hain. Ye AI model generation nahi; aapki files isi device par rehti hain.</small></div></div>
             <div className="conversation-feed" aria-live="polite">{chatMessages.map((message,index)=><div className={"chat-message "+message.role} key={index}><strong>{message.role === "user" ? "You" : "Code Studio"}</strong><p>{message.text}</p></div>)}<div className="chat-message assistant"><strong>Code Studio</strong><p>{aiReply}</p></div></div>
             <div className="model-file-picker" style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:10,padding:"12px 14px",marginBottom:12,border:"1px solid rgba(255,215,0,.28)",borderRadius:12,background:"rgba(255,215,0,.045)"}}>
-              <input ref={modelFileInputRef} type="file" accept=".pt,.pth,.bin,.safetensors,.gguf" hidden onChange={event => {
-                const file = event.target.files?.[0] || null;
-                if (!file) return;
-                const allowed = /\\.(pt|pth|bin|safetensors|gguf)$/i.test(file.name);
-                if (!allowed) { setSelectedModelFile(null); setAiReply("Unsupported model file. .pt, .pth, .bin, .safetensors ya .gguf file select karein."); event.target.value = ""; return; }
-                setSelectedModelFile(file);
-                setAiReply("Model file select ho gayi: " + file.name + " (" + (file.size / (1024 * 1024)).toFixed(2) + " MB). Yeh abhi sirf browser mein selected hai — engine mein install/load nahi hui.");
+              <input ref={modelFileInputRef} type="file" multiple accept=".zip,.pt,.pth,.bin,.safetensors,.gguf,.onnx,.tflite,.model,.json,.txt,.yaml,.yml,.tokenizer" hidden onChange={event => {
+                const files = Array.from(event.target.files || []);
+                if (!files.length) return;
+                if (files.length > 30) { setSelectedModelFiles([]); setAiReply("Ek import mein maximum 30 files select kar sakte hain."); event.target.value = ""; return; }
+                const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
+                if (totalBytes > 512 * 1024 * 1024) { setSelectedModelFiles([]); setAiReply("Selected files ka total size 512 MB se zyada hai."); event.target.value = ""; return; }
+                setSelectedModelFiles(files);
+                setAiReply(files.length + " files select hui hain. ZIP files automatically extract hongi; compatible model manifest aur architecture verify honge.");
               }} />
-              <button type="button" className="primary-btn" onClick={() => modelFileInputRef.current?.click()}><Download size={14}/> Select Model from Device</button>
-              <span className="muted" style={{minWidth:0,overflowWrap:"anywhere"}}>{selectedModelFile ? selectedModelFile.name + " · " + (selectedModelFile.size / (1024 * 1024)).toFixed(2) + " MB" : "Choose .pt / .pth / .bin / .safetensors / .gguf from your phone files"}</span>
-              {selectedModelFile && <button type="button" className="subtle-btn" onClick={() => { setSelectedModelFile(null); if (modelFileInputRef.current) modelFileInputRef.current.value = ""; }}>Clear selection</button>}
-              <small style={{flexBasis:"100%",color:"var(--muted,#9ca3af)"}}>Note: Selection only — this website cannot install or run the model yet. The local engine needs a verified model-install endpoint and matching manifest.</small>
+              <button type="button" className="primary-btn" onClick={() => modelFileInputRef.current?.click()}><Download size={14}/> Select Model Files (Max 30)</button>
+              <span className="muted" style={{minWidth:0,overflowWrap:"anywhere"}}>{selectedModelFiles.length ? selectedModelFiles.length + " files · " + (selectedModelFiles.reduce((sum, file) => sum + file.size, 0) / (1024 * 1024)).toFixed(2) + " MB · " + selectedModelFiles.slice(0, 3).map(file => file.name).join(", ") + (selectedModelFiles.length > 3 ? " …" : "") : "ZIP, PyTorch, Safetensors, GGUF, ONNX aur tokenizer/config files select karein"}</span>
+              {selectedModelFiles.length > 0 && <button type="button" className="primary-btn" disabled={busy || !engineUrl.trim()} onClick={() => void installSelectedModel()}>Extract, Install & Verify</button>}
+              {selectedModelFiles.length > 0 && <button type="button" className="subtle-btn" onClick={() => { setSelectedModelFiles([]); if (modelFileInputRef.current) modelFileInputRef.current.value = ""; }}>Clear</button>}
+              <small style={{flexBasis:"100%",color:"var(--muted,#9ca3af)"}}>Maximum 30 files. ZIPs aur nested ZIPs extract honge. Format names select kiye ja sakte hain, lekin actual inference tabhi hoga jab is runtime ka architecture, tokenizer aur checkpoint compatible hon. Is waqt verified loader native PyTorch owned-checkpoint format support karta hai; GGUF/Safetensors/ONNX/TFLite abhi import-detect only hain, inference-ready nahi.</small>
             </div>
             <div className="prompt-controls"><label htmlFor="engine-url">Local engine</label><input id="engine-url" value={engineUrl} onChange={event => setEngineUrl(event.target.value)} aria-label="Local engine URL" placeholder="http://127.0.0.1:8000"/><button className="subtle-btn" onClick={() => void connectLocalEngine()}>Connect</button><span className="muted">{engineStatus?.owned_model.ready ? "Owned model checkpoint verified" : engineStatus ? "Engine connected · supported Deep tools ready; general model checkpoint not installed" : "Engine not connected"}</span><label htmlFor="target-select">Platform</label><select id="target-select" value="auto" disabled><option value="auto">Auto detect · Web / Android / Flutter / iOS / Desktop / Games / Backend / SQLite</option></select><label htmlFor="reasoning-mode-select">Reasoning</label><select id="reasoning-mode-select" value={reasoningMode} onChange={event => setReasoningMode(event.target.value as "fast" | "deep")}><option value="deep">Deep · supported solvers + 2-pass review</option><option value="fast">Fast · greedy</option></select><label htmlFor="mode-select">Mode</label><select id="mode-select" value={mode} onChange={event => setMode(event.target.value as any)}><option value="create">New project</option><option value="modify">Manual edit</option></select></div>
             <div className="prompt-row"><textarea value={prompt} onChange={event => setPrompt(event.target.value)} placeholder="Misal: Create a complete Premium Notes Manager Website with search, categories, pinning and localStorage…" aria-label="Offline project prompt"/><div className="prompt-buttons"><button className="primary-btn" disabled={busy} onClick={generateProject}><Sparkles size={14}/>{busy ? copy.working : copy.build}</button><button className="subtle-btn" disabled={busy || !engineStatus?.engine_ready || (reasoningMode === "fast" && !engineStatus?.owned_model.ready) || prompt.trim().length < 3} onClick={() => void runOriginalModel()}>{reasoningMode === "deep" ? "Run Deep · 2-pass review" : "Run Fast model"}</button><button className="subtle-btn" disabled={busy || !engineStatus?.owned_model.ready || prompt.trim().length < 8} onClick={() => void generateProjectWithOriginalModel()}>Generate with original model</button><button className="subtle-btn" disabled={busy || prompt.trim().length < 8} onClick={analyzeCurrentPrompt}>Analyze prompt</button><button className="subtle-btn" disabled={!files.length} onClick={analyzeProject}>Analyze project</button><button className="subtle-btn" disabled={!files.length} onClick={validateProject}>Check files</button></div></div>

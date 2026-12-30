@@ -44,6 +44,36 @@ export async function getLocalRuntimeStatus(baseUrl: string): Promise<LocalRunti
   return data;
 }
 
+export type OwnModelInstallResult = {
+  installed: boolean;
+  model_name: string;
+  checkpoint_sha256: string;
+  ready: boolean;
+  message: string;
+  files_processed?: number;
+};
+
+export async function installOwnedModelBundle(baseUrl: string, file: File): Promise<OwnModelInstallResult> {
+  const base = normalizeEngineUrl(baseUrl);
+  if (!file.name.toLowerCase().endsWith(".zip")) {
+    throw new Error("Apna model bundle ZIP select karein; is mein model-manifest.json aur checkpoint dono hone chahiye.");
+  }
+  if (file.size < 1 || file.size > 512 * 1024 * 1024) {
+    throw new Error("Selected model package 512 MB se kam hona chahiye.");
+  }
+  const response = await fetch(base + "/own-model/install", {
+    method: "POST",
+    headers: { "Content-Type": "application/zip", "X-Model-Filename": file.name, Accept: "application/json" },
+    body: file,
+  });
+  const data = await response.json().catch(() => ({})) as Partial<OwnModelInstallResult> & { detail?: string };
+  if (!response.ok) throw new Error(data.detail || "Model installation failed (" + response.status + ").");
+  if (data.installed !== true || data.ready !== true || typeof data.checkpoint_sha256 !== "string") {
+    throw new Error("Engine ne model installation verify nahi ki.");
+  }
+  return data as OwnModelInstallResult;
+}
+
 export async function runOwnedModel(
   baseUrl: string,
   prompt: string,
