@@ -53,7 +53,7 @@ export async function loadBrowserModel(file: Blob & { name: string }): Promise<B
   assert(manifest.format === "my-own-vip-browser-model" && manifest.format_version === 1, "Unsupported model package format.");
   assert(manifest.architecture === ARCH, "This browser runtime supports only the verified V3 RoPE/GQA/RMSNorm/SwiGLU architecture.");
   const c = manifest.model_config;
-  assert(c && c.position_encoding === "rope" && c.normalization === "rms_norm" && c.feed_forward_type === "swiglu", "Unsupported model configuration.");
+  assert(c && c.architecture === manifest.architecture && c.position_encoding === "rope" && c.normalization === "rms_norm" && c.feed_forward_type === "swiglu" && c.embedding_weights_tied === true, "Unsupported model configuration.");
   assert(Number.isInteger(c.vocab_size) && c.vocab_size >= 259 && c.vocab_size <= 8192, "Invalid vocabulary size.");
   assert(Number.isInteger(c.context_length) && c.context_length >= 8 && c.context_length <= 2048, "Invalid context length.");
   assert(Number.isInteger(c.width) && c.width > 0 && c.width <= 1024 && Number.isInteger(c.layers) && c.layers > 0 && c.layers <= 16, "Invalid model dimensions.");
@@ -61,6 +61,12 @@ export async function loadBrowserModel(file: Blob & { name: string }): Promise<B
   assert((c.width / c.heads) % 2 === 0, "RoPE head dimension must be even.");
   assert(manifest.tokenizer?.type === "byte-bpe-v1" && manifest.tokenizer.vocab_size === c.vocab_size, "Tokenizer does not match model vocabulary.");
   assert(Array.isArray(manifest.tokenizer.merges) && manifest.tokenizer.merges.length === c.vocab_size - 259, "Tokenizer merge table size is invalid.");
+  const availableTokens = new Set(Array.from({ length: 256 }, (_, index) => index + 3));
+  manifest.tokenizer.merges.forEach((pair, index) => {
+    assert(Array.isArray(pair) && pair.length === 2 && pair.every(Number.isInteger), "Invalid tokenizer merge record.");
+    assert(availableTokens.has(pair[0]) && availableTokens.has(pair[1]), "Tokenizer merge references an unknown token.");
+    availableTokens.add(259 + index);
+  });
   assert(manifest.training_origin === "random_initialization", "Unrecognized checkpoint training origin.");
   assert(manifest.weights_bytes === weights.byteLength, "Weights size does not match manifest.");
   assert(await sha256(weights) === manifest.weights_sha256, "Weights SHA-256 verification failed.");
@@ -92,7 +98,25 @@ export async function loadBrowserModel(file: Blob & { name: string }): Promise<B
       prefix + "feed_forward.gate_proj.weight", prefix + "feed_forward.up_proj.weight", prefix + "feed_forward.down_proj.weight");
   }
   for (const key of required) assert(tensors.has(key), "Required model tensor is missing: " + key);
-  assert(manifest.tensors["token_embedding.weight"].shape[0] === c.vocab_size && manifest.tensors["token_embedding.weight"].shape[1] === c.width, "Embedding tensor shape mismatch.");
+  const expectedShapes: Record<string, number[]> = {
+    "token_embedding.weight": [c.vocab_size, c.width], "final_norm.weight": [c.width],
+  };
+  const headDim = c.width / c.heads, kvWidth = c.kv_heads * headDim;
+  const hidden = Math.ceil((8 * c.width / 3) / 8) * 8;
+  for (let layer = 0; layer < c.layers; layer++) {
+    const p = "blocks." + layer + ".";
+    expectedShapes[p + "norm1.weight"] = [c.width]; expectedShapes[p + "norm2.weight"] = [c.width];
+    expectedShapes[p + "attention.qkv.weight"] = [c.width + 2 * kvWidth, c.width];
+    expectedShapes[p + "attention.output.weight"] = [c.width, c.width];
+    expectedShapes[p + "feed_forward.gate_proj.weight"] = [hidden, c.width];
+    expectedShapes[p + "feed_forward.up_proj.weight"] = [hidden, c.width];
+    expectedShapes[p + "feed_forward.down_proj.weight"] = [c.width, hidden];
+  }
+  for (const [name, shape] of Object.entries(expectedShapes)) {
+    assert(JSON.stringify(manifest.tensors[name]?.shape) === JSON.stringify(shape), "Tensor shape does not match architecture: " + name);
+  }
+  assert(ranges.length === Object.keys(manifest.tensors).length && ranges[0]?.[0] === 0 && ranges[ranges.length - 1]?.[1] === weights.byteLength, "Tensor byte ranges do not cover the weights file.");
+  for (let i = 1; i < ranges.length; i++) assert(ranges[i - 1][1] === ranges[i][0], "Unexpected gap in tensor byte ranges.");
   return { manifest, tensors };
 }
 
