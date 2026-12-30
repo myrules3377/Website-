@@ -45,7 +45,7 @@ describe("Phase 6 structured project generation", () => {
     );
     expect(result.progress.repairAttempts).toBe(1);
     expect(result.progress.calls).toBe(2);
-    expect(prompts[1]).toContain("Validation feedback that must be fixed");
+    expect(prompts[1]).toContain("Validation feedback to fix");
     expect(result.files).toHaveLength(2);
   });
 
