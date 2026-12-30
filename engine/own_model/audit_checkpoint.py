@@ -1,4 +1,4 @@
-""""Integrity and architecture audit for an MY OWN PyTorch checkpoint bundle.
+"""Integrity and architecture audit for an MY OWN PyTorch checkpoint bundle.
 
 This validates files and tensor metadata only. It does not measure model quality
 or prove that inference works on a target device.
