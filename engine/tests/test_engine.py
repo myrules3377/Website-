@@ -1,6 +1,6 @@
 import pytest
 from fastapi.testclient import TestClient
-from app.main import app, safe_path
+from app.main import OwnModelGenerateRequest, app, safe_path
 
 client = TestClient(app)
 
@@ -512,3 +512,11 @@ def test_owned_model_runtime_is_cached_per_checkpoint_version(monkeypatch, tmp_p
     second = main.get_cached_owned_model()
     assert first is second
     assert calls["load"] == 1
+
+
+def test_owned_model_generate_request_defaults_to_deep_reasoning_and_allows_fast_mode():
+    deep = OwnModelGenerateRequest(prompt="Solve this multi-step task.")
+    fast = OwnModelGenerateRequest(prompt="Solve this task.", reasoning_mode="fast")
+    assert deep.reasoning_mode == "deep"
+    assert fast.reasoning_mode == "fast"
+    assert deep.max_new_tokens >= 16
