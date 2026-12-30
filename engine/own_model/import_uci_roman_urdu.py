@@ -14,6 +14,19 @@ import random
 from collections import defaultdict
 from pathlib import Path
 
+# Mask complete Pakistani mobile and landline patterns before writing public artifacts.
+PHONE_RE = re.compile("|".join([
+    r"\\(?\\+\\s*92[\\s\\-)]*\\d{2,3}[\\s\\-)]*\\d{3}[\\s\\-]*\\d{3}[\\s\\-]*\\d{2}(?!\\d)",
+    r"(?<!\\d)(?:(?:\\+|00)92|0)?3\\d{2}[ .\\-]?\\d{7}(?!\\d)",
+    r"(?<!\\d)0\\d{2,4}\\s*-\\s*\\d{6,8}(?:\\s*-\\s*\\d{1,3})?(?!\\d)",
+    r"(?<!\\d)(?:00)?(?:92|0)?3\\d{9,}(?!\\d)",
+]))
+
+
+def _normalize_label(label: str, spec: dict) -> str | None:
+    return spec["label_map"].get(label.strip().casefold())
+
+
 DATASETS = {
     "uci-458": {
         "source": "UCI Roman Urdu Data Set (id 458), Zareen Sharf (2017), DOI 10.24432/C58325",
@@ -22,7 +35,11 @@ DATASETS = {
         "text_column": 0,
         "label_column": 1,
         "delimiter": ",",
-        "allowed_labels": {"positive", "negative", "neutral"},
+        "label_map": {
+            "positive": "positive", "pos": "positive",
+            "negative": "negative", "neg": "negative", "neative": "negative",
+            "neutral": "neutral",
+        },
     },
     "uci-854": {
         "source": "UCI Roman Urdu Sentiment Analysis Dataset (RUSAD, id 854), Mehmood, Essam & Malik (2018), DOI 10.24432/C59046",
@@ -31,7 +48,10 @@ DATASETS = {
         "text_column": 1,
         "label_column": 0,
         "delimiter": "\t",
-        "allowed_labels": {"positive", "negative"},
+        "label_map": {
+            "positive": "positive", "pos": "positive",
+            "negative": "negative", "neg": "negative",
+        },
     },
 }
 
@@ -67,10 +87,12 @@ def import_dataset(input_path: Path, output_path: Path, *, dataset: str,
             malformed += 1
             continue
         review = row[text_column].strip()
-        label = row[label_column].strip().casefold()
-        if not review or label not in spec["allowed_labels"]:
+        label_raw = row[label_column].strip()
+        label = _normalize_label(label_raw, spec)
+        if not review or label is None:
             malformed += 1
             continue
+        review = PHONE_RE.sub("<PHONE>", review)
         digest = hashlib.sha256(review.encode("utf-8")).hexdigest()
         if digest in seen:
             duplicate += 1
@@ -95,6 +117,7 @@ def import_dataset(input_path: Path, output_path: Path, *, dataset: str,
             "language": "roman-urdu",
             "category": f"sentiment-classification-{label}",
             "original_record_sha256": digest,
+            "label_as_published": label_raw,
         })
 
     selected = []
