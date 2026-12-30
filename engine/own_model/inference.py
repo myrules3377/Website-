@@ -60,6 +60,9 @@ def load_owned_model(model_dir: Path, device: str = "cpu", *, quantize: bool = F
         vocab_size=int(config["vocab_size"]), context_length=int(config["context_length"]),
         width=int(config["width"]), layers=int(config["layers"]), heads=int(config["heads"]),
         dropout=float(config.get("dropout", 0.0)), position_encoding=position_encoding,
+        kv_heads=int(config.get("kv_heads", int(config["heads"]))),
+        normalization=str(config.get("normalization", "pre_layer_norm")),
+        feed_forward_type=str(config.get("feed_forward_type", "gelu")),
     ).to(device)
     model.load_state_dict(checkpoint["model_state"])
     if quantize:
