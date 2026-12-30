@@ -22,7 +22,7 @@ def _write_checkpoint(folder, model, tokenizer, *, architecture=None):
         "format_version": 2,
         "model_name": "test-owned-model",
         "architecture": architecture or model.config["architecture"],
-        "model_config": model.config,
+        "model_config": saved_config,
         "tokenizer": tokenizer.to_dict(),
         "tokenizer_sha256": hashlib.sha256(
             json.dumps(tokenizer.to_dict(), ensure_ascii=False, sort_keys=True).encode("utf-8")
