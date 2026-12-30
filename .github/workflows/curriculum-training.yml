@@ -267,8 +267,8 @@ jobs:
             --data artifacts/combined-curriculum/train.jsonl \
             --validation-data artifacts/combined-curriculum/validation.jsonl \
             --output artifacts/curriculum-model-pass-1 \
-            --steps 6000 --batch-size 2 --gradient-accumulation-steps 2 --context 128 \
-            --width 64 --layers 2 --heads 4 --kv-heads 2 \
+            --steps 8000 --batch-size 2 --gradient-accumulation-steps 2 --context 192 \
+            --width 96 --layers 3 --heads 4 --kv-heads 2 \
             --normalization rms_norm --feed-forward-type swiglu \
             --tokenizer-type bpe --tokenizer-merges 500 \
             --position-encoding rope \
@@ -298,8 +298,8 @@ jobs:
             --data artifacts/combined-curriculum/train.jsonl \
             --validation-data artifacts/combined-curriculum/validation.jsonl \
             --output artifacts/curriculum-model-pass-2 \
-            --steps 6000 --batch-size 2 --gradient-accumulation-steps 2 --context 128 \
-            --width 64 --layers 2 --heads 4 --kv-heads 2 \
+            --steps 8000 --batch-size 2 --gradient-accumulation-steps 2 --context 192 \
+            --width 96 --layers 3 --heads 4 --kv-heads 2 \
             --normalization rms_norm --feed-forward-type swiglu \
             --tokenizer-type bpe --tokenizer-merges 500 \
             --position-encoding rope \
@@ -363,6 +363,7 @@ jobs:
             artifacts/uci/
             artifacts/reasoning-curriculum/
             artifacts/combined-curriculum/
+            artifacts/coding-curriculum/
             artifacts/curriculum-model-pass-1/
             artifacts/curriculum-model-pass-2/
           if-no-files-found: warn
