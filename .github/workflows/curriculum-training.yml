@@ -204,15 +204,23 @@ jobs:
           coding_validation = [json.loads(line) for line in (coding_dir / 'validation.jsonl').read_text(encoding='utf-8').splitlines() if line.strip()]
           coding_test = [json.loads(line) for line in (coding_dir / 'test.jsonl').read_text(encoding='utf-8').splitlines() if line.strip()]
           assert len(coding_train) >= 300, f'Expected >=300 unique coding training examples, found {len(coding_train)}'
-          for split, rows in (('validation', coding_validation), ('test', coding_test)):
-              with (combined / f'{split}.jsonl').open('a', encoding='utf-8') as output:
+          def append_jsonl(path, rows):
+              # prepare_dataset may emit a final line without a newline. Ensure
+              # appending never concatenates two JSON objects onto one line.
+              needs_newline = False
+              if path.exists() and path.stat().st_size:
+                  with path.open('rb') as current:
+                      current.seek(-1, 2)
+                      needs_newline = current.read(1) != b'\\n'
+              with path.open('a', encoding='utf-8') as output:
+                  if needs_newline:
+                      output.write('\\n')
                   for item in rows:
                       output.write(json.dumps(item, ensure_ascii=False) + '\\n')
+          for split, rows in (('validation', coding_validation), ('test', coding_test)):
+              append_jsonl(combined / f'{split}.jsonl', rows)
           train_path = combined / 'train.jsonl'
-          with train_path.open('a', encoding='utf-8') as output:
-              for _ in range(8):
-                  for item in coding_train:
-                      output.write(json.dumps(item, ensure_ascii=False) + '\\n')
+          append_jsonl(train_path, coding_train * 8)
           weighted_count = len(coding_train) * 8
           all_counts['train'] += weighted_count
           all_counts['validation'] += len(coding_validation)
