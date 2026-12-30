@@ -119,8 +119,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /tmp/phase6-fixture/src
-          printf '%s\\n' '<!doctype html><script src="./src/app.js"></script>' > /tmp/phase6-fixture/index.html
-          printf '%s\\n' 'export const answer = 42;' > /tmp/phase6-fixture/src/app.js
+          printf '%s\n' '<!doctype html><script src="./src/app.js"></script>' > /tmp/phase6-fixture/index.html
+          printf '%s\n' 'export const answer = 42;' > /tmp/phase6-fixture/src/app.js
           python scripts/phase6_validate_project.py --project /tmp/phase6-fixture --report /tmp/phase6-validator-report.json
       - name: Upload Phase 6 validation report
         uses: actions/upload-artifact@v4
