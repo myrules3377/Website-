@@ -8,7 +8,6 @@ training gate until human rights/privacy review is completed.
 from __future__ import annotations
 import argparse, hashlib, json, re
 from pathlib import Path
-from datasets import load_dataset
 
 DATASET = "PiotrSty/code-search-net-mit"
 REVISION = "e7b0533"
@@ -69,6 +68,10 @@ def collect(output: Path, train_target: int = 100000, validation_target: int = 1
     seen = {name: set() for name in targets}
     global_seen = set()
     dropped = 0
+    try:
+        from datasets import load_dataset
+    except ImportError as exc:
+        raise RuntimeError("Install the pinned collection dependency: pip install datasets==3.3.2 pyarrow==19.0.1") from exc
     ds = load_dataset(DATASET, split="train", revision=REVISION, streaming=True)
     for raw in ds:
         split = raw.get("split")
