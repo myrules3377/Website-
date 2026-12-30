@@ -20,12 +20,30 @@ describe("local engine client", () => {
     expect(result.owned_model.ready).toBe(false);
   });
 
-  it("returns actual owned-model output", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
-      model_name: "Project Model", architecture: "small-causal-transformer-v1", output: "print('hello')", warning: "Evaluate first",
-    }), { status: 200 })));
+  it("defaults to deep reasoning and returns reasoning metadata", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      model_name: "Project Model", architecture: "small-causal-transformer-v3",
+      reasoning_mode: "deep", reasoning_passes: 2, output: "Final answer: hello", warning: "Evaluate first",
+    }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
     const result = await runOwnedModel("http://127.0.0.1:8000/", "Write hello");
     expect(result.output).toContain("hello");
+    expect(result.reasoning_mode).toBe("deep");
+    expect(result.reasoning_passes).toBe(2);
+    const request = JSON.parse(fetchMock.mock.calls[0][1].body as string);
+    expect(request.reasoning_mode).toBe("deep");
+  });
+
+  it("allows fast greedy reasoning mode", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      model_name: "Project Model", architecture: "small-causal-transformer-v3",
+      reasoning_mode: "fast", reasoning_passes: 1, output: "hello", warning: "Evaluate first",
+    }), { status: 200 })));
+    vi.stubGlobal("fetch", fetchMock);
+    const result = await runOwnedModel("http://127.0.0.1:8000", "Write hello", "fast");
+    expect(result.reasoning_mode).toBe("fast");
+    const request = JSON.parse(fetchMock.mock.calls[0][1].body as string);
+    expect(request.reasoning_mode).toBe("fast");
   });
 
   it("surfaces missing-checkpoint errors", async () => {
