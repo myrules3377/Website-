@@ -141,6 +141,30 @@ def audit_model_dir(model_dir: Path) -> dict[str, Any]:
     if not checks["embedding_shape_matches_config"]:
         errors.append("Token embedding shape does not match configured vocabulary and width.")
 
+    try:
+        from .model import SmallCausalLM
+
+        model = SmallCausalLM(
+            vocab_size=vocab,
+            context_length=context,
+            width=width,
+            layers=config.get("layers"),
+            heads=heads,
+            dropout=config.get("dropout", 0.0),
+            position_encoding=config.get("position_encoding"),
+            kv_heads=kv_heads,
+            normalization=config.get("normalization"),
+            feed_forward_type=config.get("feed_forward_type"),
+        )
+        checks["model_architecture_matches_config"] = model.config == config
+        if not checks["model_architecture_matches_config"]:
+            errors.append("Reconstructed model architecture does not exactly match the manifest config.")
+        model.load_state_dict(state, strict=True)
+        checks["strict_state_dict_load_passed"] = True
+    except Exception as exc:
+        checks["strict_state_dict_load_passed"] = False
+        errors.append(f"Strict model architecture/state-dict validation failed: {type(exc).__name__}: {exc}")
+
     step = checkpoint.get("step")
     checks["training_step_valid"] = isinstance(step, int) and step > 0
     if not checks["training_step_valid"]:
