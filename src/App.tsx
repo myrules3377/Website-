@@ -59,11 +59,17 @@ export default function App() {
         const cacheName = "own-model-bundle-v1";
         const cache = "caches" in window ? await caches.open(cacheName) : null;
         const modelUrl = new URL("models/own-model.zip", window.location.href).toString();
-        let response = cache ? await cache.match(modelUrl) : undefined;
-        if (!response) {
-          response = await fetch(modelUrl, { cache: "no-cache" });
-          if (!response.ok) throw new Error("Built-in model package was not found in this website build.");
-          if (cache) await cache.put(modelUrl, response.clone());
+        let response: Response | undefined;
+        try {
+          const latest = await fetch(modelUrl, { cache: "no-store" });
+          if (latest.status === 404) throw new Error("Built-in model package was not found in this website build.");
+          if (!latest.ok) throw new Error("Latest built-in model package request failed with HTTP " + latest.status + ".");
+          response = latest;
+          if (cache) await cache.put(modelUrl, latest.clone());
+        } catch (error) {
+          if (error instanceof Error && error.message.includes("was not found")) throw error;
+          response = cache ? await cache.match(modelUrl) : undefined;
+          if (!response) throw error;
         }
         const blob = await response.blob();
         const modelFile = Object.assign(blob, { name: "built-in-own-model.zip" });
