@@ -46,3 +46,17 @@ def test_prepare_file_writes_splits_and_auditable_report(tmp_path):
     assert (tmp_path / "out" / "dataset-report.json").is_file()
     saved = json.loads((tmp_path / "out" / "dataset-report.json").read_text(encoding="utf-8"))
     assert saved["input_sha256"] == report["input_sha256"]
+
+
+def test_prepare_records_reports_language_balance_and_corpus_scale():
+    records = [
+        {"text": "یہ ایک اردو سبق ہے۔", "source": "author", "license": "CC0"},
+        {"text": "Mujhe Python sikhao, yeh asaan hai.", "source": "author", "license": "CC0"},
+        {"text": "Category: python\\nprint('hello')", "source": "author", "license": "CC0"},
+    ]
+    _, report = prepare_records(records)
+    assert report["language_counts"]["urdu-script"] == 1
+    assert report["language_counts"]["roman-urdu"] == 1
+    assert report["language_counts"]["programming-code"] == 1
+    assert report["dataset_scale_assessment"] == "small_prototype"
+    assert any("below 10,000" in warning for warning in report["warnings"])
