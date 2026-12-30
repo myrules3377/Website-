@@ -194,7 +194,7 @@ def main() -> int:
                         help="Fail the quality gate unless at least this many unique records were accepted.")
     parser.add_argument("--required-language", action="append", default=[],
                         help="Require a language family; repeat for each family, e.g. urdu-script and roman-urdu.")
-    parser.add_argument("--min-language-count", type=int, default=0,
+    parser.add_argument("--min-language-count", type=int, default=1,
                         help="Minimum number of records required for each --required-language.")
     args = parser.parse_args()
     if args.min_records < 0 or args.min_language_count < 0:
