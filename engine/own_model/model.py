@@ -244,7 +244,10 @@ class SmallCausalLM(nn.Module):
         if targets is not None:
             if targets.numel() and (targets.min() < 0 or targets.max() >= self.config["vocab_size"]):
                 raise ValueError("Target token ID is outside the configured vocabulary")
-            loss = nn.functional.cross_entropy(logits.reshape(-1, logits.size(-1)), targets.reshape(-1))
+            loss = nn.functional.cross_entropy(
+                logits.reshape(-1, logits.size(-1)), targets.reshape(-1),
+                ignore_index=-100,
+            )
         if use_cache:
             return logits, loss, tuple(presents)
         return logits, loss
