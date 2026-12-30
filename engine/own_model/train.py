@@ -158,22 +158,24 @@ def encode_instruction_examples(records: list[dict], tokenizer) -> list[tuple[li
                 if position >= 0:
                     prompt = text[:position + len(marker)]
                     break
-        tokens = tokenizer.encode(text)
-        if len(tokens) < 3:
-            continue
         loss_start = 0
         if isinstance(prompt, str) and prompt and text.startswith(prompt):
+            # Encode prompt and completion separately. BPE merges learned from
+            # full-text encoding can otherwise straddle this boundary, making
+            # the first supervised target contain the tail of the prompt. That
+            # teaches the model to emit truncated function names and syntax.
             prompt_tokens = tokenizer.encode(prompt, add_special_tokens=False)
-            # BPE merges may cross the prompt/completion boundary. Mask only the
-            # exact shared token prefix so completion loss starts at the first
-            # token that differs in the full-text encoding.
-            full_content_tokens = tokens[1:-1]  # Exclude BOS and EOS.
-            common_prefix = 0
-            for prompt_token, full_token in zip(prompt_tokens, full_content_tokens):
-                if prompt_token != full_token:
-                    break
-                common_prefix += 1
-            loss_start = min(len(tokens) - 2, common_prefix)
+            completion_tokens = tokenizer.encode(text[len(prompt):], add_special_tokens=False)
+            if not completion_tokens:
+                continue
+            tokens = [tokenizer.bos_id, *prompt_tokens, *completion_tokens, tokenizer.eos_id]
+            # make_instruction_batches indexes targets after the BOS token, so
+            # the first completion target is at len(prompt_tokens).
+            loss_start = len(prompt_tokens)
+        else:
+            tokens = tokenizer.encode(text)
+        if len(tokens) < 3:
+            continue
         # Avoid samples whose entire content is prompt and has no completion.
         if loss_start >= len(tokens) - 1:
             continue
