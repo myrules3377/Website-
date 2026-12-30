@@ -187,6 +187,23 @@ jobs:
             --tasks engine/own_model/benchmarks/multilingual_reasoning.jsonl \
             --max-new-tokens 4 \
             --output artifacts/own-model-smoke-pass-1/multilingual-reasoning-benchmark.json
+      - name: Evaluate independently authored reasoning generalization tasks
+        run: |
+          PYTHONPATH=engine python -m own_model.benchmark_reasoning_tools \
+            --tasks engine/own_model/benchmarks/independent_reasoning.jsonl \
+            --output artifacts/own-model-smoke-pass-1/independent-reasoning-tools.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path('artifacts/own-model-smoke-pass-1/independent-reasoning-tools.json').read_text())
+          assert report['task_count'] == 12
+          assert report['exact_answers'] == 9
+          assert report['unsupported'] == 3
+          assert report['wrong_supported_answers'] == 0
+          print('INDEPENDENT_REASONING_GENERALIZATION_OK',
+                report['exact_answers'], '/', report['task_count'],
+                'coverage=', report['tool_coverage'])
+          PY
       - name: Repeat scratch training and inference — verification pass 2
         run: |
           PYTHONPATH=engine python -m own_model.train \
