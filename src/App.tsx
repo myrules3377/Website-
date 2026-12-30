@@ -194,9 +194,10 @@ export default function App() {
         content: file.content,
       }));
       validateProjectFiles(generatedFiles);
-      const nextFiles = mode === "modify"
-        ? generatedFiles
-        : [...currentFiles.filter(file => !generatedFiles.some(item => item.path === file.path)), ...generatedFiles];
+      if (mode === "create" && generatedFiles.some(item => currentFiles.some(existing => existing.path === item.path))) {
+        throw new Error("Create mode cannot overwrite an existing project file. Use a new workspace or switch to Modify mode.");
+      }
+      const nextFiles = generatedFiles;
       setFiles(nextFiles);
       setActivePath(generatedFiles[0]?.path || nextFiles[0]?.path || "");
       setCode(generatedFiles[0]?.content || nextFiles[0]?.content || "");
