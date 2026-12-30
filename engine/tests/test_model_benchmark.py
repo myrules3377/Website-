@@ -45,3 +45,11 @@ def test_repository_multilingual_reasoning_suite_has_multiple_languages_and_cate
     assert len(tasks) >= 10
     assert {"en", "ur", "roman-ur", "code"}.issubset({task["locale"] for task in tasks})
     assert {"reasoning", "language-understanding", "coding"}.issubset({task["category"] for task in tasks})
+
+
+def test_expected_markers_must_appear_in_generated_completion_not_prompt():
+    result = score_output(
+        "text", "What is 17 + 25? Answer: 42", ["42"], generated_text=""
+    )
+    assert result["expected_markers_passed"] is False
+    assert result["passed"] is False
