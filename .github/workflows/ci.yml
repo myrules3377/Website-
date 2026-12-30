@@ -55,7 +55,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -t model_dirs < <(find /tmp/run59-model -name model-manifest.json -printf '%h\\n' | sort)
+          mapfile -t model_dirs < <(find /tmp/run59-model -name model-manifest.json -print | sed 's#/model-manifest.json$##' | sort)
           test "${#model_dirs[@]}" -eq 2
           for model_dir in "${model_dirs[@]}"; do
             python -m own_model.audit_checkpoint --model-dir "$model_dir"
