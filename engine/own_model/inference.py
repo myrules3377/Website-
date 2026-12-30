@@ -1,14 +1,30 @@
-"""Inference helpers for a verified project-owned checkpoint."""
+"""Inference helpers for integrity-checked project-owned checkpoints."""
 from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
 import torch
 from .model import SmallCausalLM
-from .tokenizer import ByteTokenizer
+from .tokenizer import ByteBPETokenizer, ByteTokenizer
 
 
-def load_owned_model(model_dir: Path, device: str = "cpu") -> tuple[SmallCausalLM, ByteTokenizer, dict]:
+def _load_tokenizer(spec: dict | None):
+    if not isinstance(spec, dict):
+        return ByteTokenizer()
+    kind = spec.get("type")
+    if kind == "byte-bpe-v1":
+        return ByteBPETokenizer.from_dict(spec)
+    if kind == "utf8-byte-v1":
+        return ByteTokenizer(
+            pad_id=int(spec.get("pad_id", 256)),
+            bos_id=int(spec.get("bos_id", 257)),
+            eos_id=int(spec.get("eos_id", 258)),
+            vocab_size=int(spec.get("vocab_size", 259)),
+        )
+    raise ValueError(f"Unsupported tokenizer format: {kind}")
+
+
+def load_owned_model(model_dir: Path, device: str = "cpu"):
     model_dir = model_dir.resolve()
     manifest_path = model_dir / "model-manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -28,18 +44,23 @@ def load_owned_model(model_dir: Path, device: str = "cpu") -> tuple[SmallCausalL
     config = checkpoint.get("config")
     if not isinstance(config, dict) or config.get("architecture") != manifest.get("architecture"):
         raise ValueError("Checkpoint architecture does not match the manifest")
+    # Old v1 checkpoints did not record a position_encoding field.
+    position_encoding = config.get("position_encoding", "learned_absolute")
     model = SmallCausalLM(
         vocab_size=int(config["vocab_size"]), context_length=int(config["context_length"]),
         width=int(config["width"]), layers=int(config["layers"]), heads=int(config["heads"]),
-        dropout=float(config.get("dropout", 0.0)),
+        dropout=float(config.get("dropout", 0.0)), position_encoding=position_encoding,
     ).to(device)
     model.load_state_dict(checkpoint["model_state"])
+    tokenizer = _load_tokenizer(manifest.get("tokenizer"))
+    if tokenizer.vocab_size != model.config["vocab_size"]:
+        raise ValueError("Tokenizer vocabulary does not match model embedding vocabulary")
     model.eval()
-    return model, ByteTokenizer(), manifest
+    return model, tokenizer, manifest
 
 
 @torch.inference_mode()
-def generate_text(model: SmallCausalLM, tokenizer: ByteTokenizer, prompt: str, *,
+def generate_text(model: SmallCausalLM, tokenizer, prompt: str, *,
                   max_new_tokens: int = 128, temperature: float = 0.8, top_k: int = 40) -> str:
     if max_new_tokens < 1 or max_new_tokens > 2048:
         raise ValueError("max_new_tokens must be between 1 and 2048")
@@ -50,16 +71,15 @@ def generate_text(model: SmallCausalLM, tokenizer: ByteTokenizer, prompt: str, *
     generated = torch.tensor([tokens[-model.config["context_length"]:]], dtype=torch.long, device=device)
     cache = None
     for _ in range(max_new_tokens):
-        # Prefill once, then process only the newest token using cached K/V.
+        # Prefill once; subsequent calls process only fresh tokens with cached K/V.
         if cache is None:
             logits, _, cache = model(generated, use_cache=True)
+        elif cache[0][0].shape[2] >= model.config["context_length"]:
+            # Re-prefill a rolling window; this bounds cache memory.
+            generated = generated[:, -model.config["context_length"]:]
+            logits, _, cache = model(generated, use_cache=True)
         else:
-            if cache[0][0].shape[2] >= model.config["context_length"]:
-                # Learned absolute positions cannot extend beyond their trained table.
-                generated = generated[:, -model.config["context_length"]:]
-                logits, _, cache = model(generated, use_cache=True)
-            else:
-                logits, _, cache = model(generated[:, -1:], past_key_values=cache, use_cache=True)
+            logits, _, cache = model(generated[:, -1:], past_key_values=cache, use_cache=True)
         next_logits = logits[:, -1, :] / temperature
         if top_k > 0:
             k = min(top_k, next_logits.size(-1))
