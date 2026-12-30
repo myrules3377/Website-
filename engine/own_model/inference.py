@@ -90,7 +90,7 @@ def load_owned_model(model_dir: Path, device: str = "cpu", *, quantize: bool = F
 @torch.inference_mode()
 def generate_text(model: SmallCausalLM, tokenizer, prompt: str, *,
                   max_new_tokens: int = 128, temperature: float = 0.8, top_k: int = 40,
-                  do_sample: bool = True, repetition_penalty: float = 1.0) -> str:
+                  do_sample: bool = True, repetition_penalty: float = 1.0,\n                  return_stats: bool = False):
     """Generate with cached attention and a list-backed token history.
 
     Greedy decoding avoids sampling overhead. Keeping history in a Python list
