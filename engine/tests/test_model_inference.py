@@ -153,3 +153,23 @@ def test_deep_reasoning_uses_verified_local_tool_for_supported_arithmetic(monkey
     assert result['reasoning_method'] == 'deterministic-local-reasoning-tool'
     assert result['reasoning_passes'] == 0
     assert result['output'].endswith('Final answer: 319')
+
+
+def test_deep_reasoning_uses_clear_fallback_when_model_returns_empty_review(monkeypatch):
+    import own_model.inference as inference
+    calls = []
+
+    def fake_generate(model, tokenizer, prompt, **kwargs):
+        calls.append(prompt)
+        if len(calls) == 1:
+            return prompt + "Draft notes: incomplete."
+        return prompt  # Simulate the model immediately emitting EOS.
+
+    monkeypatch.setattr(inference, "generate_text", fake_generate)
+    result = inference.generate_deliberate_answer(
+        object(), object(), "Explain a general topic.", max_new_tokens=32
+    )
+    assert result["reasoning_passes"] == 2
+    assert result["review_fallback_used"] is True
+    assert result["tool_verified"] is False
+    assert "couldn't generate a reliable response" in result["output"]
