@@ -33,7 +33,7 @@ The audit used PyTorch `torch.load(..., weights_only=True)`. It checked the chec
 - Transformer layers: 2
 - Query heads: 4
 - Key/value heads: 2
-- Parameters: 189,632
+- Parameters: 141,056
 - Tokenizer: `byte-bpe-v1`
 - Training origin: random initialization (project-owned model; not pretrained third-party weights)
 - Checkpoint size: 1,722,890 bytes per pass
