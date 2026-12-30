@@ -50,6 +50,7 @@ export type OwnModelInstallResult = {
   checkpoint_sha256: string;
   ready: boolean;
   message: string;
+  files_processed?: number;
 };
 
 export async function installOwnedModelBundle(baseUrl: string, file: File): Promise<OwnModelInstallResult> {
@@ -57,8 +58,8 @@ export async function installOwnedModelBundle(baseUrl: string, file: File): Prom
   if (!file.name.toLowerCase().endsWith(".zip")) {
     throw new Error("Apna model bundle ZIP select karein; is mein model-manifest.json aur checkpoint dono hone chahiye.");
   }
-  if (file.size < 1 || file.size > 256 * 1024 * 1024) {
-    throw new Error("Model bundle ka size 256 MB se kam hona chahiye.");
+  if (file.size < 1 || file.size > 512 * 1024 * 1024) {
+    throw new Error("Selected model package 512 MB se kam hona chahiye.");
   }
   const response = await fetch(base + "/own-model/install", {
     method: "POST",
