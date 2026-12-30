@@ -87,6 +87,43 @@ def records():
                     "category": "coding",
                 }
 
+        # Add editor-comment completion prompts so training matches the code
+        # completion format users actually enter in the Studio.
+        comment_style = [
+            ("python", [
+                (f"# Complete this Python function: clamp_{index}(value, low, high) returns value bounded by low and high.\\n",
+                 f"def clamp_{index}(value, low, high):\\n    return max(low, min(high, value))\\n"),
+                (f"# Complete this Python function: is_positive_{index}(value) returns True only when value is greater than zero.\\n",
+                 f"def is_positive_{index}(value):\\n    return value > 0\\n"),
+                (f"# Complete this Python function: add_{index}(left, right) returns their sum.\\n",
+                 f"def add_{index}(left, right):\\n    return left + right\\n"),
+            ]),
+            ("javascript", [
+                (f"// Complete this JavaScript function: formatGreeting{index}(name) returns the text Hi followed by name.\\n",
+                 f'function formatGreeting{index}(name) {{\\n  return "Hi " + name;\\n}}\\n'),
+                (f"// Complete this JavaScript function: isPositive{index}(value) returns true only when value is greater than zero.\\n",
+                 f"function isPositive{index}(value) {{\\n  return value > 0;\\n}}\\n"),
+            ]),
+            ("html", [
+                (f"<!-- Create an HTML unordered list with two items: Apple {index} and Mango {index}. -->\\n",
+                 f"<ul>\\n  <li>Apple {index}</li>\\n  <li>Mango {index}</li>\\n</ul>\\n"),
+            ]),
+            ("css", [
+                (f"/* Create a .panel{index} CSS rule with {a}px padding and a 1px solid border. */\\n",
+                 f".panel{index} {{\\n  padding: {a}px;\\n  border: 1px solid #ccc;\\n}}\\n"),
+            ]),
+        ]
+        for language, pairs in comment_style:
+            for prompt, completion in pairs:
+                yield {
+                    "prompt": prompt,
+                    "text": prompt + completion,
+                    "source": SOURCE,
+                    "license": LICENSE,
+                    "language": language,
+                    "category": "coding",
+                }
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output-dir", type=Path, required=True)
@@ -106,7 +143,7 @@ def main():
         "source": SOURCE, "license": LICENSE, "total": len(rows),
         "splits": {key: len(value) for key, value in splits.items()},
         "languages": sorted({row["language"] for row in rows}),
-        "note": "Generated examples are narrow syntax/function patterns; benchmark and human review remain required.",
+        "note": "Generated examples cover natural-language and editor-comment prompt styles; benchmark and human review remain required.",
     }
     (args.output_dir / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2))
