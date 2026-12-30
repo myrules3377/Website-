@@ -23,3 +23,14 @@ def test_cache_rejects_context_overflow():
     _, _, cache = model(torch.tensor([[1, 2, 3, 4]]), use_cache=True)
     with pytest.raises(ValueError, match="context length"):
         model(torch.tensor([[5]]), past_key_values=cache, use_cache=True)
+
+
+def test_multi_token_cached_chunk_matches_full_prefix_logits():
+    torch.manual_seed(11)
+    model = SmallCausalLM(vocab_size=32, context_length=12, width=16, layers=2, heads=2, dropout=0.0)
+    model.eval()
+    tokens = torch.tensor([[1, 4, 7, 9, 3]])
+    full, _ = model(tokens)
+    _, _, cache = model(tokens[:, :2], use_cache=True)
+    chunk, _, _ = model(tokens[:, 2:], past_key_values=cache, use_cache=True)
+    assert torch.allclose(chunk, full[:, 2:], atol=1e-5, rtol=1e-4)
