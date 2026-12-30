@@ -1,0 +1,5 @@
+{"prompt":"Write a Python function add_numbers(a, b) that returns the sum. Return code only.","language":"python","locale":"en"}
+{"prompt":"Write a JavaScript function addNumbers(a, b) that returns the sum. Return code only.","language":"javascript","locale":"en"}
+{"prompt":"Roman Urdu: do numbers ko add karne ke liye Python function likho. Sirf code.","language":"python","locale":"roman-ur"}
+{"prompt":"اردو: دو نمبروں کو جمع کرنے والا Python فنکشن لکھیں۔ صرف کوڈ۔","language":"python","locale":"ur"}
+{"prompt":"Write a Python function that returns True when an integer is even.","language":"python","locale":"en"}
