@@ -66,6 +66,22 @@ describe("Phase 6 structured project generation", () => {
     expect(result.files).toHaveLength(1);
   });
 
+  it("retries a malformed JSON chunk using explicit format feedback", async () => {
+    const prompts: string[] = [];
+    const chunks = [
+      "This is not JSON",
+      json({ path: "src/app.js", action: "create", content: "export const ready = true;\\n", done: true }),
+    ];
+    const result = await generateProjectInChunks(
+      "Create a one-file JavaScript module.",
+      async prompt => { prompts.push(prompt); return chunks.shift()!; },
+      { mode: "multi-file", maxRepairAttempts: 1 },
+    );
+    expect(result.progress.repairAttempts).toBe(1);
+    expect(result.files[0].path).toBe("src/app.js");
+    expect(prompts[1]).toContain("Previous response was rejected");
+  });
+
   it("rejects unsafe paths and duplicate create operations", async () => {
     await expect(generateProjectInChunks("Build a project", async () =>
       json({ path: "../escape.js", action: "create", content: "x", done: true }),
