@@ -338,37 +338,58 @@ async def runtime_status():
 
 @app.post("/own-model/generate")
 async def generate_with_owned_model(request: OwnModelGenerateRequest):
-    """Run bounded inference only with a locally installed, hash-verified project checkpoint."""
+    """Prefer deterministic local reasoning tools; use the checkpoint for general prompts."""
     try:
-        from own_model.inference import generate_deliberate_answer, generate_text
-        model, tokenizer, manifest = get_cached_owned_model()
+        tool_result = None
         if request.reasoning_mode == "deep":
-            deliberate = generate_deliberate_answer(
-                model, tokenizer, request.prompt,
-                max_new_tokens=request.max_new_tokens,
-            )
-            output = deliberate["output"]
-            reasoning_passes = deliberate["reasoning_passes"]
-            reasoning_method = deliberate.get("reasoning_method", "local-model-draft-review")
-            tool_verified = bool(deliberate.get("tool_verified", False))
-            tool_category = deliberate.get("tool_category")
+            # These narrow tools need no model weights and never execute user code.
+            from own_model.reasoning_tools import solve_structured_reasoning
+            tool_result = solve_structured_reasoning(request.prompt)
+        if tool_result is not None:
+            manifest = {
+                "model_name": "MY OWN · Verified Local Reasoning Tools",
+                "architecture": "deterministic-local-reasoning-tools",
+                "training": {},
+                "warning": (
+                    "Verified only for this recognized arithmetic/logic/ordering/code-trace pattern. "
+                    "This is not a general-purpose reasoning model."
+                ),
+            }
+            output = tool_result["output"]
+            reasoning_passes = 0
+            reasoning_method = tool_result["method"]
+            tool_verified = True
+            tool_category = tool_result["category"]
         else:
-            output = generate_text(
-                model, tokenizer, request.prompt,
-                max_new_tokens=request.max_new_tokens,
-                temperature=1.0, top_k=1, do_sample=False,
-            )
-            reasoning_passes = 1
-            reasoning_method = "greedy-model"
-            tool_verified = False
-            tool_category = None
+            from own_model.inference import generate_deliberate_answer, generate_text
+            model, tokenizer, manifest = get_cached_owned_model()
+            if request.reasoning_mode == "deep":
+                deliberate = generate_deliberate_answer(
+                    model, tokenizer, request.prompt,
+                    max_new_tokens=request.max_new_tokens,
+                )
+                output = deliberate["output"]
+                reasoning_passes = deliberate["reasoning_passes"]
+                reasoning_method = deliberate.get("reasoning_method", "local-model-draft-review")
+                tool_verified = bool(deliberate.get("tool_verified", False))
+                tool_category = deliberate.get("tool_category")
+            else:
+                output = generate_text(
+                    model, tokenizer, request.prompt,
+                    max_new_tokens=request.max_new_tokens,
+                    temperature=1.0, top_k=1, do_sample=False,
+                )
+                reasoning_passes = 1
+                reasoning_method = "greedy-model"
+                tool_verified = False
+                tool_category = None
     except ImportError as exc:
         raise HTTPException(
             status_code=503,
             detail="PyTorch is not installed in this engine. Install engine/requirements-training.txt to enable owned-model inference.",
         ) from exc
     except FileNotFoundError as exc:
-        raise HTTPException(status_code=503, detail="No owned-model checkpoint is installed. Add a trained checkpoint and its manifest first.") from exc
+        raise HTTPException(status_code=503, detail="No owned-model checkpoint is installed. Deep model fallback and Fast mode require a trained checkpoint.") from exc
     except (OSError, ValueError, KeyError, RuntimeError) as exc:
         raise HTTPException(status_code=503, detail=f"Owned-model inference is unavailable: {exc}") from exc
     return {
@@ -383,7 +404,6 @@ async def generate_with_owned_model(request: OwnModelGenerateRequest):
         "output": output,
         "warning": manifest.get("warning", "Evaluate model quality before relying on generated output."),
     }
-
 
 @app.post("/own-model/project")
 async def generate_project_with_owned_model(request: OwnModelProjectRequest):
