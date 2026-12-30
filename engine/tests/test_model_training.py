@@ -4,7 +4,10 @@ torch = pytest.importorskip("torch")
 
 from own_model.model import SmallCausalLM
 from own_model.tokenizer import ByteTokenizer
-from own_model.train import file_sha256, measure_validation_loss, train_accumulated_step
+from own_model.train import (
+    capture_rng_state, file_sha256, measure_validation_loss, restore_rng_state,
+    train_accumulated_step,
+)
 
 
 def test_validation_loss_is_finite_and_records_heldout_tokens():
@@ -73,3 +76,26 @@ def test_tokenizer_fingerprint_is_stable_for_serialized_vocab():
     tokenizer = ByteBPETokenizer.train(["repeat repeat"] * 3, num_merges=20)
     canonical = json.dumps(tokenizer.to_dict(), ensure_ascii=False, sort_keys=True).encode("utf-8")
     assert hashlib.sha256(canonical).hexdigest() == hashlib.sha256(canonical).hexdigest()
+
+
+def test_rng_state_round_trip_makes_training_resume_reproducible():
+    import random
+    device = torch.device("cpu")
+    torch.manual_seed(1234)
+    random.seed(5678)
+    saved = capture_rng_state(device)
+    expected_torch = torch.rand(5)
+    expected_python = random.random()
+
+    torch.manual_seed(9)
+    random.seed(10)
+    assert restore_rng_state(saved, device) is True
+    actual_torch = torch.rand(5)
+    actual_python = random.random()
+    assert torch.equal(actual_torch, expected_torch)
+    assert actual_python == expected_python
+
+
+def test_legacy_checkpoint_without_rng_state_uses_seeded_fallback():
+    assert restore_rng_state(None, torch.device("cpu")) is False
+    assert restore_rng_state({}, torch.device("cpu")) is False
