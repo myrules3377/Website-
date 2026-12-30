@@ -3,7 +3,7 @@ from own_model.coding_curriculum import records
 
 def test_generated_curriculum_is_diverse_unique_and_provenance_labelled():
     rows = list(records())
-    assert len(rows) == 650
+    assert len(rows) == 666
     assert {row["language"] for row in rows} == {"python", "javascript", "html", "css"}
     assert len({row["text"] for row in rows}) == len(rows)
     assert all(row["source"] and row["license"] for row in rows)
@@ -45,3 +45,20 @@ def test_benchmark_adjacent_html_and_css_examples_are_not_prompt_leaks():
         "/* Create a .panel CSS rule with 16px padding and a 1px solid border. */",
     }
     assert all(row["prompt"].strip() not in benchmark_prompts for row in html + css)
+
+
+def test_python_add_examples_use_the_identifier_requested_by_the_prompt():
+    rows = [row for row in records() if row["language"] == "python" and "function add_" in row["prompt"]]
+    assert len(rows) == 20
+    for row in rows:
+        requested = row["prompt"].split("function ", 1)[1].split("(", 1)[0]
+        assert f"def {requested}(" in row["text"]
+
+
+def test_css_numeric_curriculum_teaches_requested_padding_values():
+    rows = [row for row in records() if row["language"] == "css" and row["prompt"].startswith("Create a .panel CSS rule")]
+    assert len(rows) == 8
+    assert any("padding: 16px;" in row["text"] for row in rows)
+    for row in rows:
+        requested = row["prompt"].split("with ", 1)[1].split("px", 1)[0]
+        assert f"padding: {requested}px;" in row["text"]
