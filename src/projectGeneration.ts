@@ -93,6 +93,7 @@ export async function generateProjectInChunks(
     initialFiles?: WorkflowFile[];
     targetLines?: number;
     maxChunks?: number;
+    maxNewTokens?: number;
     onProgress?: (progress: GenerationProgress) => void;
   },
 ): Promise<GenerationResult> {
@@ -102,6 +103,10 @@ export async function generateProjectInChunks(
   const targetLines = options.targetLines ?? (options.mode === "long-code" ? TARGET_LONG_CODE_LINES : 1);
   if (!Number.isInteger(targetLines) || targetLines < 1 || targetLines > 100000) {
     throw new Error("Target substantive line count must be between 1 and 100,000.");
+  }
+  const maxNewTokens = options.maxNewTokens ?? MAX_TOKENS_PER_CHUNK;
+  if (!Number.isInteger(maxNewTokens) || maxNewTokens < 1 || maxNewTokens > MAX_TOKENS_PER_CHUNK) {
+    throw new Error("Per-chunk token limit must be between 1 and 256.");
   }
   const maxChunks = options.maxChunks ?? MAX_CHUNKS;
   if (!Number.isInteger(maxChunks) || maxChunks < 1 || maxChunks > MAX_CHUNKS) {
@@ -114,7 +119,7 @@ export async function generateProjectInChunks(
   while (!done && calls < maxChunks) {
     calls++;
     const prompt = buildChunkPrompt(cleanTask, files, targetLines, options.mode);
-    const raw = await generator(prompt, MAX_TOKENS_PER_CHUNK);
+    const raw = await generator(prompt, maxNewTokens);
     const chunk = parseChunk(raw);
     const index = files.findIndex(file => file.path === chunk.path);
     if (chunk.action === "create") {
