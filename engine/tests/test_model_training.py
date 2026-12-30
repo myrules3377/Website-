@@ -6,7 +6,8 @@ from own_model.model import SmallCausalLM
 from own_model.tokenizer import ByteTokenizer
 from own_model.train import (
     capture_rng_state, file_sha256, measure_validation_loss, restore_rng_state,
-    train_accumulated_step,
+    train_accumulated_step, encode_instruction_examples, make_instruction_batches,
+    train_instruction_accumulated_step, measure_instruction_validation_loss,
 )
 
 
@@ -99,3 +100,52 @@ def test_rng_state_round_trip_makes_training_resume_reproducible():
 def test_legacy_checkpoint_without_rng_state_uses_seeded_fallback():
     assert restore_rng_state(None, torch.device("cpu")) is False
     assert restore_rng_state({}, torch.device("cpu")) is False
+
+
+def test_instruction_batches_mask_prompt_tokens_and_keep_completion_targets():
+    from own_model.tokenizer import ByteBPETokenizer
+    tokenizer = ByteBPETokenizer.train(["Question: add numbers. Answer: 42"] * 4, num_merges=10)
+    record = {
+        "prompt": "Question: add numbers. Answer:",
+        "text": "Question: add numbers. Answer: 42",
+    }
+    examples = encode_instruction_examples([record], tokenizer)
+    inputs, targets = make_instruction_batches(
+        examples, context=16, batch_size=2, device=torch.device("cpu"), pad_id=tokenizer.pad_id
+    )
+    assert inputs.shape == targets.shape == (2, 16)
+    assert torch.any(targets == -100)
+    assert torch.any(targets != -100)
+    _, loss = SmallCausalLM(
+        vocab_size=tokenizer.vocab_size, context_length=16, width=16, layers=1, heads=2
+    )(inputs, targets)
+    assert torch.isfinite(loss)
+
+
+def test_instruction_training_updates_weights_and_validates_completion_only():
+    from own_model.tokenizer import ByteBPETokenizer
+    records = [
+        {
+            "prompt": f"Question {i}:",
+            "text": f"Question {i}: answer {i + 1}",
+            "source": "project-authored-test",
+            "license": "CC0-1.0",
+        }
+        for i in range(4)
+    ]
+    tokenizer = ByteBPETokenizer.train([r["text"] for r in records], num_merges=20)
+    examples = encode_instruction_examples(records, tokenizer)
+    model = SmallCausalLM(
+        vocab_size=tokenizer.vocab_size, context_length=16, width=16, layers=1, heads=2
+    )
+    optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3)
+    before = model.token_embedding.weight.detach().clone()
+    loss = train_instruction_accumulated_step(
+        model, optimizer, examples, context=16, micro_batch_size=2,
+        accumulation_steps=2, device=torch.device("cpu"), pad_id=tokenizer.pad_id,
+    )
+    assert torch.isfinite(torch.tensor(loss))
+    assert not torch.equal(before, model.token_embedding.weight.detach())
+    validation = measure_instruction_validation_loss(records, model, tokenizer, torch.device("cpu"))
+    assert validation["completion_tokens_scored"] > 0
+    assert validation["average_completion_cross_entropy"] > 0
