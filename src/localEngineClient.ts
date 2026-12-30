@@ -20,6 +20,7 @@ export type OwnModelResult = {
   reasoning_method?: string;
   tool_verified?: boolean;
   tool_category?: string | null;
+  review_fallback_used?: boolean;
   output: string;
   warning: string;
 };
