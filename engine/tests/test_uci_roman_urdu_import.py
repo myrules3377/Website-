@@ -52,7 +52,7 @@ def test_import_caps_each_label_deterministically(tmp_path):
     for label in ("positive", "negative", "neutral"):
         for i in range(12):
             rows.append(f'"{label} review number {i}",{label}')
-    source.write_text("\\n".join(rows) + "\\n", encoding="utf-8")
+    source.write_text("\n".join(rows) + "\n", encoding="utf-8")
     out1, out2 = tmp_path / "one.jsonl", tmp_path / "two.jsonl"
     report1 = import_dataset(source, out1, dataset="uci-458", max_per_label=4, seed=2026)
     report2 = import_dataset(source, out2, dataset="uci-458", max_per_label=4, seed=2026)
@@ -64,7 +64,7 @@ def test_import_caps_each_label_deterministically(tmp_path):
 
 def test_import_skips_declared_header(tmp_path):
     source = tmp_path / "header.csv"
-    source.write_text("review,sentiment\\n\"achi film\",positive\\n", encoding="utf-8")
+    source.write_text("review,sentiment\n\"achi film\",positive\n", encoding="utf-8")
     output = tmp_path / "header.jsonl"
     report = import_dataset(source, output, dataset="uci-458", has_header=True)
     assert report["accepted"] == 1
