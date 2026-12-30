@@ -94,3 +94,22 @@ def test_focused_greeting_examples_have_complete_javascript_structure():
         completion = row["text"][len(row["prompt"]):]
         assert completion.count("function formatGreeting(name)") == 1
         assert "return" in completion and completion.rstrip().endswith("}")
+
+
+def test_focused_clamp_examples_have_valid_three_argument_python_functions():
+    rows = [row for row in records() if row["language"] == "python" and "clamp(value, low, high)" in row["text"]]
+    assert len(rows) >= 32
+    for row in rows:
+        completion = row["text"][len(row["prompt"]):]
+        compile(completion, "<curriculum-clamp>", "exec")
+        assert "def clamp(value, low, high):" in completion
+        assert "return max(low, min(high, value))" in completion
+
+
+def test_focused_greeting_examples_have_complete_javascript_structure():
+    rows = [row for row in records() if row["language"] == "javascript" and row["prompt"].startswith("// Complete formatGreeting")]
+    assert len(rows) == 4
+    for row in rows:
+        completion = row["text"][len(row["prompt"]):]
+        assert completion.count("function formatGreeting(name)") == 1
+        assert "return" in completion and completion.rstrip().endswith("}")
