@@ -1,0 +1,115 @@
+"""Generate a deterministic, provenance-labelled coding SFT curriculum.
+
+The examples are original, mechanically generated teaching records. They are split
+by a stable hash before training; validation and test rows are never oversampled.
+This is a narrow starter curriculum, not a substitute for a large code corpus.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+
+SOURCE = "MY OWN VIP AI Code Studio original deterministic coding curriculum"
+LICENSE = "Project-original generated educational examples; authorized for this repository"
+
+def records():
+    names = ["value", "number", "amount", "score", "count", "total", "item", "input_value",
+             "sample", "quantity", "result", "entry", "measure", "candidate", "current",
+             "points", "index_value", "number_value", "source_value", "test_value"]
+    for index, name in enumerate(names):
+        a, b = index + 2, index + 5
+        py = [
+            (f"Write a Python function add_{index}(left, right) that returns their sum.",
+             f"def add_{index}(left, right):\n    return left + right\n"),
+            (f"Write a Python function is_even_{index}({name}) that returns True when it is even.",
+             f"def is_even_{index}({name}):\n    return {name} % 2 == 0\n"),
+            (f"Write a Python function is_positive_{index}({name}) that returns True only when it is greater than zero.",
+             f"def is_positive_{index}({name}):\n    return {name} > 0\n"),
+            (f"Write a Python function clamp_{index}({name}) that limits it between {a} and {b}.",
+             f"def clamp_{index}({name}):\n    return max({a}, min({b}, {name}))\n"),
+            (f"Write a Python function square_{index}({name}) that returns its square.",
+             f"def square_{index}({name}):\n    return {name} * {name}\n"),
+            (f"Write a Python function reverse_{index}(text) that returns the text reversed.",
+             f"def reverse_{index}(text):\n    return text[::-1]\n"),
+            (f"Write a Python function sum_{index}(items) that returns the sum of a list.",
+             f"def sum_{index}(items):\n    return sum(items)\n"),
+            (f"Write a Python function larger_{index}(left, right) that returns the larger value.",
+             f"def larger_{index}(left, right):\n    return left if left > right else right\n"),
+        ]
+        js = [
+            (f"Write a JavaScript function add{index}(left, right) that returns their sum.",
+             f"function add{index}(left, right) {{\n  return left + right;\n}}\n"),
+            (f"Write a JavaScript function isEven{index}({name}) that returns true when it is even.",
+             f"function isEven{index}({name}) {{\n  return {name} % 2 === 0;\n}}\n"),
+            (f"Write a JavaScript function isPositive{index}({name}) that returns true only when it is greater than zero.",
+             f"function isPositive{index}({name}) {{\n  return {name} > 0;\n}}\n"),
+            (f"Write a JavaScript function clamp{index}({name}) that limits it between {a} and {b}.",
+             f"function clamp{index}({name}) {{\n  return Math.max({a}, Math.min({b}, {name}));\n}}\n"),
+            (f"Write a JavaScript function square{index}({name}) that returns its square.",
+             f"function square{index}({name}) {{\n  return {name} * {name};\n}}\n"),
+            (f"Write a JavaScript function reverse{index}(text) that returns the text reversed.",
+             f"function reverse{index}(text) {{\n  return text.split('').reverse().join('');\n}}\n"),
+            (f"Write a JavaScript function sum{index}(items) that returns the sum of an array.",
+             f"function sum{index}(items) {{\n  return items.reduce((total, item) => total + item, 0);\n}}\n"),
+            (f"Write a JavaScript function larger{index}(left, right) that returns the larger value.",
+             f"function larger{index}(left, right) {{\n  return left > right ? left : right;\n}}\n"),
+        ]
+        html = [
+            (f"Create an HTML heading that says Welcome {index}.",
+             f"<h1>Welcome {index}</h1>\n"),
+            (f"Create an HTML paragraph that says Sample message {index}.",
+             f"<p>Sample message {index}</p>\n"),
+            (f"Create an HTML unordered list with two items: Apple {index} and Mango {index}.",
+             f"<ul>\n  <li>Apple {index}</li>\n  <li>Mango {index}</li>\n</ul>\n"),
+            (f"Create an accessible HTML button labelled Continue {index}.",
+             f'<button type="button" aria-label="Continue {index}">Continue {index}</button>\n'),
+        ]
+        css = [
+            (f"Write CSS for .card{index} with {a}px padding and a 1px solid border.",
+             f".card{index} {{\n  padding: {a}px;\n  border: 1px solid #ccc;\n}}\n"),
+            (f"Write CSS for .button{index} with blue background, white text and {b}px padding.",
+             f".button{index} {{\n  background: blue;\n  color: white;\n  padding: {b}px;\n}}\n"),
+            (f"Write CSS for .center{index} that centers content with flexbox.",
+             f".center{index} {{\n  display: flex;\n  justify-content: center;\n  align-items: center;\n}}\n"),
+            (f"Write CSS for .grid{index} using a two-column grid with a {a}px gap.",
+             f".grid{index} {{\n  display: grid;\n  grid-template-columns: repeat(2, 1fr);\n  gap: {a}px;\n}}\n"),
+        ]
+        for language, pairs in (("python", py), ("javascript", js), ("html", html), ("css", css)):
+            for prompt, completion in pairs:
+                yield {
+                    "prompt": prompt + "\n",
+                    "text": prompt + "\n" + completion,
+                    "source": SOURCE,
+                    "license": LICENSE,
+                    "language": language,
+                    "category": "coding",
+                }
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--output-dir", type=Path, required=True)
+    args = parser.parse_args()
+    rows = list(records())
+    splits = {"train": [], "validation": [], "test": []}
+    for row in rows:
+        key = hashlib.sha256(row["text"].encode("utf-8")).digest()[0] % 100
+        splits["train" if key < 80 else "validation" if key < 90 else "test"].append(row)
+    if min(map(len, splits.values())) == 0:
+        raise SystemExit("A generated split is empty; refusing to train.")
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+    for split, items in splits.items():
+        path = args.output_dir / f"{split}.jsonl"
+        path.write_text("".join(json.dumps(item, ensure_ascii=False) + "\n" for item in items), encoding="utf-8")
+    report = {
+        "source": SOURCE, "license": LICENSE, "total": len(rows),
+        "splits": {key: len(value) for key, value in splits.items()},
+        "languages": sorted({row["language"] for row in rows}),
+        "note": "Generated examples are narrow syntax/function patterns; benchmark and human review remain required.",
+    }
+    (args.output_dir / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps(report, indent=2))
+
+if __name__ == "__main__":
+    main()
