@@ -38,6 +38,7 @@ def test_legacy_v1_checkpoint_still_loads(tmp_path):
     model = SmallCausalLM(
         vocab_size=tokenizer.vocab_size, context_length=32, width=16,
         layers=1, heads=2, dropout=0.0, position_encoding="learned_absolute",
+        kv_heads=2, normalization="pre_layer_norm", feed_forward_type="gelu",
     )
     folder = tmp_path / "v1"
     _write_checkpoint(folder, model, tokenizer)
