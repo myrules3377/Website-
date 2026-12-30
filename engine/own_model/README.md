@@ -166,26 +166,26 @@ python -m own_model.profile_inference \
 
 For CPU INT8 profiling, add `--quantize-cpu`. Latency and peak memory depend on the actual device, PyTorch build, prompt length, context, model dimensions and thermal conditions. Run the profiler on the target Android device before making an Android performance claim. The GitHub CPU runner is not a substitute for the user's phone.
 
-## 5. Connect to the Studio
+## 5. Current Studio integration state
 
-From the `engine` directory:
+The current `remove-local-http-engine` branch intentionally removes the FastAPI server, HTTP API, and frontend HTTP client. The Studio is browser-only and does not load or run this PyTorch checkpoint.
+
+The model checkpoint can be audited locally:
 
 ```bash
-OWN_MODEL_HOME=./models/my-own-v3 uvicorn app.main:app --host 127.0.0.1 --port 8000
+cd engine
+python -m own_model.audit_checkpoint --model-dir /path/to/model-bundle
 ```
 
-In the existing Studio, set the local engine URL to `http://127.0.0.1:8000` and connect. The Studio now offers two modes for the original model:
+A passing audit confirms file integrity and consistency between checkpoint, manifest, tokenizer and architecture metadata. It does **not** confirm that the model can generate useful answers or run inside a browser.
 
-- **Fast:** one-pass greedy decoding; lowest extra inference cost.
-- **Deep:** two-pass draft and review. The first draft is kept out of the API response; the second pass checks the proposed answer and returns a reviewed response.
-
-The model fallback's second pass is not a formal theorem prover or external fact checker. It can still repeat an error, especially when the checkpoint is weak or the task is outside its training distribution. Tool verification only applies to the explicitly recognized task patterns; all other prompts remain model-generated and need review. No model inference is sent to a third-party cloud service.
+The next integration phase must first implement and verify a browser-compatible inference runtime for this exact custom architecture and tokenizer. Do not add a server or substitute a third-party pretrained model. Do not label deterministic templates as model-generated output.
 
 ## Completion and quality gates
 
 A successful software CI run proves only that code and smoke tests pass. The GitHub smoke workflow uses a tiny workflow-authored synthetic corpus to test training, BPE save/load, KV-cache, checkpoint resume, held-out evaluation and benchmark execution. It does not create a useful foundation model.
 
-Phase 1 must not be called fully complete until all of the following are independently evidenced:
+The overall model must not be described as complete or production-ready until all of the following are independently evidenced:
 
 1. A sufficiently large, legally usable, balanced multilingual and code corpus with reviewed provenance.
 2. Training at scale on suitable hardware, with validation loss and training stability reported.
