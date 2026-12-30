@@ -15,7 +15,7 @@ class CorpusGateTests(unittest.TestCase):
  def test_hash_and_rights_review_fail_closed(self):
   a=self.row(1,"a");a["content_sha256"]="0"*64;b=self.row(2,"b");b["rights_review"]={"status":"pending"}
   self.write("train",[a,b]);self.write("validation",[self.row(1,"c")]);self.write("test",[self.row(2,"d")])
-  r=verify(self.root,self.q,2);self.assertFalse(r["passed"]);self.assertTrue(any("hash mismatch" in x for x in r["errors"]));self.assertTrue(any("rights approval" in x for x in r["errors"]))
+  r=verify(self.root,self.q,2);self.assertFalse(r["passed"]);self.assertTrue(any("content_sha256 mismatch" in x for x in r["errors"]));self.assertTrue(any("rights approval" in x for x in r["errors"]))
  def test_exact_eval_leak(self):
   self.write("train",[self.row(1,"same"),self.row(2,"b")]);self.write("validation",[self.row(1,"same")]);self.write("test",[self.row(2,"d")])
   r=verify(self.root,self.q,2);self.assertFalse(r["passed"]);self.assertEqual(r["exact_train_eval_overlap"],1)
