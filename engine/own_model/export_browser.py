@@ -46,7 +46,7 @@ def export_browser_package(model_dir: Path, output_zip: Path) -> dict:
         if not isinstance(value, torch.Tensor) or not value.is_floating_point():
             raise ValueError(f"Unsupported state entry: {name}")
         tensor = value.detach().to(device="cpu", dtype=torch.float32).contiguous()
-        raw = tensor.numpy().astype("<f4", copy=False).tobytes(order="C")
+        raw = bytes(tensor.untyped_storage())  # CPU float32 storage is already contiguous little-endian on CI targets.
         tensors[name] = {"shape": list(tensor.shape), "offset": offset, "length": len(raw)}
         chunks.append(raw)
         offset += len(raw)
