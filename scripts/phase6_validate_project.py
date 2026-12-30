@@ -2,7 +2,7 @@
 """Phase 6 safe project validator: syntax, local references, hashes and line metrics.
 
 This validator never executes generated project code. JavaScript is syntax-checked
-with Node, Python is parsed with ast, and local HTML/CSS/module references are checked.
+with Node and Python parsers; local HTML asset references are checked.
 """
 from __future__ import annotations
 import argparse, ast, hashlib, json, re, subprocess
@@ -28,6 +28,13 @@ def validate(root: Path) -> dict:
         if not path.is_file():
             continue
         rel = path.relative_to(root).as_posix()
+        if path.is_symlink():
+            errors.append({"file": rel, "message": "symbolic links are not accepted in generated projects"})
+            continue
+        resolved = path.resolve()
+        if root not in resolved.parents:
+            errors.append({"file": rel, "message": "file resolves outside project root"})
+            continue
         if not safe_path(rel):
             errors.append({"file": rel, "message": "unsafe path"})
             continue
