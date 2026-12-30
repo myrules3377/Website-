@@ -108,8 +108,7 @@ class ByteBPETokenizer:
             if frequency < min_frequency:
                 break
             new_id = 259 + len(merges)
-            merges.append((pair[0] + 3 if pair[0] < 256 else pair[0],
-                           pair[1] + 3 if pair[1] < 256 else pair[1]))
+            merges.append((pair[0] + 3, pair[1] + 3))
             raw_left, raw_right = pair
             updated = []
             for sequence in sequences:
