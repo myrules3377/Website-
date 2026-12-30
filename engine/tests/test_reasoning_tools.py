@@ -41,3 +41,19 @@ def test_conditional_logic_tool_does_not_assume_converse():
     )
     assert result['answer'] == 'No'
     assert result['verified'] is True
+
+
+def test_reasoning_tool_benchmark_reports_exact_heldout_coverage(tmp_path):
+    from own_model.reasoning_curriculum import build_corpus
+    from own_model.benchmark_reasoning_tools import evaluate_tasks, load_tasks
+    output = tmp_path / "reasoning"
+    build_corpus(output, per_category=10, seed=20261231)
+    report = evaluate_tasks(load_tasks(output / "reasoning-benchmark.jsonl"))
+    assert report["task_count"] == 70
+    assert report["supported"] == 70
+    assert report["unsupported"] == 0
+    assert report["exact_answers"] == 70
+    assert report["wrong_supported_answers"] == 0
+    assert report["tool_coverage"] == 1.0
+    assert report["exact_accuracy_over_all_tasks"] == 1.0
+    assert len(report["by_category"]) == 7
