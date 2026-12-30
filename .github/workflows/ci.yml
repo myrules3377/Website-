@@ -3,7 +3,7 @@ on:
   push:
     branches: [main, "phase-2/**", "remove-local-http-engine"]
   pull_request:
-    branches: [main]
+    branches: [main, "remove-local-http-engine"]
   workflow_dispatch:
 permissions:
   contents: read
