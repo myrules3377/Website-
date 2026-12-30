@@ -113,6 +113,47 @@ def _eval_arithmetic_node(node: ast.AST, *, depth: int = 0) -> Fraction:
     return value
 
 
+def _solve_sequential_word_problem(prompt: str) -> dict | None:
+    """Solve a narrowly phrased add-then-scale-then-subtract word problem."""
+    english = re.search(
+        r"Start at (\\d+), increase by (\\d+), (double|triple|multiply by (\\d+)) "
+        r"(?:the result|it), then (?:remove|subtract) (\\d+)",
+        prompt, flags=re.IGNORECASE,
+    )
+    if english:
+        start, added = int(english.group(1)), int(english.group(2))
+        operation = english.group(3).casefold()
+        factor = 2 if operation == "double" else 3 if operation == "triple" else int(english.group(4))
+        removed = int(english.group(5))
+        total = (start + added) * factor - removed
+        return _result(
+            "sequential-word-arithmetic",
+            f"Add first: {start} + {added} = {start + added}. "
+            f"Scale by {factor}: {(start + added)} × {factor} = {(start + added) * factor}. "
+            f"Subtract {removed}: {total}.",
+            str(total),
+        )
+
+    roman = re.search(
+        r"([A-Za-z]+) ke paas (\\d+) rupay thay, (\\d+) aur milay, "
+        r"phir (double|triple) kiye aur (\\d+) kharch kiye",
+        prompt, flags=re.IGNORECASE,
+    )
+    if roman:
+        name, start, added, operation, removed = roman.groups()
+        start, added, removed = int(start), int(added), int(removed)
+        factor = 2 if operation.casefold() == "double" else 3
+        total = (start + added) * factor - removed
+        return _result(
+            "sequential-word-arithmetic",
+            f"Pehle {start} + {added} = {start + added}. "
+            f"Phir double/triple factor {factor}: {(start + added) * factor}. "
+            f"Aakhir mein {removed} kharch kiye: {total}.",
+            str(total),
+        )
+    return None
+
+
 def _solve_explicit_arithmetic(prompt: str) -> dict | None:
     match = re.search(
         r'(?:\b(?:calculate|compute|evaluate|what is|hisab karo|hisab lagao)\b|حساب\s*(?:کریں|کرو|لگائیں)|کتنا\s*ہے)\s*[:：]?\s*([0-9(][0-9\s()+*/.%\-]{0,80})',
@@ -248,6 +289,7 @@ def solve_structured_reasoning(prompt: str) -> dict | None:
         return None
     for solver in (
         _solve_arithmetic,
+        _solve_sequential_word_problem,
         _solve_explicit_arithmetic,
         _solve_python_trace,
         _solve_transitive,
