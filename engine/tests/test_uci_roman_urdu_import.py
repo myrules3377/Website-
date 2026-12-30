@@ -33,6 +33,9 @@ def test_import_uci_854_tsv_uses_label_then_review_column_order(tmp_path):
     assert report["accepted"] == 2
     assert any("Review: bohat achi service" in record["text"] and "Sentiment: positive" in record["text"] for record in records)
     assert all(record["license"] == "CC-BY-4.0" for record in records)
+    assert {record["category"] for record in records} == {
+        "sentiment-classification-positive", "sentiment-classification-negative"
+    }
 
 
 def test_import_rejects_ambiguous_columns(tmp_path):
@@ -71,3 +74,37 @@ def test_import_skips_declared_header(tmp_path):
     report = import_dataset(source, output, dataset="uci-458", has_header=True)
     assert report["accepted"] == 1
     assert report["malformed"] == 0
+
+
+def test_import_normalizes_documented_uci_458_label_typo_and_masks_phone_numbers(tmp_path):
+    source = tmp_path / "known-variants.csv"
+    source.write_text(
+        '"film achi hai contact 03001234567",Neative\\n'
+        '"service buri hai phone +92 300 1234567",Negative\\n',
+        encoding="utf-8",
+    )
+    output = tmp_path / "normalized.jsonl"
+    report = import_dataset(source, output, dataset="uci-458")
+    records = [json.loads(line) for line in output.read_text(encoding="utf-8").splitlines()]
+    assert report["accepted"] == 2
+    assert all(record["category"] == "sentiment-classification-negative" for record in records)
+    assert all("03001234567" not in record["text"] for record in records)
+    assert all("+92 300 1234567" not in record["text"] for record in records)
+    assert all("<PHONE>" in record["text"] for record in records)
+
+
+def test_rusad_file_column_order_matches_official_label_tab_review_layout(tmp_path):
+    source = tmp_path / "Dataset 11000 Reviews.tsv"
+    source.write_text(
+        "pos\\tbohat acha hai\\n"
+        "neg\\tbilkul acha nahi\\n",
+        encoding="utf-8",
+    )
+    output = tmp_path / "rusad.jsonl"
+    report = import_dataset(source, output, dataset="uci-854", max_per_label=10)
+    records = [json.loads(line) for line in output.read_text(encoding="utf-8").splitlines()]
+    assert report["accepted"] == 2
+    assert report["imported_by_label"] == {"negative": 1, "positive": 1}
+    assert {record["text"].splitlines()[-1] for record in records} == {
+        "Sentiment: positive", "Sentiment: negative"
+    }
