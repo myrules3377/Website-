@@ -30,6 +30,18 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install --index-url https://download.pytorch.org/whl/cpu torch
+      - name: Run reasoning, tokenizer and inference unit tests
+        run: |
+          python -m pip install pytest
+          PYTHONPATH=engine python -m pytest -q \
+            engine/tests/test_reasoning_tools.py \
+            engine/tests/test_reasoning_curriculum.py \
+            engine/tests/test_model_benchmark.py \
+            engine/tests/test_model_inference.py \
+            engine/tests/test_model_kv_cache.py \
+            engine/tests/test_model_training.py \
+            engine/tests/test_tokenizer.py \
+            engine/tests/test_prepare_dataset.py
       - name: Create tiny reproducible smoke dataset
         run: |
           mkdir -p artifacts/smoke-data
