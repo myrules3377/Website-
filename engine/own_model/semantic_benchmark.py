@@ -26,7 +26,7 @@ _ALLOWED_NODES = (
     ast.Name, ast.Load, ast.Constant, ast.BinOp, ast.UnaryOp, ast.Compare,
     ast.BoolOp, ast.IfExp, ast.If, ast.Assign, ast.Store, ast.List, ast.Tuple,
     ast.Dict, ast.Subscript, ast.Slice, ast.Add, ast.Sub, ast.Mult, ast.Div,
-    ast.FloorDiv, ast.Mod, ast.Pow, ast.USub, ast.UAdd, ast.Not, ast.And,
+    ast.FloorDiv, ast.Mod, ast.USub, ast.UAdd, ast.Not, ast.And,
     ast.Or, ast.Eq, ast.NotEq, ast.Lt, ast.LtE, ast.Gt, ast.GtE, ast.In,
     ast.NotIn,
 )
@@ -123,8 +123,11 @@ def score_task(task: dict, completion: str) -> dict:
         else:
             raise ValueError(f"Unsupported semantic benchmark language: {language}")
         expected = task["expected"]
-        passed = actual == expected
-        return {"passed": passed, "actual": actual, "expected": expected, "error": None}
+        markers = task.get("expected_contains", [])
+        markers_ok = all(marker in _strip_fence(completion) for marker in markers)
+        passed = actual == expected and markers_ok
+        return {"passed": passed, "actual": actual, "expected": expected,
+                "expected_markers_passed": markers_ok, "error": None}
     except Exception as exc:
         return {"passed": False, "actual": None, "expected": task["expected"],
                 "error": f"{type(exc).__name__}: {exc}"}
