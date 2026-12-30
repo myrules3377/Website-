@@ -24,8 +24,8 @@ from .model import SmallCausalLM
 from .tokenizer import ByteBPETokenizer, ByteTokenizer
 
 
-def load_texts(path: Path, *, require_provenance: bool = False) -> list[str]:
-    texts: list[str] = []
+def load_records(path: Path, *, require_provenance: bool = False) -> list[dict]:
+    records: list[dict] = []
     for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         if not line.strip():
             continue
@@ -40,11 +40,14 @@ def load_texts(path: Path, *, require_provenance: bool = False) -> list[str]:
             for field in ("source", "license")
         ):
             raise ValueError(f"Line {line_number} must include non-empty source and license provenance")
-        texts.append(item["text"])
-    if not texts:
+        records.append(item)
+    if not records:
         raise ValueError("Dataset contains no training examples")
-    return texts
+    return records
 
+
+def load_texts(path: Path, *, require_provenance: bool = False) -> list[str]:
+    return [record["text"] for record in load_records(path, require_provenance=require_provenance)]
 
 
 def provenance_summary(path: Path) -> dict:
@@ -134,6 +137,151 @@ def make_batches(tokens: list[int], context: int, batch_size: int, device: torch
     x = torch.stack([torch.tensor(tokens[i : i + context], dtype=torch.long) for i in starts.tolist()])
     y = torch.stack([torch.tensor(tokens[i + 1 : i + context + 1], dtype=torch.long) for i in starts.tolist()])
     return x.to(device), y.to(device)
+
+
+
+
+def encode_instruction_examples(records: list[dict], tokenizer) -> list[tuple[list[int], int]]:
+    """Encode each example and record the first target token after its prompt prefix.
+
+    If no explicit prompt exists, common instruction markers are used. Records
+    without a detectable prompt retain normal next-token loss over all tokens.
+    """
+    encoded: list[tuple[list[int], int]] = []
+    for record in records:
+        text = record["text"]
+        prompt = record.get("prompt")
+        if not isinstance(prompt, str) or not prompt or not text.startswith(prompt):
+            prompt = None
+            for marker in ("Reasoning summary:", "Sentiment:"):
+                position = text.rfind(marker)
+                if position >= 0:
+                    prompt = text[:position + len(marker)]
+                    break
+        tokens = tokenizer.encode(text)
+        if len(tokens) < 3:
+            continue
+        loss_start = 0
+        if isinstance(prompt, str) and prompt and text.startswith(prompt):
+            prompt_tokens = tokenizer.encode(prompt, add_special_tokens=False)
+            loss_start = min(len(tokens) - 2, len(prompt_tokens))
+        # Avoid samples whose entire content is prompt and has no completion.
+        if loss_start >= len(tokens) - 1:
+            continue
+        encoded.append((tokens, loss_start))
+    if not encoded:
+        raise ValueError("Instruction dataset has no usable completion targets")
+    return encoded
+
+
+def make_instruction_batches(
+    examples: list[tuple[list[int], int]],
+    context: int,
+    batch_size: int,
+    device: torch.device,
+    *,
+    pad_id: int,
+):
+    """Create padded causal batches with prompt labels masked as -100."""
+    if not examples or context <= 0 or batch_size <= 0:
+        raise ValueError("Examples, context and batch size must be positive")
+    input_rows = []
+    target_rows = []
+    for _ in range(batch_size):
+        tokens, loss_start = random.choice(examples)
+        inputs = tokens[:-1]
+        targets = tokens[1:]
+        target_index = random.randrange(loss_start, len(targets))
+        start = max(0, target_index - context + 1)
+        if start + context > len(inputs):
+            start = max(0, len(inputs) - context)
+        end = min(len(inputs), start + context)
+        x = inputs[start:end]
+        y = targets[start:end]
+        masked_y = [
+            token if start + index >= loss_start else -100
+            for index, token in enumerate(y)
+        ]
+        if not any(token != -100 for token in masked_y):
+            raise ValueError("Sampled instruction batch contains no completion targets")
+        padding = context - len(x)
+        input_rows.append(x + [pad_id] * padding)
+        target_rows.append(masked_y + [-100] * padding)
+    return (
+        torch.tensor(input_rows, dtype=torch.long, device=device),
+        torch.tensor(target_rows, dtype=torch.long, device=device),
+    )
+
+
+def train_instruction_accumulated_step(
+    model: SmallCausalLM,
+    optimizer: torch.optim.Optimizer,
+    examples: list[tuple[list[int], int]],
+    *,
+    context: int,
+    micro_batch_size: int,
+    accumulation_steps: int,
+    device: torch.device,
+    pad_id: int,
+) -> float:
+    """Update model using completion-only labels, with prompt tokens as context."""
+    if micro_batch_size <= 0 or accumulation_steps <= 0:
+        raise ValueError("Batch size and accumulation steps must be positive")
+    model.train()
+    optimizer.zero_grad(set_to_none=True)
+    accumulated_loss = 0.0
+    for _ in range(accumulation_steps):
+        inputs, targets = make_instruction_batches(
+            examples, context, micro_batch_size, device, pad_id=pad_id
+        )
+        _, loss = model(inputs, targets)
+        (loss / accumulation_steps).backward()
+        accumulated_loss += float(loss.detach().item())
+    torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+    optimizer.step()
+    return accumulated_loss / accumulation_steps
+
+
+@torch.inference_mode()
+def measure_instruction_validation_loss(
+    records: list[dict], model: SmallCausalLM, tokenizer, device: torch.device
+) -> dict:
+    """Score only completion tokens, excluding prompt tokens from validation loss."""
+    model.eval()
+    context = int(model.config["context_length"])
+    examples = encode_instruction_examples(records, tokenizer)
+    total_loss = 0.0
+    total_tokens = 0
+    for tokens, loss_start in examples:
+        inputs = tokens[:-1]
+        targets = tokens[1:]
+        for start in range(0, len(inputs), context):
+            end = min(len(inputs), start + context)
+            x = inputs[start:end]
+            y = [
+                token if start + index >= loss_start else -100
+                for index, token in enumerate(targets[start:end])
+            ]
+            if not any(token != -100 for token in y):
+                continue
+            pad = context - len(x)
+            input_tensor = torch.tensor([x + [tokenizer.pad_id] * pad], dtype=torch.long, device=device)
+            target_tensor = torch.tensor([y + [-100] * pad], dtype=torch.long, device=device)
+            logits, _ = model(input_tensor)
+            loss = F.cross_entropy(
+                logits.reshape(-1, logits.size(-1)), target_tensor.reshape(-1),
+                ignore_index=-100, reduction="sum",
+            )
+            total_loss += float(loss.item())
+            total_tokens += sum(token != -100 for token in y)
+    if total_tokens == 0:
+        raise ValueError("Validation data contains no completion tokens to score.")
+    average = total_loss / total_tokens
+    return {
+        "examples": len(examples), "completion_tokens_scored": total_tokens,
+        "average_completion_cross_entropy": average,
+    }
+
 
 
 
