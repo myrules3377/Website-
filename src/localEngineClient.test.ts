@@ -23,13 +23,17 @@ describe("local engine client", () => {
   it("defaults to deep reasoning and returns reasoning metadata", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
       model_name: "Project Model", architecture: "small-causal-transformer-v3",
-      reasoning_mode: "deep", reasoning_passes: 2, output: "Final answer: hello", warning: "Evaluate first",
+      reasoning_mode: "deep", reasoning_passes: 0, reasoning_method: "deterministic-local-reasoning-tool",
+      tool_verified: true, tool_category: "arithmetic-en", output: "Final answer: hello", warning: "Evaluate first",
     }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     const result = await runOwnedModel("http://127.0.0.1:8000/", "Write hello");
     expect(result.output).toContain("hello");
     expect(result.reasoning_mode).toBe("deep");
-    expect(result.reasoning_passes).toBe(2);
+    expect(result.reasoning_passes).toBe(0);
+    expect(result.reasoning_method).toBe("deterministic-local-reasoning-tool");
+    expect(result.tool_verified).toBe(true);
+    expect(result.tool_category).toBe("arithmetic-en");
     const request = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
     expect(request.reasoning_mode).toBe("deep");
   });
