@@ -1,4 +1,4 @@
-name: Phase 4 Studio CI
+name: Studio CI + Phase 6 Verification
 on:
   push:
     branches: [main, "phase-2/**", "phase-3/**", "phase-4/**", "phase-5/**", "phase-6/**", "fix/**", "remove-local-http-engine"]
@@ -96,3 +96,36 @@ jobs:
             python -m own_model.inference_cli --model-dir "${model_dirs[$index]}" --prompt "Write a Python function that adds two numbers." --max-new-tokens 8 > "$output"
             python -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["status"] == "ok"; assert d["checkpoint_audit"] == "passed"; assert d["training_origin"] == "random_initialization"; assert d["generated_tokens"] <= d["max_new_tokens"]; print("real-checkpoint-inference=PASS", d["architecture"], d["generated_tokens"])' "$output"
           done
+
+  phase6-project-validator:
+    name: Phase 6 safe project validation
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Test validator (two verification passes)
+        run: |
+          python -m unittest discover -s scripts -p 'test_phase6_validate_project.py' -v
+          python -m unittest discover -s scripts -p 'test_phase6_validate_project.py' -v
+      - name: Validate a multi-file smoke fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/phase6-fixture/src
+          printf '%s\\n' '<!doctype html><script src="./src/app.js"></script>' > /tmp/phase6-fixture/index.html
+          printf '%s\\n' 'export const answer = 42;' > /tmp/phase6-fixture/src/app.js
+          python scripts/phase6_validate_project.py --project /tmp/phase6-fixture --report /tmp/phase6-validator-report.json
+      - name: Upload Phase 6 validation report
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase6-safe-project-validation
+          path: /tmp/phase6-validator-report.json
+          if-no-files-found: error
+          retention-days: 30
