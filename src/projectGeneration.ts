@@ -143,6 +143,12 @@ export async function generateProjectInChunks(
   if (options.mode === "long-code" && summary.lines <= 5000) {
     throw new Error("Long-code acceptance requires more than 5,000 substantive lines.");
   }
+  if (options.mode === "long-code" && summary.repeatedLineRatio > 0.35) {
+    throw new Error("Long-code output contains too many repeated lines to count as substantive implementation.");
+  }
+  if (options.mode === "long-code" && files.some(file => /\\b(?:TODO|FIXME|placeholder|not implemented)\\b/i.test(file.content))) {
+    throw new Error("Long-code output contains unfinished placeholder markers.");
+  }
   return {
     files,
     progress: { calls, files: files.length, substantiveLines: summary.lines, done: true },
