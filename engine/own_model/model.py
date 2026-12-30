@@ -1,8 +1,8 @@
-"""Small decoder-only Transformer initialized from random weights.
+"""Versioned decoder-only Transformer with RoPE and optional inference KV cache.
 
-Install engine/requirements-training.txt to use this module. No pretrained
-weights are loaded by this implementation. Supports an optional inference KV
-cache; cache use is an optimization, not a claim of trained model quality.
+V1 learned-absolute checkpoints remain loadable by selecting their saved
+position_encoding. New models default to V2 RoPE, which is not tied to a
+learned positional embedding table and can use longer configured contexts.
 """
 from __future__ import annotations
 
@@ -13,13 +13,31 @@ except ImportError as exc:  # pragma: no cover
     raise ImportError("PyTorch is required for own-model training. Install engine/requirements-training.txt.") from exc
 
 
+def _apply_rope(x: torch.Tensor, positions: torch.Tensor) -> torch.Tensor:
+    """Apply rotary position embeddings to [batch, heads, steps, head_dim]."""
+    head_dim = x.shape[-1]
+    if head_dim % 2:
+        raise ValueError("RoPE requires an even attention head dimension")
+    inv_freq = 1.0 / (10000 ** (torch.arange(0, head_dim, 2, device=x.device, dtype=torch.float32) / head_dim))
+    angles = positions.to(torch.float32)[:, None] * inv_freq[None, :]
+    cos = angles.cos().to(dtype=x.dtype)[None, None, :, :]
+    sin = angles.sin().to(dtype=x.dtype)[None, None, :, :]
+    paired = x.reshape(*x.shape[:-1], head_dim // 2, 2)
+    first, second = paired[..., 0], paired[..., 1]
+    rotated = torch.stack((first * cos - second * sin, first * sin + second * cos), dim=-1)
+    return rotated.flatten(-2)
+
+
 class CausalSelfAttention(nn.Module):
-    def __init__(self, width: int, heads: int, dropout: float) -> None:
+    def __init__(self, width: int, heads: int, dropout: float, position_encoding: str) -> None:
         super().__init__()
         if width % heads:
             raise ValueError("width must be divisible by heads")
         self.heads = heads
         self.head_dim = width // heads
+        if position_encoding == "rope" and self.head_dim % 2:
+            raise ValueError("RoPE requires width / heads to be even")
+        self.position_encoding = position_encoding
         self.qkv = nn.Linear(width, width * 3, bias=False)
         self.output = nn.Linear(width, width, bias=False)
         self.dropout = nn.Dropout(dropout)
@@ -39,36 +57,35 @@ class CausalSelfAttention(nn.Module):
             if past_k.shape[:2] != k.shape[:2] or past_k.shape[3] != k.shape[3]:
                 raise ValueError("Cached key/value shape does not match current input")
             past_length = past_k.shape[2]
+        if self.position_encoding == "rope":
+            positions = torch.arange(past_length, past_length + steps, device=x.device)
+            q = _apply_rope(q, positions)
+            k = _apply_rope(k, positions)
+        if past_key_value is not None:
             k = torch.cat((past_k, k), dim=2)
             v = torch.cat((past_v, v), dim=2)
-        # For a single-token decode query, every cached key is in its past;
-        # SDPA's is_causal mask is upper-left aligned, so use no mask here.
         if past_key_value is None:
             attention_mask = None
             causal = True
         else:
-            # Explicit offset-aware mask is required when decoding multiple
-            # query tokens against a non-empty cache (SDPA causal is upper-left).
             query_positions = past_length + torch.arange(steps, device=x.device)
             key_positions = torch.arange(k.shape[2], device=x.device)
             attention_mask = key_positions[None, :] <= query_positions[:, None]
             causal = False
         attended = torch.nn.functional.scaled_dot_product_attention(
             q, k, v, attn_mask=attention_mask,
-            dropout_p=self.dropout.p if self.training else 0.0,
-            is_causal=causal,
+            dropout_p=self.dropout.p if self.training else 0.0, is_causal=causal,
         )
         attended = attended.transpose(1, 2).contiguous().view(batch, steps, width)
-        result = self.resid_dropout(self.output(attended))
-        return result, ((k, v) if use_cache else None)
+        return self.resid_dropout(self.output(attended)), ((k, v) if use_cache else None)
 
 
 class TransformerBlock(nn.Module):
     """Pre-normalized Transformer block with residual connections."""
-    def __init__(self, width: int, heads: int, dropout: float) -> None:
+    def __init__(self, width: int, heads: int, dropout: float, position_encoding: str) -> None:
         super().__init__()
         self.norm1 = nn.LayerNorm(width)
-        self.attention = CausalSelfAttention(width, heads, dropout)
+        self.attention = CausalSelfAttention(width, heads, dropout, position_encoding)
         self.norm2 = nn.LayerNorm(width)
         self.feed_forward = nn.Sequential(
             nn.Linear(width, width * 4), nn.GELU(), nn.Linear(width * 4, width), nn.Dropout(dropout)
@@ -81,28 +98,35 @@ class TransformerBlock(nn.Module):
 
 
 class SmallCausalLM(nn.Module):
-    """Configurable small causal LM; architecture is not trained intelligence."""
+    """Configurable causal LM; architecture alone is not trained intelligence."""
     def __init__(
-        self, vocab_size: int = 259, context_length: int = 256, width: int = 256,
+        self, vocab_size: int = 259, context_length: int = 1024, width: int = 256,
         layers: int = 4, heads: int = 4, dropout: float = 0.1,
+        position_encoding: str = "rope",
     ) -> None:
         super().__init__()
         if min(vocab_size, context_length, width, layers, heads) <= 0:
             raise ValueError("Model dimensions must be positive")
         if width % heads:
             raise ValueError("width must be divisible by heads")
+        if position_encoding not in {"rope", "learned_absolute"}:
+            raise ValueError("position_encoding must be rope or learned_absolute")
+        if position_encoding == "rope" and (width // heads) % 2:
+            raise ValueError("RoPE requires width / heads to be even")
         if not 0.0 <= dropout < 1.0:
             raise ValueError("dropout must be in the range [0, 1)")
         self.config = {
             "vocab_size": vocab_size, "context_length": context_length, "width": width,
             "layers": layers, "heads": heads, "dropout": dropout,
-            "architecture": "small-causal-transformer-v1",
-            "normalization": "pre_layer_norm", "position_encoding": "learned_absolute",
+            "architecture": "small-causal-transformer-v2-rope" if position_encoding == "rope" else "small-causal-transformer-v1",
+            "normalization": "pre_layer_norm", "position_encoding": position_encoding,
             "embedding_weights_tied": True,
         }
         self.token_embedding = nn.Embedding(vocab_size, width)
-        self.position_embedding = nn.Embedding(context_length, width)
-        self.blocks = nn.ModuleList([TransformerBlock(width, heads, dropout) for _ in range(layers)])
+        self.position_embedding = nn.Embedding(context_length, width) if position_encoding == "learned_absolute" else None
+        self.blocks = nn.ModuleList([
+            TransformerBlock(width, heads, dropout, position_encoding) for _ in range(layers)
+        ])
         self.final_norm = nn.LayerNorm(width)
         self.lm_head = nn.Linear(width, vocab_size, bias=False)
         self.lm_head.weight = self.token_embedding.weight
@@ -140,7 +164,9 @@ class SmallCausalLM(nn.Module):
         if past_length + steps > self.config["context_length"]:
             raise ValueError("Input plus cached tokens exceeds configured context length")
         positions = torch.arange(past_length, past_length + steps, device=input_ids.device)
-        x = self.token_embedding(input_ids) + self.position_embedding(positions)[None, :, :]
+        x = self.token_embedding(input_ids)
+        if self.position_embedding is not None:
+            x = x + self.position_embedding(positions)[None, :, :]
         presents = []
         for index, block in enumerate(self.blocks):
             past = None if past_key_values is None else past_key_values[index]
