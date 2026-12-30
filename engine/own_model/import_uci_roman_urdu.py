@@ -80,6 +80,7 @@ def import_dataset(input_path: Path, output_path: Path, *, dataset: str,
         next(reader, None)
     grouped: dict[str, list[dict]] = defaultdict(list)
     seen: dict[str, str] = {}
+    conflicting_hashes: set[str] = set()
     malformed = duplicate = conflicts = 0
     for row in reader:
         if has_header and row is None:
@@ -99,6 +100,7 @@ def import_dataset(input_path: Path, output_path: Path, *, dataset: str,
             duplicate += 1
             if seen[digest] != label:
                 conflicts += 1
+                conflicting_hashes.add(digest)
             continue
         seen[digest] = label
         task_text = (
@@ -121,6 +123,13 @@ def import_dataset(input_path: Path, output_path: Path, *, dataset: str,
             "label_as_published": label_raw,
         })
 
+    # Remove every copy of a review when the source records disagree on its label.
+    if conflicting_hashes:
+        for label in list(grouped):
+            grouped[label] = [
+                record for record in grouped[label]
+                if record["original_record_sha256"] not in conflicting_hashes
+            ]
     selected = []
     available_by_label = {label: len(rows) for label, rows in sorted(grouped.items())}
     for label, rows in sorted(grouped.items()):
