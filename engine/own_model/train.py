@@ -64,6 +64,34 @@ def provenance_summary(path: Path) -> dict:
             "license_declarations": sorted(licenses)}
 
 
+
+def capture_rng_state(device: torch.device) -> dict:
+    """Capture CPU, Python and optional CUDA RNG state for reproducible resume."""
+    python_state = random.getstate()
+    state = {
+        "torch_cpu": torch.get_rng_state(),
+        "python": [python_state[0], list(python_state[1]), python_state[2]],
+    }
+    if device.type == "cuda":
+        state["torch_cuda"] = torch.cuda.get_rng_state_all()
+    return state
+
+
+def restore_rng_state(state: dict | None, device: torch.device) -> bool:
+    """Restore saved RNG streams. Returns False for legacy checkpoints."""
+    if not isinstance(state, dict):
+        return False
+    cpu_state = state.get("torch_cpu")
+    python_state = state.get("python")
+    if not isinstance(cpu_state, torch.Tensor) or not isinstance(python_state, list) or len(python_state) != 3:
+        return False
+    torch.set_rng_state(cpu_state.cpu())
+    random.setstate((int(python_state[0]), tuple(int(value) for value in python_state[1]), python_state[2]))
+    if device.type == "cuda" and isinstance(state.get("torch_cuda"), list):
+        torch.cuda.set_rng_state_all(state["torch_cuda"])
+    return True
+
+
 def file_sha256(path: Path) -> str:
     """Return a stable digest so training runs can identify their exact data inputs."""
     digest = hashlib.sha256()
@@ -219,10 +247,11 @@ def main() -> int:
             parser.error("Legacy checkpoints without a tokenizer fingerprint can only resume with --tokenizer-type=byte.")
         model.load_state_dict(resumed["model_state"])
         optimizer.load_state_dict(resumed["optimizer_state"])
+        rng_restored = restore_rng_state(resumed.get("rng_state"), device)
         starting_step = int(resumed.get("step", 0))
         if starting_step < 0:
             parser.error("Resume checkpoint contains an invalid step.")
-        print(f"Resuming from optimizer step {starting_step}")
+        print(f"Resuming from optimizer step {starting_step}; rng_state_restored={rng_restored}")
     for step in range(starting_step + 1, starting_step + args.steps + 1):
         mean_loss = train_accumulated_step(
             model, optimizer, tokens, context=args.context,
@@ -244,6 +273,7 @@ def main() -> int:
         "step": starting_step + args.steps,
         "training_data_sha256": training_data_sha256,
         "tokenizer_sha256": tokenizer_sha256,
+        "rng_state": capture_rng_state(device),
     }, temporary_checkpoint)
     temporary_checkpoint.replace(checkpoint)
     digest = hashlib.sha256(checkpoint.read_bytes()).hexdigest()
