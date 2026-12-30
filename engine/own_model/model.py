@@ -43,10 +43,20 @@ class CausalSelfAttention(nn.Module):
             v = torch.cat((past_v, v), dim=2)
         # For a single-token decode query, every cached key is in its past;
         # SDPA's is_causal mask is upper-left aligned, so use no mask here.
+        if past_key_value is None:
+            attention_mask = None
+            causal = True
+        else:
+            # Explicit offset-aware mask is required when decoding multiple
+            # query tokens against a non-empty cache (SDPA causal is upper-left).
+            query_positions = past_length + torch.arange(steps, device=x.device)
+            key_positions = torch.arange(k.shape[2], device=x.device)
+            attention_mask = key_positions[None, :] <= query_positions[:, None]
+            causal = False
         attended = torch.nn.functional.scaled_dot_product_attention(
-            q, k, v,
+            q, k, v, attn_mask=attention_mask,
             dropout_p=self.dropout.p if self.training else 0.0,
-            is_causal=(past_key_value is None or steps > 1),
+            is_causal=causal,
         )
         attended = attended.transpose(1, 2).contiguous().view(batch, steps, width)
         result = self.resid_dropout(self.output(attended))
