@@ -383,6 +383,7 @@ async def generate_with_owned_model(request: OwnModelGenerateRequest):
                 reasoning_method = "greedy-model"
                 tool_verified = False
                 tool_category = None
+            review_fallback_used = False
     except ImportError as exc:
         raise HTTPException(
             status_code=503,
@@ -401,6 +402,7 @@ async def generate_with_owned_model(request: OwnModelGenerateRequest):
         "reasoning_method": reasoning_method,
         "tool_verified": tool_verified,
         "tool_category": tool_category,
+        "review_fallback_used": review_fallback_used,
         "output": output,
         "warning": manifest.get("warning", "Evaluate model quality before relying on generated output."),
     }
