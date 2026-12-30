@@ -8,7 +8,7 @@
 
 The original project-owned model checkpoints are present in the Run #59 artifact. Both checkpoint bundles passed the safe integrity/metadata audit. The earlier message that no original checkpoint was ready was too broad: the checkpoint files exist and are structurally valid, but the browser-only Studio currently has no installed inference runtime or model loader.
 
-The first audit used PyTorch `torch.load(..., weights_only=True)` and passed 14 integrity/metadata checks for each real checkpoint. A stricter follow-up gate was then added to reconstruct the exact `SmallCausalLM` architecture and load the complete state dictionary with `strict=True`; that final real-checkpoint CI run is still pending.
+The first local audit used PyTorch `torch.load(..., weights_only=True)` and passed 14 integrity/metadata checks for each real checkpoint. GitHub Actions now downloads the original Run #59 artifact and runs the audit CLI against both real checkpoint directories. The same workflow also runs strict `SmallCausalLM` reconstruction and `load_state_dict(..., strict=True)` tests with a real-architecture fixture. The latest run before this workflow enhancement passed both CI jobs; the new real-artifact CI run must pass before Phase 1 is fully signed off.
 
 | Check | Pass 1 | Pass 2 |
 |---|---:|---:|
@@ -21,7 +21,7 @@ The first audit used PyTorch `torch.load(..., weights_only=True)` and passed 14 
 | Model state present; all entries tensors | PASS | PASS |
 | All floating-point weights finite | PASS | PASS |
 | Architecture dimensions and embedding shape | PASS | PASS |
-| Training step recorded | 6,000 | 6,000 |
+| Training step recorded | 6,000 | 6,000 |\n| Exact `SmallCausalLM` reconstruction + strict state load | Added to real-artifact CI; awaiting run | Added to real-artifact CI; awaiting run |
 | Audit errors | 0 | 0 |
 
 ## Verified model configuration
@@ -73,4 +73,4 @@ python -m own_model.audit_checkpoint --model-dir /path/to/pass-2
 
 The command emits a JSON report and exits non-zero if any required integrity or architecture check fails.
 
-**Phase 1 status:** real checkpoint hash/tokenizer/tensor metadata audit — PASS for both Run #59 checkpoints. The newly added strict architecture reconstruction test is awaiting the latest GitHub Actions run. Runtime inference and website integration remain later acceptance gates.
+**Phase 1 status:** local real-checkpoint integrity/metadata audit — PASS for both Run #59 checkpoints. GitHub Actions is now configured to download and strictly audit those exact original artifacts, in addition to the architecture fixture tests. Await that workflow result before declaring Phase 1 fully complete. Runtime inference and website integration remain later acceptance gates.
