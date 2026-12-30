@@ -10,3 +10,4 @@
 {"prompt":"All red objects are warm. Every warm object is bright. A ruby is red. What must be true about a ruby?","expected_answer":"bright","category":"unseen-paraphrase","locale":"en"}
 {"prompt":"Start at 9, increase by 4, triple the result, then remove 6. What remains?","expected_answer":"33","category":"unseen-word-problem","locale":"en"}
 {"prompt":"Sara ke paas 12 rupay thay, 8 aur milay, phir double kiye aur 5 kharch kiye. Kitne bache?","expected_answer":"35","category":"unseen-word-problem","locale":"roman-ur"}
+{"prompt":"All sparrows are birds. Every bird is an animal. Mina is a sparrow. Which category is guaranteed for Mina?","expected_answer":"animal","category":"independent-deduction-plural","locale":"en"}
