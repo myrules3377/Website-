@@ -34,6 +34,32 @@ python -m own_model.prepare_dataset \
 
 Inspect `data/multilingual-foundations/dataset-report.json`. Do not train when any required split is empty, the corpus is too small, category coverage is poor, or provenance is uncertain. The bundled project-authored curriculum is a starter corpus, not a large foundation-model dataset.
 
+### Import supported CC BY 4.0 Roman Urdu sentiment sources
+
+The repository includes an offline importer for the two official UCI Roman Urdu sentiment datasets. Download the source archives yourself from the official UCI pages, retain their attribution notices, and run the importer against the local file. The importer does not download or publish source corpora.
+
+For the UCI 20,000-record dataset (text column 0, sentiment column 1; official source: https://archive.ics.uci.edu/dataset/458/roman+urdu+data+set):
+
+```bash
+python -m own_model.import_uci_roman_urdu \
+  --dataset uci-458 \
+  --input /path/to/Roman\ Urdu\ DataSet.csv \
+  --output data/uci-roman-urdu.jsonl \
+  --report data/uci-roman-urdu-report.json
+```
+
+For RUSAD (11,000 records; label column 0, review column 1; official source: https://archive.ics.uci.edu/dataset/854/roman+urdu+sentiment+analysis+dataset+(rusad)):
+
+```bash
+python -m own_model.import_uci_roman_urdu \
+  --dataset uci-854 \
+  --input /path/to/Dataset\ 11000\ Reviews.tsv \
+  --output data/uci-rusad.jsonl \
+  --report data/uci-rusad-report.json
+```
+
+Both official UCI pages declare CC BY 4.0. Keep the creator citations and licence terms with the resulting corpus. These are sentiment-labelled reviews, not general assistant instructions or reasoning examples. Check overlap between sources before combining them and keep the held-out split separate. See [DATASET_SOURCES.md](DATASET_SOURCES.md) for the source/permission register and limitations.
+
 ## 2. Train the original V3 model
 
 ```bash
