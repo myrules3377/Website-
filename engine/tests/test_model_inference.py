@@ -24,6 +24,9 @@ def _write_checkpoint(folder, model, tokenizer, *, architecture=None):
         "architecture": architecture or model.config["architecture"],
         "model_config": model.config,
         "tokenizer": tokenizer.to_dict(),
+        "tokenizer_sha256": hashlib.sha256(
+            json.dumps(tokenizer.to_dict(), ensure_ascii=False, sort_keys=True).encode("utf-8")
+        ).hexdigest(),
         "training_origin": "random_initialization",
         "checkpoint": {"file": checkpoint.name, "sha256": digest},
     }
@@ -73,3 +76,21 @@ def test_generation_rolls_context_window_without_exceeding_cache(monkeypatch):
     output = generate_text(model, tokenizer, "abc", max_new_tokens=20, top_k=1)
     assert output.startswith("abc")
     assert output.count("A") >= 10
+
+
+def test_loader_rejects_tokenizer_manifest_fingerprint_mismatch(tmp_path):
+    examples = ["repeat this text", "repeat this code", "repeat these words"]
+    tokenizer = ByteBPETokenizer.train(examples * 3, num_merges=20)
+    model = SmallCausalLM(
+        vocab_size=tokenizer.vocab_size, context_length=32, width=16,
+        layers=1, heads=2, dropout=0.0,
+    )
+    folder = tmp_path / "tampered-tokenizer"
+    _write_checkpoint(folder, model, tokenizer)
+    manifest_path = folder / "model-manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert manifest["tokenizer"]["merges"]
+    manifest["tokenizer"]["merges"][0] = [3, 5]
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(ValueError, match="Tokenizer SHA-256"):
+        load_owned_model(folder)
