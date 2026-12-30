@@ -11,6 +11,7 @@ export type GenerationProgress = {
   files: number;
   substantiveLines: number;
   done: boolean;
+  repairAttempts: number;
 };
 export type GenerationResult = {
   files: WorkflowFile[];
@@ -66,7 +67,7 @@ function summarize(files: WorkflowFile[]): { lines: number; repeatedLineRatio: n
   return { lines: lines.length, repeatedLineRatio: lines.length ? repeated / lines.length : 0 };
 }
 
-function buildChunkPrompt(task: string, files: WorkflowFile[], targetLines: number, mode: "multi-file" | "long-code"): string {
+function buildChunkPrompt(task: string, files: WorkflowFile[], targetLines: number, mode: "multi-file" | "long-code", repairFeedback: string): string {
   const summary = summarize(files);
   const manifest = files.map(file => file.path + " (" + substantiveLines(file.content).length + " substantive lines)").join("\n");
   return [
@@ -81,8 +82,9 @@ function buildChunkPrompt(task: string, files: WorkflowFile[], targetLines: numb
     "Remaining substantive lines: " + Math.max(0, targetLines - summary.lines),
     "Existing files:\n" + (manifest || "(none)"),
     "Original task: " + task,
+    repairFeedback ? "Validation feedback that must be fixed:\n" + repairFeedback : "",
     "Generate the next useful file or continuation chunk. Set done=true only when the requested work is complete."
-  ].join("\n\n");
+  ].filter(Boolean).join("\n\n");
 }
 
 export async function generateProjectInChunks(
@@ -94,6 +96,8 @@ export async function generateProjectInChunks(
     targetLines?: number;
     maxChunks?: number;
     maxNewTokens?: number;
+    maxRepairAttempts?: number;
+    validateProject?: (files: WorkflowFile[]) => Promise<{ passed: boolean; feedback: string }> | { passed: boolean; feedback: string };
     onProgress?: (progress: GenerationProgress) => void;
   },
 ): Promise<GenerationResult> {
@@ -114,11 +118,17 @@ export async function generateProjectInChunks(
   }
   let files = (options.initialFiles ?? []).map(file => ({ ...file }));
   if (files.length) validateProjectFiles(files);
+  const maxRepairAttempts = options.maxRepairAttempts ?? 3;
+  if (!Number.isInteger(maxRepairAttempts) || maxRepairAttempts < 0 || maxRepairAttempts > 10) {
+    throw new Error("Repair attempt limit must be between 0 and 10.");
+  }
   let done = false;
   let calls = 0;
+  let repairAttempts = 0;
+  let repairFeedback = "";
   while (!done && calls < maxChunks) {
     calls++;
-    const prompt = buildChunkPrompt(cleanTask, files, targetLines, options.mode);
+    const prompt = buildChunkPrompt(cleanTask, files, targetLines, options.mode, repairFeedback);
     const raw = await generator(prompt, maxNewTokens);
     const chunk = parseChunk(raw);
     const index = files.findIndex(file => file.path === chunk.path);
@@ -134,7 +144,18 @@ export async function generateProjectInChunks(
     validateProjectFiles(files);
     const summary = summarize(files);
     done = chunk.done && (options.mode !== "long-code" || summary.lines > 5000);
-    const progress = { calls, files: files.length, substantiveLines: summary.lines, done };
+    if (done && options.mode === "multi-file" && options.validateProject) {
+      const validation = await options.validateProject(files);
+      if (!validation.passed) {
+        repairAttempts++;
+        if (repairAttempts > maxRepairAttempts) {
+          throw new Error("Project validation failed after " + maxRepairAttempts + " repair attempts: " + validation.feedback);
+        }
+        repairFeedback = validation.feedback.slice(0, 4000);
+        done = false;
+      }
+    }
+    const progress = { calls, files: files.length, substantiveLines: summary.lines, done, repairAttempts };
     options.onProgress?.(progress);
     if (chunk.done && options.mode === "long-code" && summary.lines <= 5000) {
       // A premature done marker is not accepted; ask for another chunk.
@@ -156,7 +177,7 @@ export async function generateProjectInChunks(
   }
   return {
     files,
-    progress: { calls, files: files.length, substantiveLines: summary.lines, done: true },
+    progress: { calls, files: files.length, substantiveLines: summary.lines, done: true, repairAttempts },
     repeatedLineRatio: summary.repeatedLineRatio,
   };
 }
