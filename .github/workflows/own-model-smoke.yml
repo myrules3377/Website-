@@ -42,7 +42,8 @@ jobs:
             engine/tests/test_model_training.py \
             engine/tests/test_tokenizer.py \
             engine/tests/test_prepare_dataset.py \
-            engine/tests/test_uci_roman_urdu_import.py
+            engine/tests/test_uci_roman_urdu_import.py \
+            engine/tests/test_merge_uci_roman_urdu.py
       - name: Create tiny reproducible smoke dataset
         run: |
           mkdir -p artifacts/smoke-data
