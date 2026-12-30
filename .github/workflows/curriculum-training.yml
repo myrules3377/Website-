@@ -7,8 +7,10 @@ on:
       - "engine/own_model/curriculum/**"
       - "engine/own_model/train.py"
       - "engine/own_model/prepare_dataset.py"
+      - "engine/own_model/import_uci_roman_urdu.py"
       - "engine/own_model/reasoning_curriculum.py"
       - "engine/own_model/benchmark.py"
+      - "engine/own_model/benchmark_reasoning_tools.py"
       - ".github/workflows/curriculum-training.yml"
   workflow_dispatch:
 
@@ -33,10 +35,58 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install --index-url https://download.pytorch.org/whl/cpu torch
+      - name: Download and import balanced CC BY 4.0 UCI Roman Urdu sentiment data
+        run: |
+          mkdir -p /tmp/uci-raw artifacts/uci
+          curl -fL --retry 3 --connect-timeout 20 --max-time 180 \
+            'https://archive.ics.uci.edu/static/public/458/roman%2Burdu%2Bdata%2Bset.zip' \
+            -o /tmp/uci-raw/roman-urdu-458.zip
+          curl -fL --retry 3 --connect-timeout 20 --max-time 180 \
+            'https://archive.ics.uci.edu/static/public/854/roman%2Burdu%2Bsentiment%2Banalysis%2Bdataset%2B%28rusad%29.zip' \
+            -o /tmp/uci-raw/rusad-854.zip
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          import hashlib
+          archives = [
+              (Path('/tmp/uci-raw/roman-urdu-458.zip'), 'roman urdu dataset.csv', Path('/tmp/uci-raw/roman-urdu-458.csv')),
+              (Path('/tmp/uci-raw/rusad-854.zip'), 'dataset 11000 reviews.tsv', Path('/tmp/uci-raw/rusad-854.tsv')),
+          ]
+          for archive, expected_name, destination in archives:
+              with ZipFile(archive) as zf:
+                  matches = [name for name in zf.namelist() if Path(name).name.casefold() == expected_name]
+                  if len(matches) != 1:
+                      raise RuntimeError(f'Expected one {expected_name} in {archive.name}; found {matches}')
+                  payload = zf.read(matches[0])
+              destination.write_bytes(payload)
+              print(destination.name, 'bytes=', len(payload), 'sha256=', hashlib.sha256(payload).hexdigest())
+          PY
+          PYTHONPATH=engine python -m own_model.import_uci_roman_urdu \
+            --dataset uci-458 --input /tmp/uci-raw/roman-urdu-458.csv \
+            --output artifacts/uci/roman-urdu-458.jsonl \
+            --max-per-label 500 --seed 20261230 \
+            --report artifacts/uci/roman-urdu-458-report.json
+          PYTHONPATH=engine python -m own_model.import_uci_roman_urdu \
+            --dataset uci-854 --input /tmp/uci-raw/rusad-854.tsv \
+            --output artifacts/uci/rusad-854.jsonl \
+            --max-per-label 500 --seed 20261230 \
+            --report artifacts/uci/rusad-854-report.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          reports = [json.loads(p.read_text()) for p in Path('artifacts/uci').glob('*-report.json')]
+          assert len(reports) == 2
+          assert all(r['license'] == 'CC-BY-4.0' for r in reports)
+          assert all(r['accepted'] >= 1000 for r in reports)
+          assert all(r['attribution'] if 'attribution' in r else r['source'] for r in reports)
+          print('UCI_ROMAN_URDU_IMPORT_OK', [(r['dataset'], r['accepted'], r['imported_by_label']) for r in reports])
+          PY
       - name: Combine programming and defensive cybersecurity curricula
         run: |
           cat engine/own_model/curriculum/multilingual_foundations.jsonl \
-              engine/own_model/curriculum/ethical_cybersecurity.jsonl > /tmp/combined-curriculum.jsonl
+              engine/own_model/curriculum/ethical_cybersecurity.jsonl \
+              artifacts/uci/roman-urdu-458.jsonl \
+              artifacts/uci/rusad-854.jsonl > /tmp/combined-curriculum.jsonl
           python - <<'PY'
           import json
           from pathlib import Path
@@ -58,7 +108,7 @@ jobs:
           counts = report["split_counts"]
           print("Accepted:", report["accepted"])
           print("Split counts:", counts)
-          assert report["accepted"] >= 30, "Curriculum unexpectedly small"
+          assert report["accepted"] >= 2500, "Licensed Roman Urdu and project curricula were not ingested"
           assert counts["train"] >= 20, "Not enough training records"
           assert counts["test"] >= 2, "Held-out test split is empty or too small"
           assert report["rejected"] == 0, "Curriculum contains rejected records"
@@ -76,6 +126,7 @@ jobs:
           report = json.loads((reasoning / 'reasoning-corpus-report.json').read_text())
           assert report['total'] == 700
           all_counts = {}
+          language_counts = {"roman-urdu": 0, "urdu-script": 0, "programming-code": 0}
           seen = set()
           for split in ('train', 'validation', 'test'):
               rows = []
@@ -94,11 +145,19 @@ jobs:
                   encoding='utf-8',
               )
               all_counts[split] = len(rows)
-          assert all_counts['train'] >= 850
-          assert all_counts['validation'] >= 100
-          assert all_counts['test'] >= 110
-          (combined / 'combined-report.json').write_text(json.dumps({'split_counts': all_counts, 'reasoning_records': report['total']}, indent=2))
+          assert all_counts['train'] >= 2500
+          assert all_counts['validation'] >= 300
+          assert all_counts['test'] >= 300
+          assert language_counts['roman-urdu'] >= 1000
+          assert language_counts['urdu-script'] >= 100
+          assert language_counts['programming-code'] >= 100
+          (combined / 'combined-report.json').write_text(json.dumps({
+              'split_counts': all_counts, 'reasoning_records': report['total'],
+              'language_counts': language_counts,
+              'licensed_roman_urdu_sources': ['UCI-458 CC-BY-4.0', 'UCI-854 CC-BY-4.0']
+          }, indent=2))
           print('REASONING_CURRICULUM_READY', all_counts)
+          print('BALANCED_LANGUAGE_COVERAGE', language_counts)
           PY
       - name: Benchmark deterministic reasoning tools on held-out examples
         run: |
@@ -134,7 +193,7 @@ jobs:
             --data artifacts/combined-curriculum/train.jsonl \
             --validation-data artifacts/combined-curriculum/validation.jsonl \
             --output artifacts/curriculum-model-pass-1 \
-            --steps 600 --batch-size 2 --gradient-accumulation-steps 2 --context 128 \
+            --steps 2000 --batch-size 2 --gradient-accumulation-steps 2 --context 128 \
             --width 64 --layers 2 --heads 4 --kv-heads 2 \
             --normalization rms_norm --feed-forward-type swiglu \
             --tokenizer-type bpe --tokenizer-merges 500 \
@@ -165,7 +224,7 @@ jobs:
             --data artifacts/combined-curriculum/train.jsonl \
             --validation-data artifacts/combined-curriculum/validation.jsonl \
             --output artifacts/curriculum-model-pass-2 \
-            --steps 600 --batch-size 2 --gradient-accumulation-steps 2 --context 128 \
+            --steps 2000 --batch-size 2 --gradient-accumulation-steps 2 --context 128 \
             --width 64 --layers 2 --heads 4 --kv-heads 2 \
             --normalization rms_norm --feed-forward-type swiglu \
             --tokenizer-type bpe --tokenizer-merges 500 \
@@ -177,7 +236,7 @@ jobs:
           from own_model.inference import load_owned_model, generate_text
           model, tokenizer, manifest = load_owned_model(Path("artifacts/curriculum-model-pass-2"), "cpu")
           assert manifest["training_origin"] == "random_initialization"
-          assert manifest["training"]["steps"] == 600
+          assert manifest["training"]["steps"] == 2000
           result = generate_text(model, tokenizer, "Python: x = 10", max_new_tokens=12, temperature=0.8)
           assert result.startswith("Python: x = 10")
           print("CURRICULUM_TRAINING_PASS_2_OK")
@@ -217,6 +276,7 @@ jobs:
           name: multilingual-curriculum-training-experiment
           path: |
             artifacts/curriculum/
+            artifacts/uci/
             artifacts/reasoning-curriculum/
             artifacts/combined-curriculum/
             artifacts/curriculum-model-pass-1/
