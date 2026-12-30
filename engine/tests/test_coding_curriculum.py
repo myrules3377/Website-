@@ -3,7 +3,7 @@ from own_model.coding_curriculum import records
 
 def test_generated_curriculum_is_diverse_unique_and_provenance_labelled():
     rows = list(records())
-    assert len(rows) == 480
+    assert len(rows) == 620
     assert {row["language"] for row in rows} == {"python", "javascript", "html", "css"}
     assert len({row["text"] for row in rows}) == len(rows)
     assert all(row["source"] and row["license"] for row in rows)
@@ -20,3 +20,14 @@ def test_generated_examples_contain_real_code_structures():
     assert any("function add" in row["text"] and "return" in row["text"] for row in by_language["javascript"])
     assert any("<ul>" in row["text"] and "<li>" in row["text"] for row in by_language["html"])
     assert any("display: grid" in row["text"] for row in by_language["css"])
+
+
+def test_editor_comment_prompts_match_completion_workflows_without_benchmark_leakage():
+    rows = list(records())
+    comment_rows = [row for row in rows if row["prompt"].startswith(("# Complete this Python function:", "// Complete this JavaScript function:", "<!-- Create an HTML unordered list", "/* Create a .panel"))]
+    assert len(comment_rows) == 140
+    assert all(row["text"].startswith(row["prompt"]) for row in comment_rows)
+    assert any("def clamp_" in row["text"] for row in comment_rows)
+    assert any("function formatGreeting" in row["text"] for row in comment_rows)
+    assert any("<li>Apple " in row["text"] for row in comment_rows)
+    assert any(".panel" in row["text"] and "padding:" in row["text"] for row in comment_rows)
