@@ -80,15 +80,17 @@ def _arithmetic_urdu(r: random.Random) -> dict:
 
 def _transitive(r: random.Random) -> dict:
     groups = [
-        ("sparrows", "birds", "animals"),
-        ("roses", "flowers", "plants"),
-        ("squares", "rectangles", "quadrilaterals"),
-        ("whales", "mammals", "animals"),
-        ("seconds", "units of time", "measurable quantities"),
+        ("sparrows", "birds", "animals"), ("eagles", "birds", "animals"),
+        ("robins", "birds", "animals"), ("roses", "flowers", "plants"),
+        ("tulips", "flowers", "plants"), ("squares", "rectangles", "quadrilaterals"),
+        ("cubes", "three-dimensional solids", "geometric objects"),
+        ("whales", "mammals", "animals"), ("seconds", "units of time", "measurable quantities"),
+        ("oak trees", "trees", "plants"),
     ]
     first, second, third = r.choice(groups)
-    person = r.choice(["Mina", "Ayan", "Sara", "Noor", "Zain"])
-    q = (f"Every {first} is a {second}. Every {second} is a {third}. "
+    person = r.choice(["Mina", "Ayan", "Sara", "Noor", "Zain", "Hadi", "Ibrahim", "Aisha"])
+    case_id = r.randrange(100_000, 999_999)
+    q = (f"Logic case {case_id}. Every {first} is a {second}. Every {second} is a {third}. "
          f"{person} is a {first}. Which category is guaranteed for {person}?")
     why = f"{person} is in {first}; all {first} belong to {second}; all {second} belong to {third}. Therefore {person} must be a {third}."
     return _make("transitive-deduction", "en", q, why, third)
