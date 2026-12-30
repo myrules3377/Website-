@@ -9,7 +9,7 @@ SECRET = [
  re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\b"),
  re.compile(r"(?i)(?:password|api[_-]?key|access[_-]?token|secret)\s*[:=]\s*\S{12,}"),
 ]
-REQUIRED={"source_id","source_url","revision","license","attribution","text"}
+REQUIRED={"source_id","source_url","revision","license","attribution","text","rights_evidence_url","rights_review","safety"}
 def sha(text): return hashlib.sha256(text.encode("utf-8")).hexdigest()
 def ingest(paths, quotas, allowed_licenses, report_path):
     accepted=[]; counts=Counter(); dropped=Counter(); hashes=set()
@@ -23,6 +23,10 @@ def ingest(paths, quotas, allowed_licenses, report_path):
             if not isinstance(row,dict) or not REQUIRED.issubset(row): dropped["missing_provenance_or_text"]+=1; continue
             if row["source_id"]!=source_id: dropped["source_id_mismatch"]+=1; continue
             if row["license"] not in allowed_licenses: dropped["license_not_allowlisted"]+=1; continue
+            review=row["rights_review"]; safety=row["safety"]
+            if not isinstance(review,dict) or review.get("status")!="approved" or not review.get("review_reference") or not review.get("reviewed_at"): dropped["rights_review_missing_or_pending"]+=1; continue
+            if not isinstance(safety,dict) or safety.get("secrets_scrubbed") is not True or safety.get("pii_reviewed") is not True: dropped["secret_or_pii_review_incomplete"]+=1; continue
+            if not row["source_url"].startswith("https://") or not row["rights_evidence_url"].startswith("https://"): dropped["invalid_provenance_url"]+=1; continue
             if not all(isinstance(row[k],str) and row[k].strip() for k in REQUIRED): dropped["empty_required_field"]+=1; continue
             text=row["text"]
             if len(text.encode("utf-8"))>200_000: dropped["record_too_large"]+=1; continue
