@@ -77,7 +77,7 @@ def test_exact_reasoning_answer_cannot_be_satisfied_by_prompt_text():
 def test_task_loader_accepts_exact_expected_answer(tmp_path):
     source = tmp_path / "reasoning.jsonl"
     source.write_text(
-        '{"prompt":"Calculate this","category":"arithmetic","locale":"en","expected_answer":"12"}\\n',
+        '{"prompt":"Calculate this","category":"arithmetic","locale":"en","expected_answer":"12"}\n',
         encoding="utf-8",
     )
     task = load_tasks(source)[0]
