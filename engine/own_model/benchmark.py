@@ -22,8 +22,8 @@ def extract_final_answer(text: str) -> str:
     for line in reversed(lines):
         match = re.match(r"^(?:final\s+answer|answer)\s*[:：-]\s*(.+)$", line, flags=re.IGNORECASE)
         if match:
-            return match.group(1).strip().strip("`'\\"")
-    return lines[-1].strip().strip("`'\\"") if lines else ""
+            return match.group(1).strip().strip(chr(96) + chr(39))
+    return lines[-1].strip().strip(chr(96) + chr(39)) if lines else str()
 
 
 def score_output(language: str, output: str, expected_contains: list[str] | None = None,
