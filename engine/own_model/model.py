@@ -1,18 +1,16 @@
 """Small decoder-only Transformer initialized from random weights.
 
 Install engine/requirements-training.txt to use this module. No pretrained
-weights are loaded by this implementation.
+weights are loaded by this implementation. Supports an optional inference KV
+cache; cache use is an optimization, not a claim of trained model quality.
 """
-
 from __future__ import annotations
 
 try:
     import torch
     from torch import nn
-except ImportError as exc:  # pragma: no cover - depends on optional training extra
-    raise ImportError(
-        "PyTorch is required for own-model training. Install engine/requirements-training.txt."
-    ) from exc
+except ImportError as exc:  # pragma: no cover
+    raise ImportError("PyTorch is required for own-model training. Install engine/requirements-training.txt.") from exc
 
 
 class CausalSelfAttention(nn.Module):
@@ -27,7 +25,7 @@ class CausalSelfAttention(nn.Module):
         self.dropout = nn.Dropout(dropout)
         self.resid_dropout = nn.Dropout(dropout)
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
+    def forward(self, x: torch.Tensor, past_key_value=None, *, use_cache: bool = False):
         batch, steps, width = x.shape
         if steps == 0:
             raise ValueError("Input sequence must contain at least one token")
@@ -35,44 +33,48 @@ class CausalSelfAttention(nn.Module):
         q = q.view(batch, steps, self.heads, self.head_dim).transpose(1, 2)
         k = k.view(batch, steps, self.heads, self.head_dim).transpose(1, 2)
         v = v.view(batch, steps, self.heads, self.head_dim).transpose(1, 2)
+        past_length = 0
+        if past_key_value is not None:
+            past_k, past_v = past_key_value
+            if past_k.shape[:2] != k.shape[:2] or past_k.shape[3] != k.shape[3]:
+                raise ValueError("Cached key/value shape does not match current input")
+            past_length = past_k.shape[2]
+            k = torch.cat((past_k, k), dim=2)
+            v = torch.cat((past_v, v), dim=2)
+        # For a single-token decode query, every cached key is in its past;
+        # SDPA's is_causal mask is upper-left aligned, so use no mask here.
         attended = torch.nn.functional.scaled_dot_product_attention(
-            q, k, v, dropout_p=self.dropout.p if self.training else 0.0, is_causal=True
+            q, k, v,
+            dropout_p=self.dropout.p if self.training else 0.0,
+            is_causal=(past_key_value is None or steps > 1),
         )
         attended = attended.transpose(1, 2).contiguous().view(batch, steps, width)
-        return self.resid_dropout(self.output(attended))
+        result = self.resid_dropout(self.output(attended))
+        return result, ((k, v) if use_cache else None)
 
 
 class TransformerBlock(nn.Module):
     """Pre-normalized Transformer block with residual connections."""
-
     def __init__(self, width: int, heads: int, dropout: float) -> None:
         super().__init__()
         self.norm1 = nn.LayerNorm(width)
         self.attention = CausalSelfAttention(width, heads, dropout)
         self.norm2 = nn.LayerNorm(width)
         self.feed_forward = nn.Sequential(
-            nn.Linear(width, width * 4),
-            nn.GELU(),
-            nn.Linear(width * 4, width),
-            nn.Dropout(dropout),
+            nn.Linear(width, width * 4), nn.GELU(), nn.Linear(width * 4, width), nn.Dropout(dropout)
         )
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        x = x + self.attention(self.norm1(x))
-        return x + self.feed_forward(self.norm2(x))
+    def forward(self, x: torch.Tensor, past_key_value=None, *, use_cache: bool = False):
+        attended, present = self.attention(self.norm1(x), past_key_value, use_cache=use_cache)
+        x = x + attended
+        return x + self.feed_forward(self.norm2(x)), present
 
 
 class SmallCausalLM(nn.Module):
-    """Configurable small causal LM; this is an architecture, not trained intelligence."""
-
+    """Configurable small causal LM; architecture is not trained intelligence."""
     def __init__(
-        self,
-        vocab_size: int = 259,
-        context_length: int = 256,
-        width: int = 256,
-        layers: int = 4,
-        heads: int = 4,
-        dropout: float = 0.1,
+        self, vocab_size: int = 259, context_length: int = 256, width: int = 256,
+        layers: int = 4, heads: int = 4, dropout: float = 0.1,
     ) -> None:
         super().__init__()
         if min(vocab_size, context_length, width, layers, heads) <= 0:
@@ -82,15 +84,10 @@ class SmallCausalLM(nn.Module):
         if not 0.0 <= dropout < 1.0:
             raise ValueError("dropout must be in the range [0, 1)")
         self.config = {
-            "vocab_size": vocab_size,
-            "context_length": context_length,
-            "width": width,
-            "layers": layers,
-            "heads": heads,
-            "dropout": dropout,
+            "vocab_size": vocab_size, "context_length": context_length, "width": width,
+            "layers": layers, "heads": heads, "dropout": dropout,
             "architecture": "small-causal-transformer-v1",
-            "normalization": "pre_layer_norm",
-            "position_encoding": "learned_absolute",
+            "normalization": "pre_layer_norm", "position_encoding": "learned_absolute",
             "embedding_weights_tied": True,
         }
         self.token_embedding = nn.Embedding(vocab_size, width)
@@ -100,7 +97,6 @@ class SmallCausalLM(nn.Module):
         self.lm_head = nn.Linear(width, vocab_size, bias=False)
         self.lm_head.weight = self.token_embedding.weight
         self.apply(self._init_weights)
-        # Keep residual branches controlled as depth increases.
         residual_scale = 1.0 / (2 * layers) ** 0.5
         with torch.no_grad():
             for block in self.blocks:
@@ -115,30 +111,38 @@ class SmallCausalLM(nn.Module):
                 nn.init.zeros_(module.bias)
 
     def parameter_count(self, *, trainable_only: bool = False) -> int:
-        """Return the number of unique parameters (tied embeddings counted once)."""
-        parameters = self.parameters()
-        return sum(parameter.numel() for parameter in parameters if not trainable_only or parameter.requires_grad)
+        return sum(p.numel() for p in self.parameters() if not trainable_only or p.requires_grad)
 
-    def forward(self, input_ids: torch.Tensor, targets: torch.Tensor | None = None):
+    def forward(self, input_ids: torch.Tensor, targets: torch.Tensor | None = None,
+                past_key_values=None, *, use_cache: bool = False):
         if input_ids.ndim != 2:
             raise ValueError("input_ids must have shape [batch, sequence]")
         _, steps = input_ids.shape
         if steps == 0:
             raise ValueError("Input sequence must contain at least one token")
-        if steps > self.config["context_length"]:
-            raise ValueError("Input exceeds configured context length")
         if input_ids.numel() and (input_ids.min() < 0 or input_ids.max() >= self.config["vocab_size"]):
             raise ValueError("Input token ID is outside the configured vocabulary")
         if targets is not None and targets.shape != input_ids.shape:
             raise ValueError("targets must have the same shape as input_ids")
-        positions = torch.arange(steps, device=input_ids.device)
+        if past_key_values is not None and len(past_key_values) != len(self.blocks):
+            raise ValueError("Cache must contain one key/value pair per Transformer block")
+        past_length = 0 if past_key_values is None else past_key_values[0][0].shape[2]
+        if past_length + steps > self.config["context_length"]:
+            raise ValueError("Input plus cached tokens exceeds configured context length")
+        positions = torch.arange(past_length, past_length + steps, device=input_ids.device)
         x = self.token_embedding(input_ids) + self.position_embedding(positions)[None, :, :]
-        for block in self.blocks:
-            x = block(x)
+        presents = []
+        for index, block in enumerate(self.blocks):
+            past = None if past_key_values is None else past_key_values[index]
+            x, present = block(x, past, use_cache=use_cache)
+            if use_cache:
+                presents.append(present)
         logits = self.lm_head(self.final_norm(x))
         loss = None
         if targets is not None:
             if targets.numel() and (targets.min() < 0 or targets.max() >= self.config["vocab_size"]):
                 raise ValueError("Target token ID is outside the configured vocabulary")
             loss = nn.functional.cross_entropy(logits.reshape(-1, logits.size(-1)), targets.reshape(-1))
+        if use_cache:
+            return logits, loss, tuple(presents)
         return logits, loss
