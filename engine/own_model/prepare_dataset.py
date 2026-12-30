@@ -166,14 +166,56 @@ def prepare_file(input_path: Path, output_dir: Path) -> dict:
     return report
 
 
+def evaluate_quality_gate(report: dict, *, min_records: int = 0,
+                          required_languages: list[str] | None = None,
+                          min_language_count: int = 0) -> list[str]:
+    """Return unmet dataset thresholds without pretending to verify legal ownership."""
+    if min_records < 0 or min_language_count < 0:
+        raise ValueError("Dataset quality thresholds must be non-negative")
+    failures = []
+    if report.get("accepted", 0) < min_records:
+        failures.append(f"Need at least {min_records} unique records; found {report.get('accepted', 0)}.")
+    counts = report.get("language_counts", {})
+    for language in required_languages or []:
+        actual = int(counts.get(language, 0))
+        if actual < min_language_count:
+            failures.append(f"Language family {language!r} needs {min_language_count} records; found {actual}.")
+    for split in ("train", "validation", "test"):
+        if int(report.get("split_counts", {}).get(split, 0)) == 0:
+            failures.append(f"Required {split} split is empty.")
+    return failures
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Validate provenance fields, deduplicate, scan secrets and audit/split a JSONL coding dataset.")
     parser.add_argument("--input", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--min-records", type=int, default=0,
+                        help="Fail the quality gate unless at least this many unique records were accepted.")
+    parser.add_argument("--required-language", action="append", default=[],
+                        help="Require a language family; repeat for each family, e.g. urdu-script and roman-urdu.")
+    parser.add_argument("--min-language-count", type=int, default=0,
+                        help="Minimum number of records required for each --required-language.")
     args = parser.parse_args()
+    if args.min_records < 0 or args.min_language_count < 0:
+        parser.error("Quality-gate thresholds must be non-negative.")
     report = prepare_file(args.input, args.output)
+    failures = evaluate_quality_gate(
+        report, min_records=args.min_records,
+        required_languages=args.required_language,
+        min_language_count=args.min_language_count,
+    )
+    report["quality_gate"] = {
+        "passed": not failures, "minimum_records": args.min_records,
+        "required_languages": args.required_language,
+        "minimum_per_required_language": args.min_language_count,
+        "failures": failures,
+    }
+    (args.output / "dataset-report.json").write_text(
+        json.dumps(report, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8"
+    )
     print(json.dumps(report, ensure_ascii=False, indent=2))
-    return 0
+    return 2 if failures else 0
 
 
 if __name__ == "__main__":
