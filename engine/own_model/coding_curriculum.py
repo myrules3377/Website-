@@ -22,7 +22,7 @@ def records():
         a, b = index + 2, index + 5
         py = [
             (f"Write a Python function add_{index}(left, right) that returns their sum.",
-             f"def add_{index}(left, right):\n    return left + right\n"),
+             f"def add(left, right):\n    return left + right\n"),
             (f"Write a Python function is_even_{index}({name}) that returns True when it is even.",
              f"def is_even_{index}({name}):\n    return {name} % 2 == 0\n"),
             (f"Write a Python function is_positive_{index}({name}) that returns True only when it is greater than zero.",
@@ -91,26 +91,26 @@ def records():
         # completion format users actually enter in the Studio.
         comment_style = [
             ("python", [
-                (f"# Complete this Python function: clamp_{index}(value, low, high) returns value bounded by low and high.\n",
-                 f"def clamp_{index}(value, low, high):\n    return max(low, min(high, value))\n"),
-                (f"# Complete this Python function: is_positive_{index}(value) returns True only when value is greater than zero.\n",
-                 f"def is_positive_{index}(value):\n    return value > 0\n"),
-                (f"# Complete this Python function: add_{index}(left, right) returns their sum.\n",
-                 f"def add_{index}(left, right):\n    return left + right\n"),
+                (f"# Complete this Python function: clamp(value, low, high) returns value bounded by low and high in example {index}.\n",
+                 f"def clamp(value, low, high):\n    return max(low, min(high, value))\n"),
+                (f"# Complete this Python function: is_positive(value) returns True only when value is greater than zero in example {index}.\n",
+                 f"def is_positive(value):\n    return value > 0\n"),
+                (f"# Complete this Python function: add(left, right) returns their sum in example {index}.\n",
+                 f"def add(left, right):\n    return left + right\n"),
             ]),
             ("javascript", [
-                (f"// Complete this JavaScript function: formatGreeting{index}(name) returns the text Hi followed by name.\n",
-                 f'function formatGreeting{index}(name) {{\n  return "Hi " + name;\n}}\n'),
-                (f"// Complete this JavaScript function: isPositive{index}(value) returns true only when value is greater than zero.\n",
-                 f"function isPositive{index}(value) {{\n  return value > 0;\n}}\n"),
+                (f"// Complete this JavaScript function: formatGreeting(name) returns the text Hi followed by name in example {index}.\n",
+                 f'function formatGreeting(name) {{\n  return "Hi " + name;\n}}\n'),
+                (f"// Complete this JavaScript function: isPositive(value) returns true only when value is greater than zero in example {index}.\n",
+                 f"function isPositive(value) {{\n  return value > 0;\n}}\n"),
             ]),
             ("html", [
                 (f"<!-- Create an HTML unordered list with two items: Apple and Mango in example {index}. -->\n",
                  "<ul>\n  <li>Apple</li>\n  <li>Mango</li>\n</ul>\n"),
             ]),
             ("css", [
-                (f"/* Create a .panel{index} CSS rule with {a}px padding and a 1px solid border. */\n",
-                 f".panel{index} {{\n  padding: {a}px;\n  border: 1px solid #ccc;\n}}\n"),
+                (f"/* Create a .panel CSS rule with {a}px padding and a 1px solid border in example {index}. */\n",
+                 f".panel {{\n  padding: {a}px;\n  border: 1px solid #ccc;\n}}\n"),
             ]),
         ]
         for language, pairs in comment_style:
