@@ -43,7 +43,7 @@ export function buildOwnModelTaskPrompt(input: OwnModelTaskInput): string {
   const fileContext = active
     ? "\nActive file: " + active.path + "\nCurrent file excerpt: " + active.content.replace(/\s+/g, " ").slice(0, 180)
     : "\nNo active source file is selected.";
-  // The V3 checkpoint has a 128-token context window. Keep task text last so
+  // Model context length is checkpoint-specific. Keep task text last so
   // runtime-side context truncation preserves the user's actual instruction.
   return "Project " + projectName + ". Mode " + input.mode + "." + fileContext +
     "\nUser task: " + task + "\nReturn a concise draft only. Do not claim tests ran.";

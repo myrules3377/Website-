@@ -7,7 +7,7 @@ async function digest(bytes: Uint8Array): Promise<string> {
   return Array.from(new Uint8Array(value), item => item.toString(16).padStart(2, "0")).join("");
 }
 
-async function fixtureFile(options: { corruptHash?: boolean; architecture?: string } = {}): Promise<Blob & { name: string }> {
+async function fixtureFile(options: { corruptHash?: boolean; architecture?: string; eosFirst?: boolean } = {}): Promise<Blob & { name: string }> {
   const config = { vocab_size: 259, context_length: 16, width: 8, layers: 1, heads: 2, kv_heads: 1,
     dropout: 0, position_encoding: "rope", normalization: "rms_norm", feed_forward_type: "swiglu", architecture: "small-causal-transformer-v3-rope-gqa-rmsnorm-swiglu",
     embedding_weights_tied: true };
@@ -23,7 +23,7 @@ async function fixtureFile(options: { corruptHash?: boolean; architecture?: stri
   let offset = 0;
   for (const [name, shape] of Object.entries(shapes)) {
     const values = new Float32Array(shape.reduce((a, b) => a * b, 1));
-    if (name === "token_embedding.weight") values[68 * 8] = 1; // ASCII 'A' token wins greedy decoding.
+    if (name === "token_embedding.weight" && !options.eosFirst) values[68 * 8] = 1; // ASCII 'A' token wins greedy decoding.
     if (name.endsWith("norm1.weight") || name.endsWith("norm2.weight") || name === "final_norm.weight") values.fill(1);
     const bytes = new Uint8Array(values.length * 4);
     const view = new DataView(bytes.buffer);
@@ -42,7 +42,7 @@ async function fixtureFile(options: { corruptHash?: boolean; architecture?: stri
     tokenizer: { type: "byte-bpe-v1", vocab_size: 259, pad_id: 0, bos_id: 1, eos_id: 2, merges: [] },
     training_origin: "random_initialization", weights_file: "weights.bin", weights_sha256: options.corruptHash ? "0".repeat(64) : weightsHash,
     weights_bytes: weights.length, tensors, aliases: { "lm_head.weight": "token_embedding.weight" },
-    limits: { context_length: 16, max_new_tokens_per_request: 64 },
+    limits: { context_length: 16, max_new_tokens_per_request: 256 },
   };
   const archive = zipSync({ "model-manifest.json": strToU8(JSON.stringify(manifest)), "weights.bin": weights });
   const blob = new Blob([archive as BlobPart]) as Blob & { name: string };
@@ -59,6 +59,14 @@ describe("offline own-model browser runtime", () => {
     expect(result.elapsedMs).toBeGreaterThanOrEqual(0);
   });
 
+  it("reports immediate EOS clearly instead of treating an empty draft as success", async () => {
+    const model = await loadBrowserModel(await fixtureFile({ eosFirst: true }));
+    const result = await generateWithBrowserModel(model, "A", 32);
+    expect(result.text).toBe("");
+    expect(result.generatedTokens).toBe(0);
+    expect(result.stopReason).toBe("eos");
+  });
+
   it("rejects weights whose SHA-256 does not match the package manifest", async () => {
     await expect(loadBrowserModel(await fixtureFile({ corruptHash: true }))).rejects.toThrow("SHA-256");
   });
@@ -70,6 +78,6 @@ describe("offline own-model browser runtime", () => {
   it("enforces prompt and generation bounds", async () => {
     const model = await loadBrowserModel(await fixtureFile());
     await expect(generateWithBrowserModel(model, "  ", 2)).rejects.toThrow("Prompt cannot be empty");
-    await expect(generateWithBrowserModel(model, "A", 65)).rejects.toThrow("between 1 and 64");
+    await expect(generateWithBrowserModel(model, "A", 257)).rejects.toThrow("between 1 and 256");
   });
 });

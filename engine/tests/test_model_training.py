@@ -122,6 +122,25 @@ def test_instruction_batches_mask_prompt_tokens_and_keep_completion_targets():
     assert torch.isfinite(loss)
 
 
+def test_instruction_encoding_never_merges_bpe_tokens_across_prompt_boundary():
+    from own_model.tokenizer import ByteBPETokenizer
+    # A deliberately learned merge joins the final ':' of the prompt with the
+    # leading space of the completion if the entire text is encoded at once.
+    tokenizer = ByteBPETokenizer(merges=[(ord(":") + 3, ord(" ") + 3)])
+    prompt = "Answer:"
+    completion = " def clamp(value): return value"
+    text = prompt + completion
+    tokens, loss_start = encode_instruction_examples(
+        [{"prompt": prompt, "text": text}], tokenizer
+    )[0]
+    prompt_tokens = tokenizer.encode(prompt, add_special_tokens=False)
+    completion_tokens = tokenizer.encode(completion, add_special_tokens=False)
+    assert tokenizer.encode(text, add_special_tokens=False) != prompt_tokens + completion_tokens
+    assert tokens == [tokenizer.bos_id, *prompt_tokens, *completion_tokens, tokenizer.eos_id]
+    assert loss_start == len(prompt_tokens)
+    assert tokenizer.decode(tokens) == text
+
+
 def test_instruction_training_updates_weights_and_validates_completion_only():
     from own_model.tokenizer import ByteBPETokenizer
     records = [

@@ -59,6 +59,7 @@ class BrowserExportTests(unittest.TestCase):
             self.assertEqual(manifest["weights_sha256"], hashlib.sha256(weights).hexdigest())
             self.assertNotIn("lm_head.weight", manifest["tensors"])
             self.assertEqual(manifest["training_origin"], "random_initialization")
+            self.assertEqual(manifest["limits"]["max_new_tokens_per_request"], 256)
 
     def test_refuses_non_v3_architecture(self):
         with tempfile.TemporaryDirectory() as tmp:

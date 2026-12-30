@@ -1,16 +1,17 @@
 name: Phase 4 Studio CI
 on:
   push:
-    branches: [main, "phase-2/**", "phase-3/**", "phase-4/**", "phase-5/**", "remove-local-http-engine"]
+    branches: [main, "phase-2/**", "phase-3/**", "phase-4/**", "phase-5/**", "fix/**", "remove-local-http-engine"]
   pull_request:
-    branches: [main, "phase-2/**", "phase-3/**", "phase-4/**", "phase-5/**", "remove-local-http-engine"]
+    branches: [main, "phase-2/**", "phase-3/**", "phase-4/**", "phase-5/**", "fix/**", "remove-local-http-engine"]
   workflow_dispatch:
 permissions:
   contents: read
   actions: read
 concurrency:
   group: phase-4-ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Keep independent verification runs alive; do not cancel expensive test passes on a new commit.
+  cancel-in-progress: false
 jobs:
   frontend:
     runs-on: ubuntu-latest

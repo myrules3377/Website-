@@ -296,14 +296,15 @@ function decode(ids: number[], tokenizer: ModelManifest["tokenizer"]): string {
 export async function generateWithBrowserModel(
   model: BrowserModel, prompt: string, maxNewTokens = 32,
   onProgress?: (generated: number) => void,
-): Promise<{ text: string; generatedTokens: number; elapsedMs: number; tokensPerSecond: number }> {
+): Promise<{ text: string; generatedTokens: number; elapsedMs: number; tokensPerSecond: number; stopReason: "eos" | "max_tokens" }> {
   assert(prompt.trim().length > 0, "Prompt cannot be empty.");
-  assert(Number.isInteger(maxNewTokens) && maxNewTokens >= 1 && maxNewTokens <= 64, "Generation limit must be between 1 and 64 tokens.");
+  assert(Number.isInteger(maxNewTokens) && maxNewTokens >= 1 && maxNewTokens <= 256, "Generation limit must be between 1 and 256 tokens.");
   const tokenizer = model.manifest.tokenizer;
   const context = model.manifest.model_config.context_length;
   let ids = encode(prompt, tokenizer);
   if (ids.length > context) ids = [tokenizer.bos_id, ...ids.slice(-(context - 1))];
   const generated: number[] = [];
+  let stopReason: "eos" | "max_tokens" = "max_tokens";
   const started = performance.now();
   for (let i = 0; i < maxNewTokens; i++) {
     const logits = forward(model, ids.slice(-context));
@@ -313,7 +314,7 @@ export async function generateWithBrowserModel(
     for (let token = 0; token < logits.length; token++) {
       if (logits[token] > best) { best = logits[token]; next = token; }
     }
-    if (next === tokenizer.eos_id) break;
+    if (next === tokenizer.eos_id) { stopReason = "eos"; break; }
     generated.push(next);
     ids.push(next);
     onProgress?.(generated.length);
@@ -325,5 +326,6 @@ export async function generateWithBrowserModel(
     generatedTokens: generated.length,
     elapsedMs: Math.round(elapsedMs),
     tokensPerSecond: elapsedMs > 0 ? Math.round(generated.length / (elapsedMs / 1000) * 100) / 100 : 0,
+    stopReason,
   };
 }

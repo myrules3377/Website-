@@ -74,6 +74,16 @@ def test_exact_reasoning_answer_cannot_be_satisfied_by_prompt_text():
     assert result["passed"] is False
 
 
+def test_repository_five_task_coding_benchmark_uses_completion_markers():
+    from pathlib import Path
+    suite = Path(__file__).parents[1] / "own_model" / "benchmarks" / "coding_5.jsonl"
+    tasks = load_tasks(suite)
+    assert len(tasks) == 5
+    assert all(task["category"] == "coding" for task in tasks)
+    assert all(task["expected_contains"] for task in tasks)
+    assert {task["language"] for task in tasks} >= {"python", "javascript", "html", "css"}
+
+
 def test_task_loader_accepts_exact_expected_answer(tmp_path):
     source = tmp_path / "reasoning.jsonl"
     source.write_text(
@@ -82,3 +92,22 @@ def test_task_loader_accepts_exact_expected_answer(tmp_path):
     )
     task = load_tasks(source)[0]
     assert task["expected_answer"] == "12"
+
+
+def test_python_compiler_rejects_duplicate_function_parameters():
+    invalid = "def clamp(value, low, low, high):\n    return max(low, min(high, value))"
+    result = score_output("python", invalid, ["def clamp", "return"])
+    assert result["passed"] is False
+    assert result["syntax_status"] == "failed"
+    assert "duplicate argument" in result["syntax_error"]
+
+
+def test_html_validator_rejects_unbalanced_tags():
+    assert score_output("html", "<ul><li>Apple</li></ul>")["passed"] is True
+    assert score_output("html", "<ul><li>Apple</ul>")["passed"] is False
+
+
+def test_css_validator_rejects_malformed_rules():
+    assert score_output("css", ".panel { padding: 16px; border: 1px solid #ccc; }")["passed"] is True
+    assert score_output("css", ".panel { padding 16px; }")["passed"] is False
+    assert score_output("css", ".panel { padding: 16px;")["passed"] is False
