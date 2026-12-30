@@ -141,6 +141,7 @@ def audit_model_dir(model_dir: Path) -> dict[str, Any]:
     if not checks["embedding_shape_matches_config"]:
         errors.append("Token embedding shape does not match configured vocabulary and width.")
 
+    model = None
     try:
         from .model import SmallCausalLM
 
@@ -170,7 +171,9 @@ def audit_model_dir(model_dir: Path) -> dict[str, Any]:
     if not checks["training_step_valid"]:
         errors.append("Checkpoint training step is missing or invalid.")
 
-    parameter_count = sum(int(tensor.numel()) for tensor in tensors)
+    # state_dict stores the tied token embedding twice (token_embedding + lm_head).
+    # Count unique trainable model parameters from the reconstructed module.
+    parameter_count = model.parameter_count() if model is not None else sum(int(tensor.numel()) for tensor in tensors)
     return {
         "status": "passed" if not errors else "failed",
         "model_name": manifest.get("model_name"),
