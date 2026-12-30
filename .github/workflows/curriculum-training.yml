@@ -11,6 +11,7 @@ on:
       - "engine/own_model/merge_uci_roman_urdu.py"
       - "engine/own_model/reasoning_curriculum.py"
       - "engine/own_model/benchmark.py"
+      - "engine/own_model/benchmarks/coding_5.jsonl"
       - "engine/own_model/benchmark_reasoning_tools.py"
       - ".github/workflows/curriculum-training.yml"
   pull_request:
