@@ -10,9 +10,9 @@ class Wave2Tests(unittest.TestCase):
  def write(self,name,rows):
   p=self.root/name;p.write_text("".join(json.dumps(x)+"\n" for x in rows));return p
  def test_ingest_license_quota_secret_and_drop_log(self):
-  rows=[{"source_id":"s","source_url":"https://example.org","revision":"abc","license":"MIT","attribution":"author","text":"safe sample"},
-        {"source_id":"s","source_url":"https://example.org","revision":"abc","license":"UNKNOWN","attribution":"author","text":"bad license"},
-        {"source_id":"s","source_url":"https://example.org","revision":"abc","license":"MIT","attribution":"author","text":"ghp_abcdefghijklmnopqrstuvwxyz123456"}]
+  rows=[{"source_id":"s","source_url":"https://example.org","revision":"abc","license":"MIT","attribution":"author","text":"safe sample","rights_evidence_url":"https://example.org/license","rights_review":{"status":"approved","review_reference":"review-1","reviewed_at":"2026-12-30"},"safety":{"secrets_scrubbed":True,"pii_reviewed":True}},
+        {"source_id":"s","source_url":"https://example.org","revision":"abc","license":"UNKNOWN","attribution":"author","text":"bad license","rights_evidence_url":"https://example.org/license","rights_review":{"status":"approved","review_reference":"review-1","reviewed_at":"2026-12-30"},"safety":{"secrets_scrubbed":True,"pii_reviewed":True}},
+        {"source_id":"s","source_url":"https://example.org","revision":"abc","license":"MIT","attribution":"author","text":"ghp_abcdefghijklmnopqrstuvwxyz123456","rights_evidence_url":"https://example.org/license","rights_review":{"status":"approved","review_reference":"review-1","reviewed_at":"2026-12-30"},"safety":{"secrets_scrubbed":True,"pii_reviewed":True}}]
   p=self.write("in.jsonl",rows);accepted,report=ingest({"s":p},{"s":1},{"MIT"},self.root/"report.json")
   self.assertEqual(len(accepted),1);self.assertEqual(report["drop_reasons"]["license_not_allowlisted"],1);self.assertEqual(report["drop_reasons"]["secret_or_credential"],1)
  def test_contamination_detects_exact_and_ngram(self):
