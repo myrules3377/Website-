@@ -65,7 +65,7 @@ def export_browser_package(model_dir: Path, output_zip: Path) -> dict:
         "weights_bytes": len(weights),
         "tensors": tensors,
         "aliases": {"lm_head.weight": "token_embedding.weight"},
-        "parameter_count_unique": int(report.get("parameter_count_unique", 0)),
+        "parameter_count_unique": int(report.get("parameter_count", 0)),
         "runtime": {"id": "my-own-browser-runtime-v1", "precision": "float32", "device": "cpu"},
         "limits": {"context_length": int(config["context_length"]), "max_new_tokens_per_request": 64},
     }
