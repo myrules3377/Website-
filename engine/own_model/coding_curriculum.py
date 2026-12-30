@@ -150,6 +150,46 @@ def records():
             "category": "coding",
         }
 
+
+    # Reinforce exact, unnumbered HTML list generation. Earlier indexed examples
+    # biased the tiny model to append training indices to requested item labels.
+    exact_list_prompts = [
+        "Create an HTML unordered list containing exactly two items, Apple and Mango.",
+        "Write a ul element with li elements for Apple and Mango, in that order.",
+        "Make a two-item HTML bullet list. The first item is Apple; the second is Mango.",
+        "Generate HTML markup for a list containing Apple followed by Mango.",
+        "Use ul and li tags to show Apple and Mango as separate list entries.",
+        "Create a simple unordered list in HTML with the labels Apple and Mango.",
+        "Return only HTML for a ul containing two li elements: Apple, then Mango.",
+        "Build a semantic unordered list whose two list-item texts are Apple and Mango.",
+        "Write the HTML list structure for two fruits: Apple and Mango.",
+        "Produce a bullet list in HTML with Apple as item one and Mango as item two.",
+        "Add two list items inside a ul element. Their exact text must be Apple and Mango.",
+        "Create a ul with two children: li Apple and li Mango.",
+        "Show Apple and Mango in a basic HTML unordered list.",
+        "Write an unordered HTML list; do not add numbers to the item names: Apple, Mango.",
+        "Create exactly these two HTML list entries without extra words: Apple and Mango.",
+        "Output a valid ul element containing li Apple and li Mango.",
+        "Make a basic HTML bullet list for the words Apple and Mango.",
+        "Represent Apple and Mango as two separate li elements inside ul.",
+        "Write only the markup for an unordered list of Apple and Mango.",
+        "Create a two-entry unordered list in HTML, with Apple first and Mango second.",
+        "Use HTML list tags to place Apple on the first bullet and Mango on the second.",
+        "Generate a ul list with exactly two li tags containing the plain words Apple and Mango.",
+        "Create an unordered list. Its first li must say Apple and its second li must say Mango.",
+        "Return a minimal HTML unordered list for Apple and Mango, without adding suffixes.",
+    ]
+    exact_list = "<ul>\\n  <li>Apple</li>\\n  <li>Mango</li>\\n</ul>\\n"
+    for prompt in exact_list_prompts:
+        yield {
+            "prompt": prompt + "\\n",
+            "text": prompt + "\\n" + exact_list,
+            "source": SOURCE,
+            "license": LICENSE,
+            "language": "html",
+            "category": "coding",
+        }
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output-dir", type=Path, required=True)
