@@ -4,6 +4,7 @@ import argparse
 import json
 import resource
 import statistics
+import sys
 import time
 from pathlib import Path
 import torch
@@ -25,9 +26,8 @@ def profile(model_dir: Path, *, prompt: str, new_tokens: int = 64,
         durations.append(time.perf_counter() - started)
         output_chars = len(output)
     peak_rss_kib = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    if device.startswith("darwin"):
-        peak_rss_bytes = peak_rss_kib
-        peak_rss_mib = peak_rss_bytes / (1024 * 1024)
+    if sys.platform == "darwin":
+        peak_rss_mib = peak_rss_kib / (1024 * 1024)
     else:
         peak_rss_mib = peak_rss_kib / 1024
     return {
