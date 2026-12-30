@@ -104,3 +104,22 @@ def test_new_model_defaults_to_v3_modern_architecture():
     assert model.config["kv_heads"] == 2
     assert model.config["normalization"] == "rms_norm"
     assert model.config["feed_forward_type"] == "swiglu"
+
+
+def test_model_accepts_masked_targets_for_completion_only_training():
+    tokenizer = ByteTokenizer()
+    model = SmallCausalLM(vocab_size=tokenizer.vocab_size, context_length=8, width=16, layers=1, heads=2)
+    tokens = tokenizer.encode("prompt answer")
+    inputs = torch.tensor([tokens[:-1]], dtype=torch.long)
+    targets = torch.tensor([[-100] * 7 + [tokens[-1]]], dtype=torch.long)
+    _, loss = model(inputs, targets)
+    assert loss is not None and torch.isfinite(loss)
+
+
+def test_model_rejects_invalid_unmasked_target_ids():
+    tokenizer = ByteTokenizer()
+    model = SmallCausalLM(vocab_size=tokenizer.vocab_size, context_length=8, width=16, layers=1, heads=2)
+    inputs = torch.tensor([[tokenizer.bos_id, 1]], dtype=torch.long)
+    targets = torch.tensor([[-101, tokenizer.eos_id]], dtype=torch.long)
+    with pytest.raises(ValueError, match="Target token ID"):
+        model(inputs, targets)
