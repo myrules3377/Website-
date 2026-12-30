@@ -393,6 +393,7 @@ jobs:
           name: model-pass-2
           path: artifacts/curriculum-model-pass-2/
       - name: Run held-out five-task benchmark and enforce 5/5
+        continue-on-error: true
         run: |
           set -euo pipefail
           PYTHONPATH=engine python -m own_model.benchmark --model-dir artifacts/curriculum-model-pass-1 --tasks engine/own_model/benchmarks/coding_5.jsonl --max-new-tokens 96 --output artifacts/curriculum-model-pass-1/benchmark.json
@@ -410,6 +411,7 @@ jobs:
               assert report["passed"] == 5, f"{name}: coding benchmark did not reach 5/5"
           PY
       - name: Run execution-backed semantic coding benchmark for both checkpoints
+        if: always()
         run: |
           set -euo pipefail
           PYTHONPATH=engine python -m own_model.semantic_benchmark --model-dir artifacts/curriculum-model-pass-1 --tasks engine/own_model/benchmarks/coding_semantic_4.jsonl --max-new-tokens 96 --output artifacts/curriculum-model-pass-1/semantic-coding.json
@@ -436,6 +438,30 @@ jobs:
       - name: Upload coding benchmark reports
         if: always()
         uses: actions/upload-artifact@v4
+      - name: Enforce all Phase 5 coding benchmark gates
+        if: always()
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          failures = []
+          for model_name in ("curriculum-model-pass-1", "curriculum-model-pass-2"):
+              folder = Path("artifacts") / model_name
+              for filename, expected_count in (("benchmark.json", 5), ("semantic-coding.json", 4)):
+                  path = folder / filename
+                  if not path.is_file():
+                      failures.append(f"{model_name}: missing {filename}")
+                      continue
+                  report = json.loads(path.read_text(encoding="utf-8"))
+                  passed = report.get("passed", 0)
+                  total = report.get("task_count", 0)
+                  print(f"{model_name} {filename}: {passed}/{total}")
+                  if total != expected_count or passed != expected_count:
+                      failures.append(f"{model_name}: {filename} requires {expected_count}/{expected_count}, got {passed}/{total}")
+          if failures:
+              raise SystemExit("\\n".join(failures))
+          print("PHASE_5_ALL_CODING_GATES_PASSED")
+          PY
         with:
           name: phase-5-coding-benchmark
           path: artifacts/curriculum-model-pass-*/benchmark.json
