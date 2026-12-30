@@ -63,3 +63,35 @@ def test_optional_dynamic_int8_cpu_quantization_preserves_forward_shape():
     quantized = quantize_model_for_cpu(model)
     logits, _ = quantized(torch.tensor([[1, 2, 3]]))
     assert logits.shape == (1, 3, 32)
+
+
+def test_gqa_cache_stores_fewer_key_value_heads_and_matches_full_attention():
+    torch.manual_seed(23)
+    model = SmallCausalLM(
+        vocab_size=32, context_length=24, width=32, layers=2, heads=4,
+        kv_heads=2, normalization="rms_norm", feed_forward_type="swiglu", dropout=0.0,
+    )
+    model.eval()
+    tokens = torch.tensor([[1, 4, 7, 9, 3, 5]])
+    full, _ = model(tokens)
+    _, _, cache = model(tokens[:, :3], use_cache=True)
+    assert cache[0][0].shape[1] == 2
+    step, _, cache = model(tokens[:, 3:], past_key_values=cache, use_cache=True)
+    assert cache[0][0].shape[1] == 2
+    assert torch.allclose(step, full[:, 3:], atol=1e-5, rtol=1e-4)
+    assert model.config["architecture"].startswith("small-causal-transformer-v3")
+
+
+def test_gqa_requires_kv_heads_to_divide_attention_heads():
+    with pytest.raises(ValueError, match="divisor"):
+        SmallCausalLM(vocab_size=32, context_length=8, width=32, layers=1, heads=4, kv_heads=3)
+
+
+def test_swiglu_and_rmsnorm_produce_finite_training_loss():
+    model = SmallCausalLM(
+        vocab_size=32, context_length=8, width=32, layers=1, heads=4,
+        kv_heads=2, normalization="rms_norm", feed_forward_type="swiglu", dropout=0.0,
+    )
+    logits, loss = model(torch.tensor([[1, 2, 3]]), torch.tensor([[2, 3, 4]]))
+    assert logits.shape == (1, 3, 32)
+    assert torch.isfinite(loss)
