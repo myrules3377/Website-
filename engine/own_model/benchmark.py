@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+from html.parser import HTMLParser
 from collections import defaultdict
 from pathlib import Path
 
@@ -26,6 +27,56 @@ def extract_final_answer(text: str) -> str:
     return lines[-1].strip().strip(chr(96) + chr(39)) if lines else str()
 
 
+
+class _BalancedHTMLParser(HTMLParser):
+    VOID_TAGS = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link",
+                 "meta", "param", "source", "track", "wbr"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.stack = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag not in self.VOID_TAGS:
+            self.stack.append(tag)
+
+    def handle_startendtag(self, tag, attrs):
+        return
+
+    def handle_endtag(self, tag):
+        if not self.stack or self.stack[-1] != tag:
+            raise ValueError(f"Unexpected or mismatched closing HTML tag: {tag}")
+        self.stack.pop()
+
+    def finish(self, source: str):
+        self.feed(source)
+        self.close()
+        if self.stack:
+            raise ValueError(f"Unclosed HTML tag: {self.stack[-1]}")
+
+
+def _validate_css(source: str) -> None:
+    cleaned = re.sub(r"/\*.*?\*/", "", source, flags=re.DOTALL).strip()
+    rule_pattern = r"([^{}]+)\{([^{}]*)\}"
+    rules = list(re.finditer(rule_pattern, cleaned))
+    remainder = re.sub(rule_pattern, "", cleaned).strip()
+    if not rules or remainder or cleaned.count("{") != cleaned.count("}"):
+        raise ValueError("CSS contains an invalid or unbalanced rule block")
+    for rule in rules:
+        selector, body = rule.group(1).strip(), rule.group(2).strip()
+        if not selector or not body:
+            raise ValueError("CSS selector and declaration block must be non-empty")
+        declarations = [part.strip() for part in body.split(";") if part.strip()]
+        if not declarations:
+            raise ValueError("CSS rule has no declarations")
+        for declaration in declarations:
+            if ":" not in declaration:
+                raise ValueError(f"Invalid CSS declaration: {declaration}")
+            property_name, value = (part.strip() for part in declaration.split(":", 1))
+            if not re.fullmatch(r"--[a-zA-Z0-9_-]+|[a-zA-Z-]+", property_name) or not value:
+                raise ValueError(f"Invalid CSS property declaration: {declaration}")
+
+
 def score_output(language: str, output: str, expected_contains: list[str] | None = None,
                  *, generated_text: str | None = None,
                  expected_answer: str | None = None) -> dict:
@@ -43,16 +94,30 @@ def score_output(language: str, output: str, expected_contains: list[str] | None
     normalized = language.lower()
     if normalized == "python":
         try:
-            ast.parse(output)
+            # ast.parse alone accepts duplicate function parameters. compile()
+            # performs full compiler syntax validation without executing code.
+            compile(output, "<generated-code>", "exec")
             syntax_status = "passed"
-        except SyntaxError as exc:
-            syntax_status, syntax_error = "failed", f"line {exc.lineno}: {exc.msg}"
+        except (SyntaxError, ValueError, TypeError) as exc:
+            syntax_status, syntax_error = "failed", str(exc)
     elif normalized == "json":
         try:
             json.loads(output)
             syntax_status = "passed"
         except json.JSONDecodeError as exc:
             syntax_status, syntax_error = "failed", f"line {exc.lineno}, column {exc.colno}"
+    elif normalized == "html":
+        try:
+            _BalancedHTMLParser().finish(output)
+            syntax_status = "passed"
+        except Exception as exc:
+            syntax_status, syntax_error = "failed", str(exc)
+    elif normalized == "css":
+        try:
+            _validate_css(output)
+            syntax_status = "passed"
+        except ValueError as exc:
+            syntax_status, syntax_error = "failed", str(exc)
     elif normalized in {"javascript", "js"}:
         node = shutil.which("node")
         if node:
