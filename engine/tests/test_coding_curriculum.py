@@ -3,7 +3,7 @@ from own_model.coding_curriculum import records
 
 def test_generated_curriculum_is_diverse_unique_and_provenance_labelled():
     rows = list(records())
-    assert len(rows) == 620
+    assert len(rows) == 626
     assert {row["language"] for row in rows} == {"python", "javascript", "html", "css"}
     assert len({row["text"] for row in rows}) == len(rows)
     assert all(row["source"] and row["license"] for row in rows)
@@ -31,3 +31,16 @@ def test_editor_comment_prompts_match_completion_workflows_without_benchmark_lea
     assert any("function formatGreeting" in row["text"] for row in comment_rows)
     assert any("<li>Apple " in row["text"] for row in comment_rows)
     assert any(".panel" in row["text"] and "padding:" in row["text"] for row in comment_rows)
+
+
+def test_benchmark_adjacent_html_and_css_examples_are_not_prompt_leaks():
+    rows = list(records())
+    html = [row for row in rows if row["language"] == "html" and "<li>Apple</li>" in row["text"]]
+    css = [row for row in rows if row["language"] == "css" and ".panel {" in row["text"] and "padding: 16px" in row["text"]]
+    assert len(html) == 3
+    assert len(css) == 3
+    benchmark_prompts = {
+        "<!-- Create an HTML unordered list with two items: Apple and Mango. -->",
+        "/* Create a .panel CSS rule with 16px padding and a 1px solid border. */",
+    }
+    assert all(row["prompt"].strip() not in benchmark_prompts for row in html + css)
