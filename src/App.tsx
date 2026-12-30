@@ -162,12 +162,14 @@ export default function App() {
       const currentFiles = files.map(file => file.path === activePath ? { ...file, content: code } : file);
       const modelPrompt = buildOwnModelTaskPrompt({ task: prompt.trim(), projectName: project, mode, files: currentFiles, activePath });
       const result = await generateWithBrowserModel(browserModel, modelPrompt, modelTokens);
-      const output = result.text || "(Model ne EOS token return kiya; koi text output nahi aaya.)";
+      const output = result.text || (result.stopReason === "eos" ? "(Model ne pehle token par EOS return kiya; koi code generate nahi hua.)" : "(Model ne koi text output nahi diya.)");
       const outputFile = { ...createOwnModelOutputFile(output), name: "model-output.md", language: "markdown" };
       setFiles(old => [...old.filter(file => file.path !== outputFile.path), outputFile]);
       setActivePath(outputFile.path); setCode(outputFile.content); setMode("modify");
       setChatMessages(old => [...old, { role: "user", text: prompt.trim() }, { role: "assistant", text: output }]);
-      setAiReply("Own-model project task complete · " + result.generatedTokens + " tokens · " + result.elapsedMs + " ms · " + result.tokensPerSecond + " tokens/sec. Selected file context was included. Draft model-output.md mein alag save hai; source file automatically change nahi hui. Raw output ko review karein; code quality certified nahi.");
+      setAiReply(result.generatedTokens === 0
+        ? "Model generation EOS par foran ruk gayi · 0 tokens · " + result.elapsedMs + " ms. Koi code generate nahi hua; current checkpoint ko mazeed training aur benchmark verification chahiye."
+        : "Own-model draft generated · " + result.generatedTokens + " tokens · " + result.elapsedMs + " ms · " + result.tokensPerSecond + " tokens/sec · stop=" + result.stopReason + ". Draft model-output.md mein alag save hai; source file automatically change nahi hui. Raw output ko review karein; code quality certified nahi.");
     } catch (error) {
       setAiReply(error instanceof Error ? error.message : "Local model inference fail ho gaya.");
     } finally { setModelBusy(false); }
@@ -293,7 +295,7 @@ export default function App() {
               <span className="muted">{modelStatus}</span>
               <label htmlFor="model-token-limit">Tokens</label>
               <select id="model-token-limit" value={modelTokens} onChange={event => setModelTokens(Number(event.target.value))} disabled={modelBusy}>
-                <option value={16}>16</option><option value={32}>32</option><option value={64}>64</option>
+                <option value={16}>16</option><option value={32}>32</option><option value={64}>64</option><option value={128}>128</option><option value={256}>256</option>
               </select>
               <button className="subtle-btn" onClick={generateWithOwnModel} disabled={!browserModel || modelBusy || !prompt.trim()}>{modelBusy ? "Model running…" : "Run task on my model"}</button>
             </div>

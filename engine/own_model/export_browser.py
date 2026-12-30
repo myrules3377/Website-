@@ -67,7 +67,7 @@ def export_browser_package(model_dir: Path, output_zip: Path) -> dict:
         "aliases": {"lm_head.weight": "token_embedding.weight"},
         "parameter_count_unique": int(report.get("parameter_count", 0)),
         "runtime": {"id": "my-own-browser-runtime-v1", "precision": "float32", "device": "cpu"},
-        "limits": {"context_length": int(config["context_length"]), "max_new_tokens_per_request": 64},
+        "limits": {"context_length": int(config["context_length"]), "max_new_tokens_per_request": 256},
     }
     output_zip.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(output_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:

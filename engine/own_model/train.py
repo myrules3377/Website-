@@ -164,7 +164,16 @@ def encode_instruction_examples(records: list[dict], tokenizer) -> list[tuple[li
         loss_start = 0
         if isinstance(prompt, str) and prompt and text.startswith(prompt):
             prompt_tokens = tokenizer.encode(prompt, add_special_tokens=False)
-            loss_start = min(len(tokens) - 2, len(prompt_tokens))
+            # BPE merges may cross the prompt/completion boundary. Mask only the
+            # exact shared token prefix so completion loss starts at the first
+            # token that differs in the full-text encoding.
+            full_content_tokens = tokens[1:-1]  # Exclude BOS and EOS.
+            common_prefix = 0
+            for prompt_token, full_token in zip(prompt_tokens, full_content_tokens):
+                if prompt_token != full_token:
+                    break
+                common_prefix += 1
+            loss_start = min(len(tokens) - 2, common_prefix)
         # Avoid samples whose entire content is prompt and has no completion.
         if loss_start >= len(tokens) - 1:
             continue

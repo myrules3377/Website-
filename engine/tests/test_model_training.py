@@ -122,6 +122,25 @@ def test_instruction_batches_mask_prompt_tokens_and_keep_completion_targets():
     assert torch.isfinite(loss)
 
 
+def test_instruction_prefix_mask_uses_exact_bpe_token_prefix_at_boundary():
+    from own_model.tokenizer import ByteBPETokenizer
+    prompt = "Question: add numbers. Answer:"
+    text = prompt + " 42"
+    tokenizer = ByteBPETokenizer.train([text] * 4, num_merges=20)
+    tokens, loss_start = encode_instruction_examples(
+        [{"prompt": prompt, "text": text}], tokenizer
+    )[0]
+    prompt_tokens = tokenizer.encode(prompt, add_special_tokens=False)
+    full_content = tokens[1:-1]
+    expected = 0
+    for left, right in zip(prompt_tokens, full_content):
+        if left != right:
+            break
+        expected += 1
+    assert loss_start == expected
+    assert loss_start < len(tokens) - 1
+
+
 def test_instruction_training_updates_weights_and_validates_completion_only():
     from own_model.tokenizer import ByteBPETokenizer
     records = [

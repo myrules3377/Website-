@@ -11,7 +11,17 @@ on:
       - "engine/own_model/merge_uci_roman_urdu.py"
       - "engine/own_model/reasoning_curriculum.py"
       - "engine/own_model/benchmark.py"
+      - "engine/own_model/benchmarks/coding_5.jsonl"
       - "engine/own_model/benchmark_reasoning_tools.py"
+      - ".github/workflows/curriculum-training.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "engine/own_model/curriculum/**"
+      - "engine/own_model/benchmarks/coding_5.jsonl"
+      - "engine/own_model/train.py"
+      - "engine/own_model/prepare_dataset.py"
+      - "engine/own_model/benchmark.py"
       - ".github/workflows/curriculum-training.yml"
   workflow_dispatch:
 
@@ -31,7 +41,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-          cache: pip
       - name: Install CPU training dependencies
         run: |
           python -m pip install --upgrade pip
@@ -104,6 +113,7 @@ jobs:
       - name: Combine programming and defensive cybersecurity curricula
         run: |
           cat engine/own_model/curriculum/multilingual_foundations.jsonl \
+              engine/own_model/curriculum/coding_instruction_pairs.jsonl \
               engine/own_model/curriculum/ethical_cybersecurity.jsonl \
               artifacts/uci/combined-roman-urdu.jsonl > /tmp/combined-curriculum.jsonl
           python - <<'PY'
@@ -174,6 +184,28 @@ jobs:
                   encoding='utf-8',
               )
               all_counts[split] = len(rows)
+          # Oversample only the deterministic training partition of our original
+          # coding instruction pairs. Validation/test examples remain untouched.
+          import hashlib
+          coding_path = Path('engine/own_model/curriculum/coding_instruction_pairs.jsonl')
+          coding_train = []
+          for line in coding_path.read_text(encoding='utf-8').splitlines():
+              if not line.strip():
+                  continue
+              item = json.loads(line)
+              normalized = ' '.join(item['text'].split()).casefold()
+              digest = hashlib.sha256(normalized.encode('utf-8')).hexdigest()
+              if int(digest[:8], 16) % 100 < 80:
+                  coding_train.append(item)
+          assert len(coding_train) >= 12, f'Expected at least 12 coding training examples, found {len(coding_train)}'
+          train_path = combined / 'train.jsonl'
+          with train_path.open('a', encoding='utf-8') as output:
+              for _ in range(12):
+                  for item in coding_train:
+                      output.write(json.dumps(item, ensure_ascii=False) + '\n')
+          weighted_count = len(coding_train) * 12
+          all_counts['train'] += weighted_count
+          print('CODING_INSTRUCTION_OVERSAMPLING', len(coding_train), 'unique training examples x12 =', weighted_count)
           print('REASONING_CURRICULUM_READY', all_counts)
           print('BALANCED_LANGUAGE_COVERAGE', language_counts)
           assert all_counts['train'] >= 2500, f'Training split too small: {all_counts}'
@@ -276,17 +308,26 @@ jobs:
             --model-dir artifacts/curriculum-model-pass-2 \
             --data artifacts/combined-curriculum/test.jsonl \
             --output artifacts/curriculum-model-pass-2/evaluation.json
-      - name: Run independent coding-task benchmark on both checkpoints
+      - name: Run independent five-task coding benchmark on both checkpoints
         run: |
-          cat > /tmp/coding-benchmark.jsonl <<'EOF'
-          {"prompt":"Python: def add(a, b):","language":"python","expected_contains":["Python: def add"]}
-          {"prompt":"JavaScript: const answer =","language":"javascript","expected_contains":["JavaScript: const"]}
-          {"prompt":"SQL: SELECT id FROM students","language":"text","expected_contains":["SQL: SELECT"]}
-          {"prompt":"HTML: <main>","language":"text","expected_contains":["HTML: <main>"]}
-          {"prompt":"Dart: void main()","language":"text","expected_contains":["Dart: void main"]}
-          EOF
-          PYTHONPATH=engine python -m own_model.benchmark --model-dir artifacts/curriculum-model-pass-1 --tasks /tmp/coding-benchmark.jsonl --max-new-tokens 12 --output artifacts/curriculum-model-pass-1/benchmark.json
-          PYTHONPATH=engine python -m own_model.benchmark --model-dir artifacts/curriculum-model-pass-2 --tasks /tmp/coding-benchmark.jsonl --max-new-tokens 12 --output artifacts/curriculum-model-pass-2/benchmark.json
+          set -euo pipefail
+          PYTHONPATH=engine python -m own_model.benchmark --model-dir artifacts/curriculum-model-pass-1 --tasks engine/own_model/benchmarks/coding_5.jsonl --max-new-tokens 96 --output artifacts/curriculum-model-pass-1/benchmark.json
+          PYTHONPATH=engine python -m own_model.benchmark --model-dir artifacts/curriculum-model-pass-2 --tasks engine/own_model/benchmarks/coding_5.jsonl --max-new-tokens 96 --output artifacts/curriculum-model-pass-2/benchmark.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          for name in ("curriculum-model-pass-1", "curriculum-model-pass-2"):
+              report = json.loads((Path("artifacts") / name / "benchmark.json").read_text())
+              print(name, "coding benchmark:", report["passed"], "/", report["task_count"])
+              for item in report["results"]:
+                  print("task", item["task"], "PASS" if item["passed"] else "FAIL",
+                        "syntax=", item["syntax_status"], "completion=", repr(item["completion_preview"][:160]))
+              assert report["task_count"] == 5, f"{name}: expected five independent coding tasks"
+              assert report["passed"] == 5, f"{name}: coding benchmark did not reach 5/5"
+          PY
+      - name: Run multilingual and reasoning diagnostics
+        run: |
+          set -euo pipefail
           PYTHONPATH=engine python -m own_model.benchmark --model-dir artifacts/curriculum-model-pass-1 --tasks engine/own_model/benchmarks/multilingual_reasoning.jsonl --max-new-tokens 16 --output artifacts/curriculum-model-pass-1/multilingual-reasoning.json
           PYTHONPATH=engine python -m own_model.benchmark --model-dir artifacts/curriculum-model-pass-2 --tasks engine/own_model/benchmarks/multilingual_reasoning.jsonl --max-new-tokens 16 --output artifacts/curriculum-model-pass-2/multilingual-reasoning.json
           PYTHONPATH=engine python -m own_model.benchmark --model-dir artifacts/curriculum-model-pass-1 --tasks artifacts/reasoning-curriculum/reasoning-benchmark.jsonl --max-new-tokens 64 --output artifacts/curriculum-model-pass-1/deep-reasoning-benchmark.json
@@ -300,6 +341,7 @@ jobs:
               print(name, "exact answers:", report["exact_answer_passed"], "/", report["exact_answer_tasks"], "pass rate:", report["pass_rate"])
           PY
       - name: Upload curriculum reports and checkpoints
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: multilingual-curriculum-training-experiment
@@ -310,5 +352,5 @@ jobs:
             artifacts/combined-curriculum/
             artifacts/curriculum-model-pass-1/
             artifacts/curriculum-model-pass-2/
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 30

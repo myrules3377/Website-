@@ -74,6 +74,16 @@ def test_exact_reasoning_answer_cannot_be_satisfied_by_prompt_text():
     assert result["passed"] is False
 
 
+def test_repository_five_task_coding_benchmark_uses_completion_markers():
+    from pathlib import Path
+    suite = Path(__file__).parents[1] / "own_model" / "benchmarks" / "coding_5.jsonl"
+    tasks = load_tasks(suite)
+    assert len(tasks) == 5
+    assert all(task["category"] == "coding" for task in tasks)
+    assert all(task["expected_contains"] for task in tasks)
+    assert {task["language"] for task in tasks} >= {"python", "javascript", "text"}
+
+
 def test_task_loader_accepts_exact_expected_answer(tmp_path):
     source = tmp_path / "reasoning.jsonl"
     source.write_text(
