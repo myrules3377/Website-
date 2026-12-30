@@ -2,7 +2,7 @@ name: Curriculum Model Training Experiment
 
 on:
   push:
-    branches: [main, fix/phase5-diverse-coding-drafts]
+    branches: [main, fix/phase5-diverse-coding-drafts, "phase-6/**"]
     paths:
       - "engine/own_model/curriculum/**"
       - "engine/own_model/train.py"
@@ -295,18 +295,10 @@ jobs:
           retention-days: 7
 
   train-model:
-    name: Train independent pass ${{ matrix.pass }}
+    name: Train one model with sequential checkpoints
     needs: prepare-curriculum
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - pass: 1
-            seed: 42
-          - pass: 2
-            seed: 43
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -322,45 +314,93 @@ jobs:
         with:
           name: prepared-curriculum
           path: artifacts/
-      - name: Train from scratch with expanded coding curriculum
+      - name: Train the single model from initialization — checkpoint 1
         run: |
           PYTHONPATH=engine python -m own_model.train \
             --data artifacts/combined-curriculum/train.jsonl \
             --validation-data artifacts/combined-curriculum/validation.jsonl \
-            --output artifacts/curriculum-model-pass-${{ matrix.pass }} \
+            --output artifacts/curriculum-model-pass-1 \
             --steps 20000 --batch-size 2 --gradient-accumulation-steps 2 --context 256 \
             --width 128 --layers 4 --heads 4 --kv-heads 2 \
             --normalization rms_norm --feed-forward-type swiglu \
             --tokenizer-type bpe --tokenizer-merges 500 \
             --position-encoding rope \
-            --learning-rate 0.0003 --seed ${{ matrix.seed }} --device cpu \
+            --learning-rate 0.0003 --seed 42 --device cpu \
             --dataset-source "Project-authored programming/defensive cybersecurity and generated reasoning curriculum; see per-record source/license metadata."
-      - name: Verify checkpoint and evaluate held-out test data
+      - name: Verify first checkpoint and held-out test data
         run: |
           PYTHONPATH=engine python - <<'PY'
           from pathlib import Path
           from own_model.inference import load_owned_model, generate_text
-          model_dir = Path("artifacts/curriculum-model-pass-${{ matrix.pass }}")
+          model_dir = Path("artifacts/curriculum-model-pass-1")
           model, tokenizer, manifest = load_owned_model(model_dir, "cpu")
-          assert manifest["training_origin"] == "random_initialization"
-          assert manifest["training"]["steps"] == 20000
+          assert manifest["training"]["total_steps"] == 20000
+          assert manifest["training"]["resumed_from_checkpoint_sha256"] is None
           assert manifest["model_config"]["width"] == 128
           assert manifest["model_config"]["layers"] == 4
           result = generate_text(model, tokenizer, "Python: x = 10", max_new_tokens=16, temperature=0.8)
           assert result.startswith("Python: x = 10")
-          print("CHECKPOINT_VALIDATED", manifest["checkpoint"]["sha256"])
-          print("TRAINING_EXAMPLES", manifest["training_data"]["examples"])
+          print("SINGLE_MODEL_CHECKPOINT_1", manifest["checkpoint"]["sha256"])
+          PY
+          PYTHONPATH=engine python -m own_model.evaluate \
+            --model-dir artifacts/curriculum-model-pass-1 \
+            --data artifacts/combined-curriculum/test.jsonl \
+            --output artifacts/curriculum-model-pass-1/evaluation.json
+      - name: Upload first snapshot from the single model
+        uses: actions/upload-artifact@v4
+        with:
+          name: model-pass-1
+          path: artifacts/curriculum-model-pass-1/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Continue the same model from checkpoint 1 — checkpoint 2
+        run: |
+          PYTHONPATH=engine python -m own_model.train \
+            --data artifacts/combined-curriculum/train.jsonl \
+            --validation-data artifacts/combined-curriculum/validation.jsonl \
+            --resume-from artifacts/curriculum-model-pass-1/checkpoint.pt \
+            --output artifacts/curriculum-model-pass-2 \
+            --steps 20000 --batch-size 2 --gradient-accumulation-steps 2 --context 256 \
+            --width 128 --layers 4 --heads 4 --kv-heads 2 \
+            --normalization rms_norm --feed-forward-type swiglu \
+            --tokenizer-type bpe --tokenizer-merges 500 \
+            --position-encoding rope \
+            --learning-rate 0.0003 --seed 42 --device cpu \
+            --dataset-source "Same prepared curriculum and tokenizer as checkpoint 1; resumed single-model training lineage."
+      - name: Verify second checkpoint lineage and held-out test data
+        run: |
+          PYTHONPATH=engine python - <<'PY'
+          import hashlib
+          from pathlib import Path
+          from own_model.inference import load_owned_model, generate_text
+          first_dir = Path("artifacts/curriculum-model-pass-1")
+          second_dir = Path("artifacts/curriculum-model-pass-2")
+          first_model, first_tokenizer, first = load_owned_model(first_dir, "cpu")
+          model, tokenizer, manifest = load_owned_model(second_dir, "cpu")
+          first_hash = hashlib.sha256((first_dir / "checkpoint.pt").read_bytes()).hexdigest()
+          training = manifest["training"]
+          assert training["total_steps"] == 40000
+          assert training["resumed_from_step"] == 20000
+          assert training["resumed_from_checkpoint_sha256"] == first_hash
+          assert training["rng_state_restored"] is True
+          assert manifest["training_data"]["sha256"] == first["training_data"]["sha256"]
+          assert manifest["tokenizer_sha256"] == first["tokenizer_sha256"]
+          assert manifest["model_config"] == first["model_config"]
+          result = generate_text(model, tokenizer, "Python: x = 10", max_new_tokens=16, temperature=0.8)
+          assert result.startswith("Python: x = 10")
+          print("SINGLE_MODEL_CHECKPOINT_2_LINEAGE_OK", first_hash, manifest["checkpoint"]["sha256"])
+          print("TRAINING_STEPS", training["total_steps"])
           print("VALIDATION", manifest["validation"])
           PY
           PYTHONPATH=engine python -m own_model.evaluate \
-            --model-dir artifacts/curriculum-model-pass-${{ matrix.pass }} \
+            --model-dir artifacts/curriculum-model-pass-2 \
             --data artifacts/combined-curriculum/test.jsonl \
-            --output artifacts/curriculum-model-pass-${{ matrix.pass }}/evaluation.json
-      - name: Upload trained checkpoint
+            --output artifacts/curriculum-model-pass-2/evaluation.json
+      - name: Upload second snapshot from the same model
         uses: actions/upload-artifact@v4
         with:
-          name: model-pass-${{ matrix.pass }}
-          path: artifacts/curriculum-model-pass-${{ matrix.pass }}/
+          name: model-pass-2
+          path: artifacts/curriculum-model-pass-2/
           if-no-files-found: error
           retention-days: 30
 
