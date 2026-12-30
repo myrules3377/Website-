@@ -100,6 +100,22 @@ jobs:
           (combined / 'combined-report.json').write_text(json.dumps({'split_counts': all_counts, 'reasoning_records': report['total']}, indent=2))
           print('REASONING_CURRICULUM_READY', all_counts)
           PY
+      - name: Benchmark deterministic reasoning tools on held-out examples
+        run: |
+          PYTHONPATH=engine python -m own_model.benchmark_reasoning_tools \
+            --tasks artifacts/reasoning-curriculum/reasoning-benchmark.jsonl \
+            --output artifacts/reasoning-curriculum/reasoning-tools-benchmark.json \
+            --require-exact
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path('artifacts/reasoning-curriculum/reasoning-tools-benchmark.json').read_text())
+          assert report['task_count'] == 70
+          assert report['supported'] == 70
+          assert report['exact_answers'] == 70
+          assert report['wrong_supported_answers'] == 0
+          print('REASONING_TOOLS_HELDOUT_OK', report['exact_answers'], '/', report['task_count'])
+          PY
       - name: Verify the 200 coding problem-solving lessons are present
         run: |
           python - <<'PY'
