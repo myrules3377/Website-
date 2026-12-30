@@ -1,0 +1,31 @@
+MY OWN VIP AI CODE STUDIO — imported seed dataset
+Status: QUARANTINED; not approved for model training.
+Records supplied: 4
+
+REC-001 — Reactive Audio Recorder with UI Haptics
+Domain: audio_maker
+Instruction: Design an Android audio recorder app using Flow architecture and atomic file writes.
+Expected output: Provide module and dataflow design with reliability guarantees
+License: Apache-2.0 (user claim; independent verification pending)
+Issues: No structural conflict detected in this record
+
+REC-002 — Offline-Ready Video Trimmer
+Domain: media_pipeline
+Instruction: Outline an offline-capable video trimming app with cross-device sync.
+Expected output: List modules, data flow, and UX adaptation
+License: Apache-2.0 (user claim; independent verification pending)
+Issues: No structural conflict detected in this record
+
+REC-003 — Accessible Reactive Event Bus with Auditable Commands
+Domain: architecture
+Instruction: Design a reactive event bus for UI actions with full undo capability.
+Expected output: Specify how SharedFlow and undo log interact
+License: Apache-2.0 (user claim; independent verification pending)
+Issues: reactive_event_bus and SharedFlow are not present in the supplied pattern_engine axes; schema/axis mismatch
+
+REC-004 — Undoable Podcast Editor with Audit Log
+Domain: novel_pattern
+Instruction: Design a podcast editing app with undo/redo audit trail.
+Expected output: Explain how commands are journaled for recovery
+License: Apache-2.0 (user claim; independent verification pending)
+Issues: No structural conflict detected in this record
