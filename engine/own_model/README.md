@@ -9,7 +9,7 @@ This folder contains the project-owned, from-scratch decoder-only Transformer. I
 - Pre-normalized residual blocks, tied token/output embeddings and PyTorch scaled-dot-product attention. GQA stores fewer K/V heads in its cache to reduce decode memory.
 - KV-cache for incremental generation, with a rolling context window to bound cache memory.
 - Lossless UTF-8 byte tokenizer and optional corpus-trained byte-level BPE tokenizer with merge-table serialization.
-- Checkpoint SHA-256 validation, optimizer-state resume, training-dataset and tokenizer fingerprints.
+- Checkpoint SHA-256 validation, optimizer-state resume, Python/CPU/CUDA RNG-state restoration, training-dataset and tokenizer fingerprints.
 - Training and held-out validation records require per-record `source` and `license` declarations.
 - Held-out perplexity evaluation, multilingual/reasoning/code diagnostic tasks, Python/JSON/JavaScript syntax checks (generated code is never executed), and a local latency/RAM profiler.
 - Optional dynamic INT8 quantization for CPU evaluation and profiling.
