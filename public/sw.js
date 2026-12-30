@@ -13,7 +13,7 @@ self.addEventListener("install", event => {
 self.addEventListener("activate", event => {
   event.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(key => key !== CACHE_NAME).map(key => caches.delete(key))))
+      .then(keys => Promise.all(keys.filter(key => key !== CACHE_NAME && key !== "own-model-bundle-v1").map(key => caches.delete(key))))
       .then(() => self.clients.claim())
   );
 });
@@ -23,6 +23,26 @@ self.addEventListener("fetch", event => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+
+  const isModelBundle = /\/models\/own-model\.zip$/.test(url.pathname);
+  if (isModelBundle) {
+    // The model URL is stable across deployments. Fetch-first prevents a stale
+    // cached checkpoint from surviving a website/model upgrade; the previous
+    // verified package remains available as an offline fallback.
+    event.respondWith(
+      fetch(request, { cache: "no-store" }).then(response => {
+        if (response.ok) {
+          const copy = response.clone();
+          event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.put(request, copy)));
+        }
+        return response;
+      }).catch(async () => {
+        const cached = await caches.match(request);
+        return cached || Response.error();
+      })
+    );
+    return;
+  }
 
   // Always ask the network for the newest app shell and hashed build assets.
   // Fall back to the last cached response only when offline.
