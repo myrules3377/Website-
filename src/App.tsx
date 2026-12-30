@@ -5,7 +5,7 @@ import { inferUniversalTarget } from "./universalProjectGenerator";
 import { getModelConnectionState, resolveCapabilities } from "./capabilityRegistry";
 import { diagnoseProject } from "./projectDiagnostics";
 import { analyzePrompt, formatPromptPlan } from "./promptPlanner";
-import { generateOwnedModelProject, getLocalRuntimeStatus, runOwnedModel, type LocalRuntimeStatus } from "./localEngineClient";
+import { generateOwnedModelProject, getLocalRuntimeStatus, installOwnedModelBundle, runOwnedModel, type LocalRuntimeStatus } from "./localEngineClient";
 const CodeEditor = lazy(() => import("./CodeEditor"));
 
 type FileItem = { name: string; path: string; language: string; content: string };
@@ -137,6 +137,19 @@ export default function App() {
       setAiReply(error instanceof Error ? error.message : "Local engine connect nahi hua. Engine ko isi device par start karein.");
     }
   }
+  async function installSelectedModel() {
+    if (!selectedModelFile) { setAiReply("Pehle model bundle ZIP select karein."); return; }
+    setBusy(true);
+    try {
+      const installed = await installOwnedModelBundle(engineUrl, selectedModelFile);
+      const status = await getLocalRuntimeStatus(engineUrl);
+      setEngineStatus(status);
+      setAiReply(installed.model_name + " install aur verify ho gaya. " + installed.message +
+        (status.generation_ready ? " Ab prompts isi local owned model ko bheje jayenge." : " Model ready nahi; prompts abhi run nahi honge."));
+    } catch (error) {
+      setAiReply(error instanceof Error ? error.message : "Model install nahi ho saka. Local engine start karke dobara koshish karein.");
+    } finally { setBusy(false); }
+  }
   async function runOriginalModel() {
     if (prompt.trim().length < 3) { setAiReply("Pehle model ke liye prompt likhein."); return; }
     setBusy(true);
@@ -267,18 +280,19 @@ export default function App() {
           <div className="assistant-panel"><div className="assistant-head"><div className="ai-icon"><Sparkles size={17}/></div><div><strong>Apna project idea yahan likhein</strong><small>Web, Android, Flutter, iOS, Desktop, 2D Games, Backend aur SQLite starter files local generate hote hain. Ye AI model generation nahi; aapki files isi device par rehti hain.</small></div></div>
             <div className="conversation-feed" aria-live="polite">{chatMessages.map((message,index)=><div className={"chat-message "+message.role} key={index}><strong>{message.role === "user" ? "You" : "Code Studio"}</strong><p>{message.text}</p></div>)}<div className="chat-message assistant"><strong>Code Studio</strong><p>{aiReply}</p></div></div>
             <div className="model-file-picker" style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:10,padding:"12px 14px",marginBottom:12,border:"1px solid rgba(255,215,0,.28)",borderRadius:12,background:"rgba(255,215,0,.045)"}}>
-              <input ref={modelFileInputRef} type="file" accept=".pt,.pth,.bin,.safetensors,.gguf" hidden onChange={event => {
+              <input ref={modelFileInputRef} type="file" accept=".zip,application/zip" hidden onChange={event => {
                 const file = event.target.files?.[0] || null;
                 if (!file) return;
-                const allowed = /\\.(pt|pth|bin|safetensors|gguf)$/i.test(file.name);
-                if (!allowed) { setSelectedModelFile(null); setAiReply("Unsupported model file. .pt, .pth, .bin, .safetensors ya .gguf file select karein."); event.target.value = ""; return; }
+                if (!file.name.toLowerCase().endsWith(".zip")) { setSelectedModelFile(null); setAiReply("Model bundle ZIP select karein; is mein model-manifest.json aur checkpoint lazmi hain."); event.target.value = ""; return; }
+                if (file.size > 256 * 1024 * 1024) { setSelectedModelFile(null); setAiReply("ZIP bundle 256 MB se bari hai."); event.target.value = ""; return; }
                 setSelectedModelFile(file);
-                setAiReply("Model file select ho gayi: " + file.name + " (" + (file.size / (1024 * 1024)).toFixed(2) + " MB). Yeh abhi sirf browser mein selected hai — engine mein install/load nahi hui.");
+                setAiReply("Model bundle select ho gaya. Ab Install & Verify dabayein; Local Engine isi device par chalna zaroori hai.");
               }} />
-              <button type="button" className="primary-btn" onClick={() => modelFileInputRef.current?.click()}><Download size={14}/> Select Model from Device</button>
-              <span className="muted" style={{minWidth:0,overflowWrap:"anywhere"}}>{selectedModelFile ? selectedModelFile.name + " · " + (selectedModelFile.size / (1024 * 1024)).toFixed(2) + " MB" : "Choose .pt / .pth / .bin / .safetensors / .gguf from your phone files"}</span>
-              {selectedModelFile && <button type="button" className="subtle-btn" onClick={() => { setSelectedModelFile(null); if (modelFileInputRef.current) modelFileInputRef.current.value = ""; }}>Clear selection</button>}
-              <small style={{flexBasis:"100%",color:"var(--muted,#9ca3af)"}}>Note: Selection only — this website cannot install or run the model yet. The local engine needs a verified model-install endpoint and matching manifest.</small>
+              <button type="button" className="primary-btn" onClick={() => modelFileInputRef.current?.click()}><Download size={14}/> Select Model Bundle ZIP</button>
+              <span className="muted" style={{minWidth:0,overflowWrap:"anywhere"}}>{selectedModelFile ? selectedModelFile.name + " · " + (selectedModelFile.size / (1024 * 1024)).toFixed(2) + " MB" : "Phone files se model bundle ZIP select karein"}</span>
+              {selectedModelFile && <button type="button" className="primary-btn" disabled={busy || !engineUrl.trim()} onClick={() => void installSelectedModel()}>Install & Verify Model</button>}
+              {selectedModelFile && <button type="button" className="subtle-btn" onClick={() => { setSelectedModelFile(null); if (modelFileInputRef.current) modelFileInputRef.current.value = ""; }}>Clear</button>}
+              <small style={{flexBasis:"100%",color:"var(--muted,#9ca3af)"}}>ZIP mein model-manifest.json aur matching checkpoint hona chahiye. Install ke liye Local Engine isi device par run hona zaroori hai. Install ke baad Connect karein; prompts verified local model ko jayenge.</small>
             </div>
             <div className="prompt-controls"><label htmlFor="engine-url">Local engine</label><input id="engine-url" value={engineUrl} onChange={event => setEngineUrl(event.target.value)} aria-label="Local engine URL" placeholder="http://127.0.0.1:8000"/><button className="subtle-btn" onClick={() => void connectLocalEngine()}>Connect</button><span className="muted">{engineStatus?.owned_model.ready ? "Owned model checkpoint verified" : engineStatus ? "Engine connected · supported Deep tools ready; general model checkpoint not installed" : "Engine not connected"}</span><label htmlFor="target-select">Platform</label><select id="target-select" value="auto" disabled><option value="auto">Auto detect · Web / Android / Flutter / iOS / Desktop / Games / Backend / SQLite</option></select><label htmlFor="reasoning-mode-select">Reasoning</label><select id="reasoning-mode-select" value={reasoningMode} onChange={event => setReasoningMode(event.target.value as "fast" | "deep")}><option value="deep">Deep · supported solvers + 2-pass review</option><option value="fast">Fast · greedy</option></select><label htmlFor="mode-select">Mode</label><select id="mode-select" value={mode} onChange={event => setMode(event.target.value as any)}><option value="create">New project</option><option value="modify">Manual edit</option></select></div>
             <div className="prompt-row"><textarea value={prompt} onChange={event => setPrompt(event.target.value)} placeholder="Misal: Create a complete Premium Notes Manager Website with search, categories, pinning and localStorage…" aria-label="Offline project prompt"/><div className="prompt-buttons"><button className="primary-btn" disabled={busy} onClick={generateProject}><Sparkles size={14}/>{busy ? copy.working : copy.build}</button><button className="subtle-btn" disabled={busy || !engineStatus?.engine_ready || (reasoningMode === "fast" && !engineStatus?.owned_model.ready) || prompt.trim().length < 3} onClick={() => void runOriginalModel()}>{reasoningMode === "deep" ? "Run Deep · 2-pass review" : "Run Fast model"}</button><button className="subtle-btn" disabled={busy || !engineStatus?.owned_model.ready || prompt.trim().length < 8} onClick={() => void generateProjectWithOriginalModel()}>Generate with original model</button><button className="subtle-btn" disabled={busy || prompt.trim().length < 8} onClick={analyzeCurrentPrompt}>Analyze prompt</button><button className="subtle-btn" disabled={!files.length} onClick={analyzeProject}>Analyze project</button><button className="subtle-btn" disabled={!files.length} onClick={validateProject}>Check files</button></div></div>
