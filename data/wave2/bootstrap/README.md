@@ -4,9 +4,9 @@
 **Split target:** 100,000 train + 10,000 validation + 10,000 test = 120,000 records.  
 **Source:** PiotrSty/code-search-net-mit, pinned revision `e7b0533`.  
 **Artifact:** `codesearchnet-mit-bootstrap-120k`  
-**GitHub Actions artifact ID:** `18221535422`  
-**Collection workflow run:** https://github.com/myrules3377/Website-/actions/runs/52702965387  
-**Artifact SHA-256:** `4ddb3ba62c17047bae480fe7fe6031927fa717cb042eb6b9fcc068ba309d24da`
+**Latest artifact ID:** `18221063101`  
+**Latest successful collection run:** https://github.com/myrules3377/Website-/actions/runs/52703396834  
+**Latest artifact SHA-256:** `c1353de5654294725cd3a2a86683a144fab1a75abf04ccb02019c13cf80cf8b3`
 
 ## How the project consumes it
 
