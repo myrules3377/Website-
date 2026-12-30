@@ -160,6 +160,10 @@ def main() -> int:
                         help="Maximum BPE merges when --tokenizer-type=bpe.")
     parser.add_argument("--position-encoding", choices=["rope", "learned_absolute"], default="rope",
                         help="RoPE is the default scalable positional method; learned_absolute is for legacy checkpoint compatibility.")
+    parser.add_argument("--kv-heads", type=int, default=None,
+                        help="Grouped-query attention K/V heads; defaults to full multi-head attention.")
+    parser.add_argument("--normalization", choices=["pre_layer_norm", "rms_norm"], default="pre_layer_norm")
+    parser.add_argument("--feed-forward-type", choices=["gelu", "swiglu"], default="gelu")
     parser.add_argument("--dataset-source", required=True, help="Human-readable provenance/licence note")
     args = parser.parse_args()
     if min(args.steps, args.batch_size, args.context, args.width, args.layers, args.heads, args.gradient_accumulation_steps) <= 0:
@@ -186,6 +190,9 @@ def main() -> int:
         vocab_size=tokenizer.vocab_size, context_length=args.context,
         width=args.width, layers=args.layers, heads=args.heads,
         position_encoding=args.position_encoding,
+        kv_heads=args.heads if args.kv_heads is None else args.kv_heads,
+        normalization=args.normalization,
+        feed_forward_type=args.feed_forward_type,
     ).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate)
     training_data_sha256 = file_sha256(args.data)
