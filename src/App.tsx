@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useState, type ChangeEvent } from "
 import { strToU8, zipSync } from "fflate";
 import { generateWithBrowserModel, loadBrowserModel, type BrowserModel } from "./browserModelRuntime";
 import { generateBrowserWebsite } from "./browserGenerator";
+import { buildOwnModelTaskPrompt, createOwnModelOutputFile, isSafeProjectPath, validateProjectFiles } from "./ownModelWorkflow";
 import { Activity, ChevronDown, ChevronRight, Code2, Crown, Download, FileCode2, Folder, Globe2, Menu, Plus, Save, Smartphone, Sparkles, X } from "lucide-react";
 import { resolveCapabilities } from "./capabilityRegistry";
 import { diagnoseProject } from "./projectDiagnostics";
@@ -116,7 +117,7 @@ export default function App() {
     const raw = window.prompt("New file path (example: src/new.js)");
     if (!raw?.trim()) return;
     const path = raw.trim().replace(/^\/+/, "");
-    if (files.some(file => file.path === path) || path.split("/").some(part => !part || part === "." || part === "..")) { setAiReply("File path invalid hai ya pehle se mojood hai."); return; }
+    if (!isSafeProjectPath(path) || files.some(file => file.path === path)) { setAiReply("File path invalid hai ya pehle se mojood hai."); return; }
     const file = { name: path.split("/").pop()!, path, language: languageFor(path), content: "" };
     setFiles(old => [...old, file]); setActivePath(path); setCode("");
   }
@@ -129,7 +130,7 @@ export default function App() {
     try {
       const loaded = await loadBrowserModel(file);
       setBrowserModel(loaded);
-      setModelStatus(loaded.manifest.model_name + " · " + loaded.manifest.architecture + " · SHA-256 verified");
+      setModelStatus("Verified for local inference · " + loaded.manifest.model_name + " · " + loaded.manifest.architecture + " · SHA-256 passed · quality not certified");
       setAiReply("Apna model offline browser runtime mein load ho gaya. Generation ab isi model ke weights se hogi; quality checkpoint ki training par depend karti hai.");
     } catch (error) {
       setBrowserModel(null);
@@ -143,13 +144,15 @@ export default function App() {
     setModelBusy(true);
     setAiReply("Apna local model prompt process kar raha hai…");
     try {
-      const result = await generateWithBrowserModel(browserModel, prompt.trim(), modelTokens);
+      const currentFiles = files.map(file => file.path === activePath ? { ...file, content: code } : file);
+      const modelPrompt = buildOwnModelTaskPrompt({ task: prompt.trim(), projectName: project, mode, files: currentFiles, activePath });
+      const result = await generateWithBrowserModel(browserModel, modelPrompt, modelTokens);
       const output = result.text || "(Model ne EOS token return kiya; koi text output nahi aaya.)";
-      const outputFile = { name: "model-output.md", path: "model-output.md", language: "markdown", content: "# Own model output\n\n" + output + "\n" };
+      const outputFile = { ...createOwnModelOutputFile(output), name: "model-output.md", language: "markdown" };
       setFiles(old => [...old.filter(file => file.path !== outputFile.path), outputFile]);
       setActivePath(outputFile.path); setCode(outputFile.content); setMode("modify");
       setChatMessages(old => [...old, { role: "user", text: prompt.trim() }, { role: "assistant", text: output }]);
-      setAiReply("Own-model inference complete · " + result.generatedTokens + " tokens · " + result.elapsedMs + " ms · " + result.tokensPerSecond + " tokens/sec. Output model-output.md mein save kar diya. Ye raw model output hai, verified code nahi.");
+      setAiReply("Own-model project task complete · " + result.generatedTokens + " tokens · " + result.elapsedMs + " ms · " + result.tokensPerSecond + " tokens/sec. Selected file context was included. Draft model-output.md mein alag save hai; source file automatically change nahi hui. Raw output ko review karein; code quality certified nahi.");
     } catch (error) {
       setAiReply(error instanceof Error ? error.message : "Local model inference fail ho gaya.");
     } finally { setModelBusy(false); }
@@ -212,6 +215,7 @@ export default function App() {
   function exportProject() {
     if (!files.length) { setAiReply("Export karne ke liye pehle project banayein."); return; }
     const current = files.map(file => file.path === activePath ? { ...file, content: code } : file);
+    try { validateProjectFiles(current); } catch (error) { setAiReply(error instanceof Error ? error.message : "Project ZIP validation failed."); return; }
     const archive = zipSync(Object.fromEntries(current.map(file => [file.path, strToU8(file.content)])));
     const blob = new Blob([archive], { type: "application/zip" });
     const url = URL.createObjectURL(blob); const link = document.createElement("a");
@@ -267,7 +271,7 @@ export default function App() {
           {preview && <section className="preview-pane"><div className="pane-label"><span><Globe2 size={13}/>Live preview</span></div><iframe title="Project preview" sandbox="allow-scripts" srcDoc={previewDoc}/></section>}
         </div>
         <section className="bottom-panel"><div className="panel-title"><Code2 size={15}/> {copy.workbench}<span className="muted">· Browser-only offline tools</span><span className="tab-fill"/><span className="local-pill">NO SERVER · NO HTTP · OFFLINE</span></div>
-          <div className="assistant-panel"><div className="assistant-head"><div className="ai-icon"><Sparkles size={17}/></div><div><strong>Apna project idea yahan likhein</strong><small>Supported Web templates browser mein generate hote hain. Ye trained AI model nahi; aapki files isi device par rehti hain.</small></div></div>
+          <div className="assistant-panel"><div className="assistant-head"><div className="ai-icon"><Sparkles size={17}/></div><div><strong>Apna project idea yahan likhein</strong><small>Apna verified model selected file context ke saath task draft karega. Output alag file mein aayega; source tab tak nahi badlega jab tak aap review karke khud apply na karein.</small></div></div>
             <div className="conversation-feed" aria-live="polite">{chatMessages.map((message,index)=><div className={"chat-message "+message.role} key={index}><strong>{message.role === "user" ? "You" : "Code Studio"}</strong><p>{message.text}</p></div>)}<div className="chat-message assistant"><strong>Code Studio</strong><p>{aiReply}</p></div></div>
             <div className="prompt-controls own-model-controls">
               <label htmlFor="own-model-file">Own model ZIP</label>
@@ -277,11 +281,11 @@ export default function App() {
               <select id="model-token-limit" value={modelTokens} onChange={event => setModelTokens(Number(event.target.value))} disabled={modelBusy}>
                 <option value={16}>16</option><option value={32}>32</option><option value={64}>64</option>
               </select>
-              <button className="subtle-btn" onClick={generateWithOwnModel} disabled={!browserModel || modelBusy || !prompt.trim()}>{modelBusy ? "Model running…" : "Generate with my model"}</button>
+              <button className="subtle-btn" onClick={generateWithOwnModel} disabled={!browserModel || modelBusy || !prompt.trim()}>{modelBusy ? "Model running…" : "Run task on my model"}</button>
             </div>
             <div className="prompt-controls"><label htmlFor="target-select">Platform</label><select id="target-select" value="web" disabled><option value="web">Web · Browser-only</option></select><label htmlFor="mode-select">Mode</label><select id="mode-select" value={mode} onChange={event => setMode(event.target.value as any)}><option value="create">New project</option><option value="modify">Manual edit</option></select></div>
             <div className="prompt-row"><textarea value={prompt} onChange={event => setPrompt(event.target.value)} placeholder="Misal: Create a complete Premium Notes Manager Website with search, categories, pinning and localStorage…" aria-label="Offline project prompt"/><div className="prompt-buttons"><button className="primary-btn" disabled={busy} onClick={generateProject}><Sparkles size={14}/>{busy ? copy.working : copy.build}</button><button className="subtle-btn" disabled={busy || prompt.trim().length < 8} onClick={analyzeCurrentPrompt}>Analyze prompt</button><button className="subtle-btn" disabled={!files.length} onClick={analyzeProject}>Analyze project</button><button className="subtle-btn" disabled={!files.length} onClick={validateProject}>Check files</button></div></div>
-            <details className="context-details"><summary>Offline mode & capability status</summary><p>Is build mein koi local HTTP engine, API endpoint, server connection ya model installer nahi hai. Website templates browser ke andar generate hote hain. Ye general-purpose AI code generation nahi hai. Pehli visit ke baad service worker app shell cache kar sakta hai.</p><ul>{capabilityList.map(item => <li key={item.id}><strong>{item.label}:</strong> {item.level} — {item.evidence}</li>)}</ul></details>
+            <details className="context-details"><summary>Offline mode & capability status</summary><p>Is build mein koi local HTTP engine, API endpoint, server connection ya model installer nahi hai. Own-model inference browser mein local CPU par chalta hai. ZIP import ke baad generation ke liye server ya online AI API nahi chahiye. Model output raw draft hai, quality-certified code nahi. Pehli visit ke baad service worker app shell cache kar sakta hai.</p><ul>{capabilityList.map(item => <li key={item.id}><strong>{item.label}:</strong> {item.level} — {item.evidence}</li>)}</ul></details>
           </div>
         </section>
       </main>
