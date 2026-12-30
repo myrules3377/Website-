@@ -57,7 +57,7 @@ def test_expected_markers_must_appear_in_generated_completion_not_prompt():
 
 def test_exact_reasoning_answer_is_extracted_and_normalized():
     from own_model.benchmark import extract_final_answer, score_output
-    completion = "Reasoning summary: 12 plus 8 equals 20.\\nFinal answer: 20."
+    completion = "Reasoning summary: 12 plus 8 equals 20.\nFinal answer: 20."
     assert extract_final_answer(completion) == "20."
     result = score_output("text", completion, generated_text=completion, expected_answer="20")
     assert result["expected_answer_passed"] is True
@@ -67,7 +67,7 @@ def test_exact_reasoning_answer_is_extracted_and_normalized():
 def test_exact_reasoning_answer_cannot_be_satisfied_by_prompt_text():
     from own_model.benchmark import score_output
     result = score_output(
-        "text", "Question asks for 42.\\nFinal answer: 41",
+        "text", "Question asks for 42.\nFinal answer: 41",
         generated_text="Final answer: 41", expected_answer="42",
     )
     assert result["expected_answer_passed"] is False
