@@ -3,7 +3,7 @@ from own_model.coding_curriculum import records
 
 def test_generated_curriculum_is_diverse_unique_and_provenance_labelled():
     rows = list(records())
-    assert len(rows) == 666
+    assert len(rows) == 682
     assert {row["language"] for row in rows} == {"python", "javascript", "html", "css"}
     assert len({row["text"] for row in rows}) == len(rows)
     assert all(row["source"] and row["license"] for row in rows)
@@ -62,3 +62,13 @@ def test_css_numeric_curriculum_teaches_requested_padding_values():
     for row in rows:
         requested = row["prompt"].split("with ", 1)[1].split("px", 1)[0]
         assert f"padding: {requested}px;" in row["text"]
+
+
+def test_javascript_greeting_curriculum_has_valid_complete_variants():
+    rows = [row for row in records() if row["language"] == "javascript" and "formatGreeting" in row["text"]]
+    assert len(rows) == 36
+    for row in rows:
+        assert row["text"].startswith(row["prompt"])
+        assert 'function formatGreeting(name)' in row["text"]
+        assert row["text"].count('function formatGreeting(name)') == 1
+        assert row["text"].rstrip().endswith("}")
