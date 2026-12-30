@@ -87,6 +87,7 @@ jobs:
         env:
           PYTHONPATH: engine
         run: |
+          python -m own_model.wave2.contamination --train data/wave2/train.jsonl --eval data/wave2/validation.jsonl --output wave2-validation-contamination.json
           python -m own_model.wave2.contamination --train data/wave2/train.jsonl --eval data/wave2/test.jsonl --output wave2-contamination.json
       - name: Verify per-source quotas and zero unclassified drops
         run: |
@@ -97,8 +98,10 @@ jobs:
           r=json.loads(Path('data/wave2/ingest-report.json').read_text())
           assert r['accepted']>=100000
           assert r['target_100k_met'] is True
+          quotas=json.loads(Path('engine/own_model/wave2/source_quotas.json').read_text())['source_quotas']
           assert len(r['accepted_by_source'])==25
-          assert all(v>0 for v in r['accepted_by_source'].values())
+          assert set(r['accepted_by_source'])==set(quotas)
+          assert all(r['accepted_by_source'][k]>=v for k,v in quotas.items()), 'Per-source quota underflow'
           assert sum(r['drop_reasons'].values())>=0
           print('SOURCE_QUOTAS_OK',r['accepted_by_source'])
           PY
