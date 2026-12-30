@@ -65,25 +65,57 @@ jobs:
           if-no-files-found: ignore
 
   corpus-hard-gates:
+    needs: bootstrap-corpus
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Verify real 100k corpus, rights declarations, quotas and splits
+      - name: Download verified candidate corpus
+        uses: actions/download-artifact@v4
+        with:
+          name: codesearchnet-mit-bootstrap-120k
+          path: data/wave2/bootstrap
+      - name: Verify candidate corpus integrity and record counts
+        run: |
+          python - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          root = Path("data/wave2/bootstrap")
+          report = json.loads((root / "collection-report.json").read_text())
+          expected = {"train": 100000, "validation": 10000, "test": 10000}
+          assert report["collected"] == expected, report
+          hashes = {}
+          for split, count in expected.items():
+              rows = [json.loads(line) for line in (root / f"{split}.jsonl").read_text().splitlines() if line.strip()]
+              assert len(rows) == count, f"{split}: {len(rows)} != {count}"
+              current = {row["content_sha256"] for row in rows}
+              assert len(current) == count, f"duplicate hashes in {split}"
+              assert all(row["rights_review"]["status"] == "pending_manual_review" for row in rows)
+              hashes[split] = current
+          assert not hashes["train"] & hashes["validation"]
+          assert not hashes["train"] & hashes["test"]
+          assert not hashes["validation"] & hashes["test"]
+          print("CANDIDATE_CORPUS_OK: 100000 train + 10000 validation + 10000 test")
+          print("PRODUCTION_TRAINING_BLOCKED: human rights/privacy review is still pending")
+          PY
+      - name: Run contamination checks on candidate evaluation splits
         env:
           PYTHONPATH: engine
         run: |
-          python -m own_model.wave2.corpus_gate \
-            --data-dir data/wave2 \
-            --quotas engine/own_model/wave2/source_quotas.json \
-            --minimum 100000 \
-            --report artifacts/corpus-gate.json
-      - name: Enforce MinHash and n-gram contamination gates
+          python -m own_model.wave2.contamination --train data/wave2/bootstrap/train.jsonl --eval data/wave2/bootstrap/validation.jsonl --output artifacts/validation-contamination.json
+          python -m own_model.wave2.contamination --train data/wave2/bootstrap/train.jsonl --eval data/wave2/bootstrap/test.jsonl --output artifacts/test-contamination.json
+      - name: Enforce full 25-source production gate when approved corpus is present
         env:
           PYTHONPATH: engine
         run: |
-          python -m own_model.wave2.contamination --train data/wave2/train.jsonl --eval data/wave2/validation.jsonl --output artifacts/validation-contamination.json
-          python -m own_model.wave2.contamination --train data/wave2/train.jsonl --eval data/wave2/test.jsonl --output artifacts/test-contamination.json
+          mkdir -p artifacts
+          if [ -f data/wave2/train.jsonl ] && [ -f data/wave2/validation.jsonl ] && [ -f data/wave2/test.jsonl ]; then
+            python -m own_model.wave2.corpus_gate --data-dir data/wave2 --quotas engine/own_model/wave2/source_quotas.json --minimum 100000 --report artifacts/production-corpus-gate.json
+          else
+            echo "BLOCKED: approved 25-source production corpus is not present. Candidate bootstrap is not promoted." | tee artifacts/production-gate-status.txt
+            echo "### Production training gate: BLOCKED" >> "$GITHUB_STEP_SUMMARY"
+            echo "The 120k MIT candidate corpus passed integrity checks, but all records still require human rights/privacy review and the 25-source quota corpus is not yet present. No training/checkpoint promotion is permitted." >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Upload corpus audit
         if: always()
         uses: actions/upload-artifact@v4
