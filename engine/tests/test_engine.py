@@ -331,6 +331,9 @@ def test_owned_model_generate_uses_verified_inference_module(monkeypatch, tmp_pa
 
     fake_module.load_owned_model = fake_load
     fake_module.generate_text = fake_generate
+    fake_module.generate_deliberate_answer = lambda model, tokenizer, prompt, **kwargs: {
+        "output": prompt + " reviewed", "reasoning_passes": 2, "draft_kept_private": True
+    }
     monkeypatch.setitem(sys.modules, "own_model.inference", fake_module)
     monkeypatch.setattr(main, "MODEL_HOME", tmp_path / "model")
     response = client.post("/own-model/generate", json={
@@ -338,6 +341,7 @@ def test_owned_model_generate_uses_verified_inference_module(monkeypatch, tmp_pa
         "max_new_tokens": 16,
         "temperature": 0.7,
         "top_k": 20,
+        "reasoning_mode": "fast",
     })
     assert response.status_code == 200
     data = response.json()
@@ -345,7 +349,9 @@ def test_owned_model_generate_uses_verified_inference_module(monkeypatch, tmp_pa
     assert data["training_steps"] == 12
     assert data["output"].endswith(" generated")
     assert calls["device"] == "cpu"
-    assert calls["kwargs"] == {"max_new_tokens": 16, "temperature": 0.7, "top_k": 20}
+    assert data["reasoning_mode"] == "fast"
+    assert data["reasoning_passes"] == 1
+    assert calls["kwargs"] == {"max_new_tokens": 16, "temperature": 1.0, "top_k": 1, "do_sample": False}
 
 
 def test_owned_model_generate_returns_clear_error_without_checkpoint(monkeypatch):
@@ -360,8 +366,9 @@ def test_owned_model_generate_returns_clear_error_without_checkpoint(monkeypatch
 
     fake_module.load_owned_model = missing_model
     fake_module.generate_text = lambda *args, **kwargs: "unreachable"
+    fake_module.generate_deliberate_answer = lambda *args, **kwargs: {"output": "unreachable", "reasoning_passes": 2}
     monkeypatch.setitem(sys.modules, "own_model.inference", fake_module)
-    response = client.post("/own-model/generate", json={"prompt": "hello"})
+    response = client.post("/own-model/generate", json={"prompt": "hello", "reasoning_mode": "fast"})
     assert response.status_code == 503
     assert "No owned-model checkpoint is installed" in response.json()["detail"]
 
@@ -520,3 +527,30 @@ def test_owned_model_generate_request_defaults_to_deep_reasoning_and_allows_fast
     assert deep.reasoning_mode == "deep"
     assert fast.reasoning_mode == "fast"
     assert deep.max_new_tokens >= 16
+
+
+def test_owned_model_generate_routes_deep_mode_to_reviewed_response(monkeypatch, tmp_path):
+    import sys
+    import types
+    import app.main as main
+
+    fake_module = types.ModuleType("own_model.inference")
+    fake_module.load_owned_model = lambda *args, **kwargs: (
+        object(), object(), {"model_name": "Deep test", "architecture": "v3", "training": {"steps": 30}}
+    )
+    fake_module.generate_text = lambda *args, **kwargs: "wrong route"
+    fake_module.generate_deliberate_answer = lambda model, tokenizer, prompt, **kwargs: {
+        "output": "Reviewed answer", "reasoning_passes": 2, "draft_kept_private": True
+    }
+    monkeypatch.setitem(sys.modules, "own_model.inference", fake_module)
+    monkeypatch.setattr(main, "MODEL_HOME", tmp_path / "deep-model")
+    response = client.post("/own-model/generate", json={
+        "prompt": "Solve a multi-step reasoning problem.",
+        "reasoning_mode": "deep",
+        "max_new_tokens": 64,
+    })
+    assert response.status_code == 200
+    data = response.json()
+    assert data["output"] == "Reviewed answer"
+    assert data["reasoning_mode"] == "deep"
+    assert data["reasoning_passes"] == 2
