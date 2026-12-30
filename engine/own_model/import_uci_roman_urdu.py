@@ -55,6 +55,8 @@ def import_dataset(input_path: Path, output_path: Path, *, dataset: str,
 
     raw = input_path.read_bytes()
     reader = csv.reader(io.StringIO(raw.decode("utf-8-sig"), newline=""), delimiter=delimiter)
+    if has_header:
+        next(reader, None)
     grouped: dict[str, list[dict]] = defaultdict(list)
     seen: dict[str, str] = {}
     malformed = duplicate = conflicts = 0
@@ -137,6 +139,7 @@ def import_dataset(input_path: Path, output_path: Path, *, dataset: str,
         "text_column": text_column,
         "label_column": label_column,
         "delimiter": delimiter,
+        "has_header": has_header,
         "note": "CC BY 4.0 sentiment-domain data only; not general reasoning or coding instruction. Preserve creator attribution and licence.",
     }
 
