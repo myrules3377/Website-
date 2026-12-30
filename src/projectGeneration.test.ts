@@ -61,12 +61,12 @@ describe("Phase 6 structured project generation", () => {
   });
 
   it("rejects repeated filler and unfinished markers in long-code output", async () => {
-    const repeated = Array.from({ length: 5002 }, () => "const filler = true;").join("\\n");
+    const repeated = Array.from({ length: 5002 }, () => "const filler = true;").join("\n");
     await expect(generateProjectInChunks("Generate a substantial module", async () =>
       json({ path: "src/filler.js", action: "create", content: repeated, done: true }),
     { mode: "long-code", maxChunks: 1 })).rejects.toThrow("repeated lines");
 
-    const unfinished = Array.from({ length: 5001 }, (_, index) => "const value" + index + " = " + index + ";").join("\\n") + "\\n// TODO: finish";
+    const unfinished = Array.from({ length: 5001 }, (_, index) => "const value" + index + " = " + index + ";").join("\n") + "\\n// TODO: finish";
     await expect(generateProjectInChunks("Generate a substantial module", async () =>
       json({ path: "src/unfinished.js", action: "create", content: unfinished, done: true }),
     { mode: "long-code", maxChunks: 1 })).rejects.toThrow("placeholder markers");
