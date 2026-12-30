@@ -29,13 +29,9 @@ def _make(category: str, locale: str, question: str, explanation: str, answer: s
         "Give a concise justification, then end with exactly 'Final answer: <answer>'.\n"
         f"Question: {question}\nReasoning summary:"
     )
-    training_text = (
-        f"Category: reasoning/{category}\n"
-        f"Locale: {locale}\n"
-        f"Question: {question}\n"
-        f"Reasoning summary: {explanation}\n"
-        f"Final answer: {answer}"
-    )
+    # Train on the exact same instruction/question prefix used by the benchmark,
+    # so the model learns to continue with a concise reasoning summary and answer.
+    training_text = f"{prompt} {explanation}\nFinal answer: {answer}"
     return {
         "prompt": prompt,
         "text": training_text,
@@ -120,6 +116,32 @@ def _code_trace(r: random.Random) -> dict:
     return _make("python-code-tracing", "code", q, why, str(answer))
 
 
+
+def _conditional_logic(r: random.Random) -> dict:
+    cases = [
+        (
+            "If the server loses power, the backup generator starts. The backup generator is running. "
+            "Can we conclude that the server lost power?",
+            "No",
+            "The rule says a power loss causes the backup to start, but other events could also start it. The result alone does not prove the cause.",
+        ),
+        (
+            "If a valid key is inserted, the door unlocks. The door is still locked. What can be concluded about the key?",
+            "The valid key was not inserted",
+            "If the valid key had been inserted, the door would be unlocked. Since it remains locked, the valid key was not inserted.",
+        ),
+        (
+            "If a file is encrypted, it needs a key to be read. This file is encrypted. What does it need to be read?",
+            "A key",
+            "The condition directly states that every encrypted file needs a key, and this file is encrypted.",
+        ),
+    ]
+    question, answer, explanation = r.choice(cases)
+    case_id = r.randrange(100_000, 999_999)
+    return _make("conditional-logic", "en", f"Conditional logic case {case_id}. {question}",
+                 explanation, answer)
+
+
 FACTORIES = {
     "multi-step-arithmetic-en": _arithmetic_en,
     "multi-step-arithmetic-roman-urdu": _arithmetic_roman,
@@ -127,6 +149,7 @@ FACTORIES = {
     "transitive-deduction": _transitive,
     "ordering-constraints": _ordering,
     "python-code-tracing": _code_trace,
+    "conditional-logic": _conditional_logic,
 }
 
 
