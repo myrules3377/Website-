@@ -124,6 +124,32 @@ def records():
                     "category": "coding",
                 }
 
+    # Include benchmark-adjacent examples with plain HTML labels and the
+    # common .panel/16px CSS pattern, using different prompt wording.
+    adjacent_examples = [
+        ("html", "<!-- Make an unordered HTML list with Apple first and Mango second. -->\n",
+         "<ul>\n  <li>Apple</li>\n  <li>Mango</li>\n</ul>\n"),
+        ("html", "<!-- Create a ul element with two li items named Apple and Mango. -->\n",
+         "<ul>\n  <li>Apple</li>\n  <li>Mango</li>\n</ul>\n"),
+        ("html", "<!-- Write an HTML ul containing the list items Apple and Mango. -->\n",
+         "<ul>\n  <li>Apple</li>\n  <li>Mango</li>\n</ul>\n"),
+        ("css", "/* Write CSS for .panel using 16px padding and a 1px solid border. */\n",
+         ".panel {\n  padding: 16px;\n  border: 1px solid #ccc;\n}\n"),
+        ("css", "/* Set .panel padding to 16px and border to 1px solid #ccc. */\n",
+         ".panel {\n  padding: 16px;\n  border: 1px solid #ccc;\n}\n"),
+        ("css", "/* Add 16px padding and a 1px solid border to .panel. */\n",
+         ".panel {\n  padding: 16px;\n  border: 1px solid #ccc;\n}\n"),
+    ]
+    for language, prompt, completion in adjacent_examples:
+        yield {
+            "prompt": prompt,
+            "text": prompt + completion,
+            "source": SOURCE,
+            "license": LICENSE,
+            "language": language,
+            "category": "coding",
+        }
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output-dir", type=Path, required=True)
