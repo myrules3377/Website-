@@ -79,8 +79,8 @@ def test_import_skips_declared_header(tmp_path):
 def test_import_normalizes_documented_uci_458_label_typo_and_masks_phone_numbers(tmp_path):
     source = tmp_path / "known-variants.csv"
     source.write_text(
-        '"film achi hai contact 03001234567",Neative\\n'
-        '"service buri hai phone +92 300 1234567",Negative\\n',
+        '"film achi hai contact 03001234567",Neative\n'
+        '"service buri hai phone +92 300 1234567",Negative\n',
         encoding="utf-8",
     )
     output = tmp_path / "normalized.jsonl"
@@ -96,8 +96,8 @@ def test_import_normalizes_documented_uci_458_label_typo_and_masks_phone_numbers
 def test_rusad_file_column_order_matches_official_label_tab_review_layout(tmp_path):
     source = tmp_path / "Dataset 11000 Reviews.tsv"
     source.write_text(
-        "pos\\tbohat acha hai\\n"
-        "neg\\tbilkul acha nahi\\n",
+        "pos\tbohat acha hai\n"
+        "neg\tbilkul acha nahi\n",
         encoding="utf-8",
     )
     output = tmp_path / "rusad.jsonl"
