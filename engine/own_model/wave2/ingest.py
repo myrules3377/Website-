@@ -27,7 +27,7 @@ def ingest(paths, quotas, allowed_licenses, report_path):
             if not isinstance(review,dict) or review.get("status")!="approved" or not review.get("review_reference") or not review.get("reviewed_at"): dropped["rights_review_missing_or_pending"]+=1; continue
             if not isinstance(safety,dict) or safety.get("secrets_scrubbed") is not True or safety.get("pii_reviewed") is not True: dropped["secret_or_pii_review_incomplete"]+=1; continue
             if not row["source_url"].startswith("https://") or not row["rights_evidence_url"].startswith("https://"): dropped["invalid_provenance_url"]+=1; continue
-            if not all(isinstance(row[k],str) and row[k].strip() for k in REQUIRED): dropped["empty_required_field"]+=1; continue
+            if not all(isinstance(row[k],str) and row[k].strip() for k in ("source_id","source_url","revision","license","attribution","text","rights_evidence_url")): dropped["empty_required_field"]+=1; continue
             text=row["text"]
             if len(text.encode("utf-8"))>200_000: dropped["record_too_large"]+=1; continue
             if any(p.search(text) for p in SECRET): dropped["secret_or_credential"]+=1; continue
