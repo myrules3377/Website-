@@ -47,7 +47,7 @@ def test_reasoning_tool_benchmark_reports_exact_heldout_coverage(tmp_path):
     from own_model.reasoning_curriculum import build_corpus
     from own_model.benchmark_reasoning_tools import evaluate_tasks, load_tasks
     output = tmp_path / "reasoning"
-    build_corpus(output, per_category=10, seed=20261231)
+    build_corpus(output, per_category=100, seed=20261231)
     report = evaluate_tasks(load_tasks(output / "reasoning-benchmark.jsonl"))
     assert report["task_count"] == 70
     assert report["supported"] == 70
