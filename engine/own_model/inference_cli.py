@@ -13,10 +13,11 @@ def run(model_dir: Path, prompt: str, *, max_new_tokens: int = 8, device: str = 
     if audit.get("status") != "passed":
         raise ValueError("Checkpoint audit failed: " + "; ".join(audit.get("errors", [])))
     model, tokenizer, manifest = load_owned_model(model_dir, device=device)
-    text = generate_text(
+    generation = generate_text(
         model, tokenizer, prompt, max_new_tokens=max_new_tokens,
-        temperature=1.0, top_k=1, do_sample=False,
+        temperature=1.0, top_k=1, do_sample=False, return_stats=True,
     )
+    text = generation["text"]
     generated = text[len(prompt):] if text.startswith(prompt) else text
     return {
         "status": "ok",
@@ -26,7 +27,7 @@ def run(model_dir: Path, prompt: str, *, max_new_tokens: int = 8, device: str = 
         "prompt": prompt,
         "output": text,
         "generated_text": generated,
-        "generated_tokens": tokenizer.count_tokens(generated, add_special_tokens=False),
+        "generated_tokens": generation["generated_tokens"],
         "max_new_tokens": max_new_tokens,
         "device": device,
         "checkpoint_audit": audit["status"],
