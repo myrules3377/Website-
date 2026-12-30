@@ -74,7 +74,7 @@ jobs:
           combined = Path('artifacts/combined-curriculum')
           combined.mkdir(parents=True, exist_ok=True)
           report = json.loads((reasoning / 'reasoning-corpus-report.json').read_text())
-          assert report['total'] == 600
+          assert report['total'] == 700
           all_counts = {}
           seen = set()
           for split in ('train', 'validation', 'test'):
@@ -94,9 +94,9 @@ jobs:
                   encoding='utf-8',
               )
               all_counts[split] = len(rows)
-          assert all_counts['train'] >= 750
-          assert all_counts['validation'] >= 90
-          assert all_counts['test'] >= 100
+          assert all_counts['train'] >= 850
+          assert all_counts['validation'] >= 100
+          assert all_counts['test'] >= 110
           (combined / 'combined-report.json').write_text(json.dumps({'split_counts': all_counts, 'reasoning_records': report['total']}, indent=2))
           print('REASONING_CURRICULUM_READY', all_counts)
           PY
@@ -192,7 +192,7 @@ jobs:
           from pathlib import Path
           for name in ("curriculum-model-pass-1", "curriculum-model-pass-2"):
               report = json.loads((Path("artifacts") / name / "deep-reasoning-benchmark.json").read_text())
-              assert report["exact_answer_tasks"] == 60
+              assert report["exact_answer_tasks"] == 70
               print(name, "exact answers:", report["exact_answer_passed"], "/", report["exact_answer_tasks"], "pass rate:", report["pass_rate"])
           PY
       - name: Upload curriculum reports and checkpoints
