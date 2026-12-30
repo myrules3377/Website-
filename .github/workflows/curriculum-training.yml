@@ -159,24 +159,34 @@ jobs:
                       seen.add(text)
                       assert item.get('source') and item.get('license')
                       rows.append(item)
+                      locale = item.get('locale')
+                      language = item.get('language')
+                      if language == 'roman-urdu' or locale == 'roman-ur':
+                          language_counts['roman-urdu'] += 1
+                      elif language == 'programming-code' or locale == 'code':
+                          language_counts['programming-code'] += 1
+                      elif language == 'urdu-script' or locale == 'ur' or any(
+                          0x0600 <= ord(char) <= 0x077F for char in text
+                      ):
+                          language_counts['urdu-script'] += 1
               (combined / f'{split}.jsonl').write_text(
                   ''.join(json.dumps(row, ensure_ascii=False) + '\n' for row in rows),
                   encoding='utf-8',
               )
               all_counts[split] = len(rows)
-          assert all_counts['train'] >= 2500
-          assert all_counts['validation'] >= 300
-          assert all_counts['test'] >= 300
-          assert language_counts['roman-urdu'] >= 1000
-          assert language_counts['urdu-script'] >= 100
-          assert language_counts['programming-code'] >= 100
+          print('REASONING_CURRICULUM_READY', all_counts)
+          print('BALANCED_LANGUAGE_COVERAGE', language_counts)
+          assert all_counts['train'] >= 2500, f'Training split too small: {all_counts}'
+          assert all_counts['validation'] >= 300, f'Validation split too small: {all_counts}'
+          assert all_counts['test'] >= 300, f'Test split too small: {all_counts}'
+          assert language_counts['roman-urdu'] >= 1000, f'Roman Urdu coverage too small: {language_counts}'
+          assert language_counts['urdu-script'] >= 100, f'Urdu-script coverage too small: {language_counts}'
+          assert language_counts['programming-code'] >= 100, f'Code coverage too small: {language_counts}'
           (combined / 'combined-report.json').write_text(json.dumps({
               'split_counts': all_counts, 'reasoning_records': report['total'],
               'language_counts': language_counts,
               'licensed_roman_urdu_sources': ['UCI-458 CC-BY-4.0', 'UCI-854 CC-BY-4.0']
           }, indent=2))
-          print('REASONING_CURRICULUM_READY', all_counts)
-          print('BALANCED_LANGUAGE_COVERAGE', language_counts)
           PY
       - name: Benchmark deterministic reasoning tools on held-out examples
         run: |
