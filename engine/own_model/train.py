@@ -248,11 +248,11 @@ def main() -> int:
             parser.error("Legacy checkpoints without a tokenizer fingerprint can only resume with --tokenizer-type=byte.")
         model.load_state_dict(resumed["model_state"])
         optimizer.load_state_dict(resumed["optimizer_state"])
-        rng_restored = restore_rng_state(resumed.get("rng_state"), device)
+        rng_state_restored = restore_rng_state(resumed.get("rng_state"), device)
         starting_step = int(resumed.get("step", 0))
         if starting_step < 0:
             parser.error("Resume checkpoint contains an invalid step.")
-        print(f"Resuming from optimizer step {starting_step}; rng_state_restored={rng_restored}")
+        print(f"Resuming from optimizer step {starting_step}; rng_state_restored={rng_state_restored}")
     for step in range(starting_step + 1, starting_step + args.steps + 1):
         mean_loss = train_accumulated_step(
             model, optimizer, tokens, context=args.context,
