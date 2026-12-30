@@ -54,3 +54,12 @@ def test_learned_absolute_v1_mode_remains_available_for_old_checkpoints():
     logits, _ = model(torch.tensor([[1, 2, 3]]))
     assert logits.shape == (1, 3, 32)
     assert model.config["architecture"] == "small-causal-transformer-v1"
+
+
+def test_optional_dynamic_int8_cpu_quantization_preserves_forward_shape():
+    from own_model.inference import quantize_model_for_cpu
+    model = SmallCausalLM(vocab_size=32, context_length=16, width=32, layers=1, heads=2, dropout=0.0)
+    model.eval()
+    quantized = quantize_model_for_cpu(model)
+    logits, _ = quantized(torch.tensor([[1, 2, 3]]))
+    assert logits.shape == (1, 3, 32)
