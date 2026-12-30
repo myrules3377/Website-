@@ -202,7 +202,7 @@ jobs:
           with train_path.open('a', encoding='utf-8') as output:
               for _ in range(12):
                   for item in coding_train:
-                      output.write(json.dumps(item, ensure_ascii=False) + '\\n')
+                      output.write(json.dumps(item, ensure_ascii=False) + '\n')
           weighted_count = len(coding_train) * 12
           all_counts['train'] += weighted_count
           print('CODING_INSTRUCTION_OVERSAMPLING', len(coding_train), 'unique training examples x12 =', weighted_count)
