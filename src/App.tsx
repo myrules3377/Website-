@@ -44,7 +44,6 @@ export default function App() {
   }[uiLanguage];
   const active = files.find(file => file.path === activePath) || files[0];
   const capabilityList = resolveCapabilities(null);
-  const capabilitySummary = capabilityList.filter(item => item.level !== "unavailable").length;
   const groups = useMemo(() => files.reduce<Record<string, FileItem[]>>((acc, file) => { const group = file.path.includes("/") ? file.path.split("/")[0] : "root"; (acc[group] ??= []).push(file); return acc; }, {}), [files]);
 
   useEffect(() => {
