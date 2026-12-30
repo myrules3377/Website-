@@ -6,13 +6,13 @@ This folder contains the project-owned, from-scratch decoder-only Transformer. I
 
 - Versioned Transformer: legacy V1 learned-absolute checkpoints remain loadable; V2 adds RoPE; V3 adds RoPE + GQA + RMSNorm + SwiGLU.
 - Configurable context window (training CLI defaults to 512 tokens; model API defaults to 1024). RoPE is not tied to a fixed position-embedding table.
-- Pre-normalized residual blocks, tied token/output embeddings and PyTorch scaled-dot-product attention. GQA stores fewer K/V heads in its cache to reduce decode memory.
+- Pre-normalized residual blocks, tied token/output embeddings and PyTorch scaled-dot-product attention. GQA stores fewer K/V heads in its cache to reduce decode memory and uses native SDPA GQA when the installed PyTorch supports it, with a compatible fallback for older releases.
 - KV-cache for incremental generation, with a rolling context window to bound cache memory.
 - Lossless UTF-8 byte tokenizer and optional corpus-trained byte-level BPE tokenizer with merge-table serialization.
 - Checkpoint SHA-256 validation, optimizer-state resume, Python/CPU/CUDA RNG-state restoration, training-dataset and tokenizer fingerprints.
 - Training and held-out validation records require per-record `source` and `license` declarations.
 - A deterministic 7-category reasoning curriculum generator: multi-step arithmetic in English/Urdu/Roman Urdu, transitive deduction, conditional logic, ordering constraints and Python code tracing. Every generated benchmark task has an exact expected answer.
-- Two inference modes in the existing Studio: Fast greedy decoding and Deep reasoning. Deep first tries deterministic, auditable local solvers for the supported arithmetic, conditional-logic, transitive-deduction, ordering and restricted Python-tracing patterns. Unknown prompts fall back to two-pass model draft/review; the draft remains internal to the endpoint.
+- Two inference modes in the existing Studio: Fast greedy decoding and Deep reasoning. Deep first tries deterministic, auditable local solvers for the supported arithmetic expressions (English, Roman Urdu and Urdu prefixes), conditional-logic, transitive-deduction, ordering and restricted Python-tracing patterns. Unknown prompts fall back to two-pass model draft/review; the draft remains internal to the endpoint.
 - Held-out perplexity and exact-answer reasoning evaluation, multilingual/reasoning/code diagnostics, Python/JSON/JavaScript syntax checks (generated code is never executed), and a local latency/RAM profiler.
 - Optional dynamic INT8 quantization for CPU evaluation and profiling.
 
