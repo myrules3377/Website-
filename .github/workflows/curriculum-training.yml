@@ -113,7 +113,7 @@ jobs:
       - name: Combine programming and defensive cybersecurity curricula
         run: |
           cat engine/own_model/curriculum/multilingual_foundations.jsonl \
-              engine/own_model/curriculum/coding_instruction_pairs.jsonl \\
+              engine/own_model/curriculum/coding_instruction_pairs.jsonl \
               engine/own_model/curriculum/ethical_cybersecurity.jsonl \
               artifacts/uci/combined-roman-urdu.jsonl > /tmp/combined-curriculum.jsonl
           python - <<'PY'
