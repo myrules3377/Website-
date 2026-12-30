@@ -116,8 +116,8 @@ def _eval_arithmetic_node(node: ast.AST, *, depth: int = 0) -> Fraction:
 def _solve_sequential_word_problem(prompt: str) -> dict | None:
     """Solve a narrowly phrased add-then-scale-then-subtract word problem."""
     english = re.search(
-        r"Start at (\\d+), increase by (\\d+), (double|triple|multiply by (\\d+)) "
-        r"(?:the result|it), then (?:remove|subtract) (\\d+)",
+        r"Start at (\d+), increase by (\d+), (double|triple|multiply by (\d+)) "
+        r"(?:the result|it), then (?:remove|subtract) (\d+)",
         prompt, flags=re.IGNORECASE,
     )
     if english:
@@ -135,8 +135,8 @@ def _solve_sequential_word_problem(prompt: str) -> dict | None:
         )
 
     roman = re.search(
-        r"([A-Za-z]+) ke paas (\\d+) rupay thay, (\\d+) aur milay, "
-        r"phir (double|triple) kiye aur (\\d+) kharch kiye",
+        r"([A-Za-z]+) ke paas (\d+) rupay thay, (\d+) aur milay, "
+        r"phir (double|triple) kiye aur (\d+) kharch kiye",
         prompt, flags=re.IGNORECASE,
     )
     if roman:
