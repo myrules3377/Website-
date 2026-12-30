@@ -42,7 +42,7 @@ async function fixtureFile(options: { corruptHash?: boolean; architecture?: stri
     tokenizer: { type: "byte-bpe-v1", vocab_size: 259, pad_id: 0, bos_id: 1, eos_id: 2, merges: [] },
     training_origin: "random_initialization", weights_file: "weights.bin", weights_sha256: options.corruptHash ? "0".repeat(64) : weightsHash,
     weights_bytes: weights.length, tensors, aliases: { "lm_head.weight": "token_embedding.weight" },
-    limits: { context_length: 16, max_new_tokens_per_request: 64 },
+    limits: { context_length: 16, max_new_tokens_per_request: 256 },
   };
   const archive = zipSync({ "model-manifest.json": strToU8(JSON.stringify(manifest)), "weights.bin": weights });
   const blob = new Blob([archive as BlobPart]) as Blob & { name: string };
