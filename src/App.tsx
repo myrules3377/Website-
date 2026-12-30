@@ -180,17 +180,17 @@ export default function App() {
           mode: generationMode,
           initialFiles,
           maxNewTokens: modelTokens,
-          validateProject: generationMode === "multi-file" ? generated => {
+          validateProject: generated => {
             const diagnostics = diagnoseProject(generated);
-            const enoughFiles = generated.length >= 2;
+            const enoughFiles = generationMode !== "multi-file" || generated.length >= 2;
             return {
               passed: enoughFiles && diagnostics.length === 0,
               feedback: [
                 enoughFiles ? "" : "Project must contain at least two related files.",
                 ...diagnostics.map(item => item.file + ": " + item.message),
-              ].filter(Boolean).join("\n") || "No validation errors found.",
+              ].filter(Boolean).join("\n") || "No supported structural issues found.",
             };
-          } : undefined,
+          },
           onProgress: progress => setAiReply(
             "Phase 6 generation · calls " + progress.calls +
             " · files " + progress.files +
