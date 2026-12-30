@@ -95,7 +95,7 @@ def test_task_loader_accepts_exact_expected_answer(tmp_path):
 
 
 def test_python_compiler_rejects_duplicate_function_parameters():
-    invalid = "def clamp(value, low, low, high):\\n    return max(low, min(high, value))"
+    invalid = "def clamp(value, low, low, high):\n    return max(low, min(high, value))"
     result = score_output("python", invalid, ["def clamp", "return"])
     assert result["passed"] is False
     assert result["syntax_status"] == "failed"
