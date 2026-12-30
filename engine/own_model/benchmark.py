@@ -1,14 +1,13 @@
-"""Held-out code-generation benchmark. Generated source is parsed, never executed."""
+"""Held-out multilingual, reasoning and code diagnostics; generated code is parsed, never executed."""
 from __future__ import annotations
-
 import argparse
 import ast
 import json
 import shutil
 import subprocess
 import tempfile
+from collections import defaultdict
 from pathlib import Path
-
 
 
 def score_output(language: str, output: str, expected_contains: list[str] | None = None) -> dict:
@@ -22,15 +21,13 @@ def score_output(language: str, output: str, expected_contains: list[str] | None
             ast.parse(output)
             syntax_status = "passed"
         except SyntaxError as exc:
-            syntax_status = "failed"
-            syntax_error = f"line {exc.lineno}: {exc.msg}"
+            syntax_status, syntax_error = "failed", f"line {exc.lineno}: {exc.msg}"
     elif normalized == "json":
         try:
             json.loads(output)
             syntax_status = "passed"
         except json.JSONDecodeError as exc:
-            syntax_status = "failed"
-            syntax_error = f"line {exc.lineno}, column {exc.colno}"
+            syntax_status, syntax_error = "failed", f"line {exc.lineno}, column {exc.colno}"
     elif normalized in {"javascript", "js"}:
         node = shutil.which("node")
         if node:
@@ -51,11 +48,8 @@ def score_output(language: str, output: str, expected_contains: list[str] | None
             syntax_status = "skipped"
     passed = markers_ok and syntax_status not in {"failed", "skipped"}
     return {
-        "passed": passed,
-        "expected_markers_passed": markers_ok,
-        "syntax_status": syntax_status,
-        "syntax_error": syntax_error,
-        "executed": False,
+        "passed": passed, "expected_markers_passed": markers_ok,
+        "syntax_status": syntax_status, "syntax_error": syntax_error, "executed": False,
     }
 
 
@@ -70,11 +64,16 @@ def load_tasks(path: Path) -> list[dict]:
             raise ValueError(f"Invalid task JSON on line {line_number}.") from exc
         if not isinstance(item, dict) or not isinstance(item.get("prompt"), str) or not item["prompt"].strip():
             raise ValueError(f"Line {line_number} needs a non-empty prompt.")
-        language = item.get("language", "text")
-        markers = item.get("expected_contains", [])
-        if not isinstance(language, str) or not isinstance(markers, list) or not all(isinstance(x, str) for x in markers):
-            raise ValueError(f"Line {line_number} has invalid language or expected_contains.")
-        tasks.append({"prompt": item["prompt"], "language": language, "expected_contains": markers})
+        language, locale = item.get("language", "text"), item.get("locale", "unspecified")
+        category, markers = item.get("category", "coding"), item.get("expected_contains", [])
+        if not all(isinstance(x, str) and x.strip() for x in (language, locale, category)):
+            raise ValueError(f"Line {line_number} has invalid language, locale or category.")
+        if not isinstance(markers, list) or not all(isinstance(x, str) for x in markers):
+            raise ValueError(f"Line {line_number} has invalid expected_contains.")
+        tasks.append({
+            "prompt": item["prompt"], "language": language, "locale": locale,
+            "category": category, "expected_contains": markers,
+        })
     if not tasks:
         raise ValueError("Benchmark dataset contains no tasks.")
     return tasks
@@ -85,29 +84,39 @@ def run_benchmark(model_dir: Path, tasks_path: Path, *, device: str = "cpu", max
     model, tokenizer, manifest = load_owned_model(model_dir, device=device)
     tasks = load_tasks(tasks_path)
     results = []
+    category_counts: dict[str, dict[str, int]] = defaultdict(lambda: {"passed": 0, "failed": 0})
+    locale_counts: dict[str, dict[str, int]] = defaultdict(lambda: {"passed": 0, "failed": 0})
     for index, task in enumerate(tasks, 1):
-        output = generate_text(
-            model, tokenizer, task["prompt"], max_new_tokens=max_new_tokens,
-            temperature=0.1, top_k=1,
-        )
+        output = generate_text(model, tokenizer, task["prompt"], max_new_tokens=max_new_tokens,
+                               temperature=0.1, top_k=1)
         score = score_output(task["language"], output, task["expected_contains"])
-        results.append({"task": index, "language": task["language"], **score})
+        status = "passed" if score["passed"] else "failed"
+        category_counts[task["category"]][status] += 1
+        locale_counts[task["locale"]][status] += 1
+        results.append({
+            "task": index, "language": task["language"], "locale": task["locale"],
+            "category": task["category"], "output_preview": output[-500:], **score,
+        })
     passed = sum(item["passed"] for item in results)
     return {
         "model_name": manifest.get("model_name", "MY OWN Coding Model"),
         "checkpoint_sha256": manifest.get("checkpoint", {}).get("sha256"),
-        "task_count": len(results),
-        "passed": passed,
-        "failed": len(results) - passed,
+        "task_count": len(results), "passed": passed, "failed": len(results) - passed,
         "pass_rate": passed / len(results),
+        "by_category": dict(sorted(category_counts.items())),
+        "by_locale": dict(sorted(locale_counts.items())),
         "results": results,
-        "acceptance_note": "This benchmark is a small diagnostic, not proof of professional coding ability. Review task representativeness and run real project builds separately.",
+        "acceptance_note": (
+            "Marker matching and syntax checks are diagnostics, not proof of semantic reasoning, "
+            "language understanding or professional coding ability. Use independently authored, "
+            "representative held-out tasks and human review."
+        ),
         "executed_generated_code": False,
     }
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Score an owned-model checkpoint on held-out code-generation tasks.")
+    parser = argparse.ArgumentParser(description="Evaluate an owned model on held-out multilingual, reasoning and code tasks.")
     parser.add_argument("--model-dir", required=True, type=Path)
     parser.add_argument("--tasks", required=True, type=Path)
     parser.add_argument("--device", choices=["cpu", "cuda"], default="cpu")
