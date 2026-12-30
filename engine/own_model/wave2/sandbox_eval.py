@@ -13,6 +13,9 @@ def run(files,language="python",timeout=20):
   root=Path(d)
   for name,content in files.items():
    dest=root/name;dest.parent.mkdir(parents=True,exist_ok=True);dest.write_text(content,encoding="utf-8")
+  root.chmod(0o755)
+  for item in root.rglob("*"):
+   item.chmod(0o755 if item.is_dir() else 0o644)
   if language=="python": cmd=["python","-I","-m","unittest","discover","-v"]
   elif language=="javascript": cmd=["node","--test"]
   else: raise ValueError("only python/javascript test harnesses are enabled")
