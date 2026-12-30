@@ -15,6 +15,7 @@ on:
   workflow_run:
     workflows: ["Curriculum Model Training Experiment"]
     types: [completed]
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -26,11 +27,13 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout the exact source commit used for training
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
@@ -41,7 +44,7 @@ jobs:
           python-version: "3.11"
       - name: Install CPU PyTorch for verified own-model export
         run: python -m pip install "torch==2.2.2+cpu" --extra-index-url https://download.pytorch.org/whl/cpu
-      - name: Download latest successful trained own-model artifact
+      - name: Download the successful curriculum-training artifact
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
@@ -54,18 +57,48 @@ jobs:
           fi
           test -n "$run_id"
           echo "Using successful curriculum training run: $run_id"
-          gh run download "$run_id" --name multilingual-curriculum-training-experiment --dir /tmp/run59-model
-      - name: Export built-in browser model package
+          gh run download "$run_id" --name multilingual-curriculum-training-experiment --dir /tmp/trained-models
+      - name: Select best benchmark-passing checkpoint and export built-in browser model
         working-directory: engine
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -t model_dirs < <(find /tmp/run59-model -name model-manifest.json -print | sed 's#/model-manifest.json$##' | sort)
-          test "${#model_dirs[@]}" -eq 2
+          selected_model_dir="$(python - <<'PY'
+          import json
+          from pathlib import Path
+          candidates = []
+          for manifest_path in sorted(Path('/tmp/trained-models').rglob('model-manifest.json')):
+              model_dir = manifest_path.parent
+              benchmark_path = model_dir / 'benchmark.json'
+              if not benchmark_path.is_file():
+                  continue
+              benchmark = json.loads(benchmark_path.read_text(encoding='utf-8'))
+              assert benchmark.get('task_count') == 5 and benchmark.get('passed') == 5, (
+                  f'{model_dir.name} did not pass all five held-out coding tasks'
+              )
+              manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+              loss = manifest.get('validation', {}).get('average_completion_cross_entropy')
+              assert isinstance(loss, (int, float)), f'{model_dir.name} has no completion validation loss'
+              candidates.append((float(loss), str(model_dir)))
+          assert len(candidates) == 2, f'Expected two benchmark-passing checkpoints; found {len(candidates)}'
+          print(min(candidates)[1])
+          PY
+          )"
           mkdir -p ../public/models
-          python -m own_model.export_browser --model-dir "${model_dirs[0]}" --output ../public/models/own-model.zip
-          test -s ../public/models/own-model.zip
-          echo "Bundled own-model package exported and ready for Pages build."
+          python -m own_model.export_browser --model-dir "$selected_model_dir" --output ../public/models/own-model.zip
+          python - <<'PY'
+          import json, zipfile
+          from pathlib import Path
+          package = Path('../public/models/own-model.zip')
+          assert package.is_file() and package.stat().st_size > 0
+          with zipfile.ZipFile(package) as archive:
+              names = set(archive.namelist())
+              assert {'model-manifest.json', 'weights.bin'} <= names
+              manifest = json.loads(archive.read('model-manifest.json'))
+              assert manifest.get('format') == 'my-own-vip-browser-model'
+              assert manifest.get('weights_bytes', 0) > 0
+              print('BUILT_IN_MODEL_PACKAGE_VERIFIED', manifest['architecture'], manifest['parameter_count_unique'])
+          PY
       - name: Install dependencies
         run: npm install
       - name: Verify frontend
