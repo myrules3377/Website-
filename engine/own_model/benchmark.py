@@ -12,7 +12,7 @@ from pathlib import Path
 
 
 def normalize_answer(value: str) -> str:
-    value = re.sub(r"\\s+", " ", value.strip()).casefold()
+    value = re.sub(r"\s+", " ", value.strip()).casefold()
     return value.rstrip(" .!?؟۔")
 
 
@@ -20,7 +20,7 @@ def extract_final_answer(text: str) -> str:
     """Extract the last explicit final-answer line, otherwise the last non-empty line."""
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     for line in reversed(lines):
-        match = re.match(r"^(?:final\\s+answer|answer)\\s*[:：-]\\s*(.+)$", line, flags=re.IGNORECASE)
+        match = re.match(r"^(?:final\s+answer|answer)\s*[:：-]\s*(.+)$", line, flags=re.IGNORECASE)
         if match:
             return match.group(1).strip().strip("`'\\"")
     return lines[-1].strip().strip("`'\\"") if lines else ""
