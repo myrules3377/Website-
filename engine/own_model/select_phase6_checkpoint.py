@@ -36,12 +36,14 @@ def _comparable_signature(manifest: dict[str, Any]) -> tuple[str, str, str, str]
     validation = manifest.get("validation_data")
     if not isinstance(config, dict) or not isinstance(training, dict) or not isinstance(validation, dict):
         raise ValueError("Candidate is missing model_config, training_data, or validation_data metadata.")
-    return (
-        json.dumps(config, sort_keys=True, separators=(",", ":")),
+    fingerprints = (
         str(manifest.get("tokenizer_sha256", "")),
         str(training.get("sha256", "")),
         str(validation.get("sha256", "")),
     )
+    if not all(fingerprints):
+        raise ValueError("Candidate must include tokenizer, training-data, and validation-data SHA-256 fingerprints.")
+    return (json.dumps(config, sort_keys=True, separators=(",", ":")), *fingerprints)
 
 
 def _validation_loss(manifest: dict[str, Any]) -> float:
@@ -92,11 +94,13 @@ def select_checkpoint(artifact_root: Path, output_dir: Path, report_path: Path) 
         )
     candidates.sort(key=lambda item: (item["validation_loss"], -item["training_steps"], item["checkpoint_sha256"]))
     selected = candidates[0]
+    if output_dir.is_symlink():
+        raise ValueError("Output directory cannot be a symlink.")
     output = output_dir.resolve()
     if output == root or root in output.parents:
         raise ValueError("Output directory must be outside the source artifact tree.")
     if output.exists():
-        if output.is_symlink() or not output.is_dir():
+        if not output.is_dir():
             raise ValueError("Output path exists and is not a regular directory.")
         shutil.rmtree(output)
     output.mkdir(parents=True)
