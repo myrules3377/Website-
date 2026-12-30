@@ -179,11 +179,11 @@ def records():
         "Create an unordered list. Its first li must say Apple and its second li must say Mango.",
         "Return a minimal HTML unordered list for Apple and Mango, without adding suffixes.",
     ]
-    exact_list = "<ul>\\n  <li>Apple</li>\\n  <li>Mango</li>\\n</ul>\\n"
+    exact_list = "<ul>\n  <li>Apple</li>\n  <li>Mango</li>\n</ul>\n"
     for prompt in exact_list_prompts:
         yield {
-            "prompt": prompt + "\\n",
-            "text": prompt + "\\n" + exact_list,
+            "prompt": prompt + "\n",
+            "text": prompt + "\n" + exact_list,
             "source": SOURCE,
             "license": LICENSE,
             "language": "html",
