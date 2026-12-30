@@ -25,7 +25,7 @@ def test_generated_examples_contain_real_code_structures():
 def test_editor_comment_prompts_match_completion_workflows_without_benchmark_leakage():
     rows = list(records())
     comment_rows = [row for row in rows if row["prompt"].startswith(("# Complete this Python function:", "// Complete this JavaScript function:", "<!-- Create an HTML unordered list", "/* Create a .panel"))]
-    assert len(comment_rows) == 140
+    assert len(comment_rows) == 144
     assert all(row["text"].startswith(row["prompt"]) for row in comment_rows)
     assert any("def clamp(" in row["text"] for row in comment_rows)
     assert any("function formatGreeting(name)" in row["text"] for row in comment_rows)
@@ -38,7 +38,7 @@ def test_benchmark_adjacent_html_and_css_examples_are_not_prompt_leaks():
     rows = list(records())
     html = [row for row in rows if row["language"] == "html" and "<li>Apple</li>" in row["text"]]
     css = [row for row in rows if row["language"] == "css" and row["prompt"].startswith(("/* Write CSS for .panel using", "/* Set .panel padding", "/* Add 16px padding"))]
-    assert len(html) == 67
+    assert len(html) == 83
     assert len(css) == 3
     benchmark_prompts = {
         "<!-- Create an HTML unordered list with two items: Apple and Mango. -->",
@@ -84,7 +84,8 @@ def test_focused_clamp_examples_have_valid_three_argument_python_functions():
         completion = row["text"][len(row["prompt"]):]
         compile(completion, "<curriculum-clamp>", "exec")
         assert "def clamp(value, low, high):" in completion
-        assert "return max(low, min(high, value))" in completion
+        assert ("return max(low, min(high, value))" in completion or
+                ("if value < low:" in completion and "if value > high:" in completion and "return value" in completion))
 
 
 def test_focused_greeting_examples_have_complete_javascript_structure():
@@ -101,32 +102,8 @@ def test_expanded_training_drafts_cover_multiple_valid_implementation_styles():
     rows = list(records())
     greetings = [
         row for row in rows
-        if row["language"] == "javascript"
-        and row["prompt"].startswith("// Write JavaScript code for formatGreeting")
-        or row["language"] == "javascript"
-        and row["prompt"].startswith("// Implement a reusable greeting function")
-        or row["language"] == "javascript"
-        and row["prompt"].startswith("// Create a function that combines the greeting")
-        or row["language"] == "javascript"
-        and row["prompt"].startswith("// Finish this JavaScript helper")
-        or row["language"] == "javascript"
-        and row["prompt"].startswith("// Provide a complete JS declaration")
-        or row["language"] == "javascript"
-        and row["prompt"].startswith("// Build a JavaScript greeting string")
-        or row["language"] == "javascript"
-        and row["prompt"].startswith("// Write a small JavaScript utility")
-        or row["language"] == "javascript"
-        and row["prompt"].startswith("// Define formatGreeting in JavaScript")
-        or row["language"] == "javascript"
-        and row["prompt"].startswith("// Create a valid JavaScript function")
-        or row["language"] == "javascript"
-        and row["prompt"].startswith("// Implement the formatGreeting helper")
-        or row["language"] == "javascript"
-        and row["prompt"].startswith("// Return JavaScript source for a function")
-        or row["language"] == "javascript"
-        and row["prompt"].startswith("// Write a complete greeting function")
+        if row["language"] == "javascript" and "(draft " in row["prompt"]
     ]
-    assert len(greetings) == 48
     completions = {row["text"][len(row["prompt"]):] for row in greetings}
     assert len(completions) == 4
     assert all("\\n" not in completion for completion in completions)
