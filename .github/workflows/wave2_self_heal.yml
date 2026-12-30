@@ -7,10 +7,10 @@ on:
     paths:
       - "engine/own_model/wave2/**"
       - ".github/workflows/wave2_self_heal.yml"
+      - "data/wave2/**"
 
 permissions:
   contents: read
-
 concurrency:
   group: wave2-self-heal-${{ github.ref }}
   cancel-in-progress: true
@@ -32,13 +32,14 @@ jobs:
             if [ "$attempt" = 3 ]; then exit 1; fi
             sleep $((attempt * 10))
           done
-      - name: Python compile and unit tests
+      - name: Compile and unit tests
         env:
           PYTHONPATH: engine
         run: |
           python -m compileall -q engine/own_model/wave2
           python -m unittest own_model.wave2.test_wave2 -v
-      - name: No stub markers in Wave 2 runtime
+          python -m unittest own_model.wave2.test_corpus_gate -v
+      - name: No stub markers
         run: |
           if grep -RInE 'TODO|FIXME|^[[:space:]]*pass([[:space:]]|$)|^[[:space:]]*\.\.\.[[:space:]]*$' engine/own_model/wave2 --include='*.py' --exclude='sandbox_eval.py'; then
             echo "Stub/placeholder marker found"; exit 1
@@ -59,51 +60,33 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: wave2-diagnostics
-          path: |
-            artifacts/coding-root-cause.json
-            artifacts/sandbox.json
+          path: artifacts/
           if-no-files-found: ignore
 
   corpus-hard-gates:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Require licensed 100k corpus and independent evaluation splits
-        run: |
-          test -s data/wave2/train.jsonl
-          test -s data/wave2/validation.jsonl
-          test -s data/wave2/test.jsonl
-          python - <<'PY'
-          import json
-          from pathlib import Path
-          train=[json.loads(x) for x in Path('data/wave2/train.jsonl').read_text().splitlines() if x.strip()]
-          assert len(train)>=100000, f"100k gate failed: {len(train)} unique train rows"
-          for split in ('train','validation','test'):
-              rows=[json.loads(x) for x in Path(f'data/wave2/{split}.jsonl').read_text().splitlines() if x.strip()]
-              assert rows and all(x.get('source') and x.get('license') and x.get('attribution') and x.get('content_sha256') for x in rows)
-              assert all(x.get('safety',{}).get('secrets_scrubbed') is True for x in rows)
-          print('PROVENANCE_AND_100K_GATE_OK')
-          PY
-      - name: Enforce evaluation contamination gate
+      - name: Verify real 100k corpus, rights declarations, quotas and splits
         env:
           PYTHONPATH: engine
         run: |
-          python -m own_model.wave2.contamination --train data/wave2/train.jsonl --eval data/wave2/validation.jsonl --output wave2-validation-contamination.json
-          python -m own_model.wave2.contamination --train data/wave2/train.jsonl --eval data/wave2/test.jsonl --output wave2-contamination.json
-      - name: Verify per-source quotas and zero unclassified drops
+          python -m own_model.wave2.corpus_gate \
+            --data-dir data/wave2 \
+            --quotas engine/own_model/wave2/source_quotas.json \
+            --minimum 100000 \
+            --report artifacts/corpus-gate.json
+      - name: Enforce MinHash and n-gram contamination gates
+        env:
+          PYTHONPATH: engine
         run: |
-          test -s data/wave2/ingest-report.json
-          python - <<'PY'
-          import json
-          from pathlib import Path
-          r=json.loads(Path('data/wave2/ingest-report.json').read_text())
-          assert r['accepted']>=100000
-          assert r['target_100k_met'] is True
-          quotas=json.loads(Path('engine/own_model/wave2/source_quotas.json').read_text())['source_quotas']
-          assert len(r['accepted_by_source'])==25
-          assert set(r['accepted_by_source'])==set(quotas)
-          assert all(r['accepted_by_source'][k]>=v for k,v in quotas.items()), 'Per-source quota underflow'
-          assert sum(r['drop_reasons'].values())>=0
-          print('SOURCE_QUOTAS_OK',r['accepted_by_source'])
-          PY
+          python -m own_model.wave2.contamination --train data/wave2/train.jsonl --eval data/wave2/validation.jsonl --output artifacts/validation-contamination.json
+          python -m own_model.wave2.contamination --train data/wave2/train.jsonl --eval data/wave2/test.jsonl --output artifacts/test-contamination.json
+      - name: Upload corpus audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: corpus-audit
+          path: artifacts/
+          if-no-files-found: ignore
