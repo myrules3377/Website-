@@ -238,8 +238,22 @@ def main() -> int:
             parser.error("--resume-from must point to a regular checkpoint file")
         resumed = torch.load(resume_path, map_location=device, weights_only=True)
         saved_config = resumed.get("config")
-        if saved_config != model.config:
-            parser.error("Resume checkpoint model configuration does not match requested dimensions.")
+        if not isinstance(saved_config, dict):
+            parser.error("Resume checkpoint is missing a valid model configuration.")
+        # V1/V2 checkpoints predate explicit GQA/FFN config fields. Interpret
+        # those omissions as the original full-MHA + LayerNorm + GELU layout.
+        normalized_saved_config = dict(saved_config)
+        if "kv_heads" not in normalized_saved_config and "heads" in normalized_saved_config:
+            normalized_saved_config["kv_heads"] = normalized_saved_config["heads"]
+        normalized_saved_config.setdefault("normalization", "pre_layer_norm")
+        normalized_saved_config.setdefault("feed_forward_type", "gelu")
+        if "position_encoding" not in normalized_saved_config:
+            normalized_saved_config["position_encoding"] = (
+                "learned_absolute" if str(normalized_saved_config.get("architecture", "")).endswith("v1")
+                else model.config["position_encoding"]
+            )
+        if normalized_saved_config != model.config:
+            parser.error("Resume checkpoint model configuration does not match requested dimensions/architecture.")
         if "model_state" not in resumed or "optimizer_state" not in resumed:
             parser.error("Resume checkpoint must contain model_state and optimizer_state.")
         if resumed.get("training_data_sha256") != training_data_sha256:
