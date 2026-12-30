@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { strToU8, zipSync } from "fflate";
 import { generateWithBrowserModel, loadBrowserModel, type BrowserModel } from "./browserModelRuntime";
 import { generateBrowserWebsite } from "./browserGenerator";
+import { generateCoinCollectorGame } from "./gameTemplate";
 import { buildOwnModelTaskPrompt, createOwnModelOutputFile, isSafeProjectPath, validateProjectFiles } from "./ownModelWorkflow";
 import { Activity, ChevronDown, ChevronRight, Code2, Crown, Download, FileCode2, Folder, Globe2, Menu, Plus, Save, Smartphone, Sparkles, X } from "lucide-react";
 import { resolveCapabilities } from "./capabilityRegistry";
@@ -184,8 +185,18 @@ export default function App() {
       const plan = analyzePrompt(prompt, project);
       const request = prompt.trim() + "\n\nProject plan:\n" + formatPromptPlan(plan);
       const target = inferBrowserTarget(prompt);
+      if (target === "games") {
+        const generated = generateCoinCollectorGame(project || "Coin Quest");
+        setProject(project.trim() || "Coin Quest");
+        setFiles(generated); setActivePath(generated[0].path); setCode(generated[0].content);
+        setMode("modify"); setPreview(true);
+        setChatMessages(old => [...old, { role: "user", text: prompt.trim() }, { role: "assistant", text: "Playable 2D Coin Collector starter created from the built-in offline game template. This is not output from the trained model." }]);
+        setPrompt("");
+        setAiReply("2D game ready: 3 files created. Preview mein Start game dabayein; keyboard arrows/A-D aur mobile touch buttons se player move hota hai. Coin collect karke score barhayein. Yeh deterministic offline template hai, trained-model generation nahi.");
+        return;
+      }
       if (target !== "web") {
-        setAiReply("Is waqt server ya installed AI model nahi hai. Browser-only mode mein abhi Web projects aur built-in offline templates supported hain. Aap Web project ka prompt dein; Android/Flutter/Backend build ke liye baad mein dedicated runtime chahiye hoga.");
+        setAiReply("Is waqt browser-only mode mein Web projects aur built-in 2D game template supported hain. Android/Flutter/Backend build ke liye dedicated runtime chahiye hoga.");
         return;
       }
       const generated = generateBrowserWebsite(project || "My Website", request).map(item => ({
