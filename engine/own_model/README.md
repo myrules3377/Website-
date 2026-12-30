@@ -12,7 +12,7 @@ This folder contains the project-owned, from-scratch decoder-only Transformer. I
 - Checkpoint SHA-256 validation, optimizer-state resume, Python/CPU/CUDA RNG-state restoration, training-dataset and tokenizer fingerprints.
 - Training and held-out validation records require per-record `source` and `license` declarations.
 - A deterministic 7-category reasoning curriculum generator: multi-step arithmetic in English/Urdu/Roman Urdu, transitive deduction, conditional logic, ordering constraints and Python code tracing. Every generated benchmark task has an exact expected answer.
-- Two inference modes in the existing Studio: Fast greedy decoding (one pass) and Deep draft/review decoding (two passes; draft remains internal to the endpoint).
+- Two inference modes in the existing Studio: Fast greedy decoding and Deep reasoning. Deep first tries deterministic, auditable local solvers for the supported arithmetic, conditional-logic, transitive-deduction, ordering and restricted Python-tracing patterns. Unknown prompts fall back to two-pass model draft/review; the draft remains internal to the endpoint.
 - Held-out perplexity and exact-answer reasoning evaluation, multilingual/reasoning/code diagnostics, Python/JSON/JavaScript syntax checks (generated code is never executed), and a local latency/RAM profiler.
 - Optional dynamic INT8 quantization for CPU evaluation and profiling.
 
@@ -167,7 +167,7 @@ In the existing Studio, set the local engine URL to `http://127.0.0.1:8000` and 
 - **Fast:** one-pass greedy decoding; lowest extra inference cost.
 - **Deep:** two-pass draft and review. The first draft is kept out of the API response; the second pass checks the proposed answer and returns a reviewed response.
 
-The second pass is not a formal theorem prover or external fact checker. It can still repeat an error, especially when the checkpoint is weak or the task is outside its training distribution. No model inference is sent to a third-party cloud service.
+The model fallback's second pass is not a formal theorem prover or external fact checker. It can still repeat an error, especially when the checkpoint is weak or the task is outside its training distribution. Tool verification only applies to the explicitly recognized task patterns; all other prompts remain model-generated and need review. No model inference is sent to a third-party cloud service.
 
 ## Completion and quality gates
 
