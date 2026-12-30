@@ -202,18 +202,31 @@ def _solve_python_trace(prompt: str) -> dict | None:
 
 def _solve_transitive(prompt: str) -> dict | None:
     pattern = re.compile(
-        r'Every (.+?) is an? (.+?)\. Every (.+?) is an? (.+?)\. '
-        r'([A-Z][A-Za-z]*) is an? (.+?)\. Which category is guaranteed for ([A-Z][A-Za-z]*)',
+        r'(?:Every|All) (.+?) (?:is a|is an|are) (.+?)\. '
+        r'(?:Every|All) (.+?) (?:is a|is an|are) (.+?)\. '
+        r'([A-Z][A-Za-z]*) is (?:a|an) (.+?)\. '
+        r'Which category is guaranteed for ([A-Z][A-Za-z]*)',
         re.IGNORECASE,
     )
     match = pattern.search(prompt)
     if not match:
         return None
+
+    def singular(value: str) -> str:
+        value = value.strip().casefold()
+        if value.endswith("ies") and len(value) > 3:
+            return value[:-3] + "y"
+        if value.endswith("s") and not value.endswith("ss") and len(value) > 1:
+            return value[:-1]
+        return value
+
     first, middle1, middle2, last, person, person_class, asked_person = (
         match.group(i).strip().casefold() for i in range(1, 8)
     )
-    # Every premise must match the queried entity and the two-link category chain.
-    if middle1 != middle2 or person_class != first or person != asked_person:
+    # Normalize simple plural category nouns so "All sparrows are birds"
+    # chains correctly into "Every bird is an animal".
+    if (singular(middle1) != singular(middle2)
+            or singular(person_class) != singular(first) or person != asked_person):
         return None
     return _result(
         'transitive-deduction',
@@ -221,7 +234,6 @@ def _solve_transitive(prompt: str) -> dict | None:
         f'The question states that {person} is a {first}; therefore the guaranteed category is {last}.',
         last,
     )
-
 
 def _solve_ordering(prompt: str) -> dict | None:
     edges = re.findall(r"([A-Z][A-Za-z]+) finishes before ([A-Z][A-Za-z]+)", prompt)
