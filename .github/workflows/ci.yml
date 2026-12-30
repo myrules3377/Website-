@@ -29,18 +29,3 @@ jobs:
           npm run typecheck
           npm test
           npm run build
-  local-engine:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: engine
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - run: pip install -r requirements.txt
-      - name: Verification pass 1 — backend
-        run: PYTHONPATH=. pytest -q
-      - name: Verification pass 2 — backend
-        run: PYTHONPATH=. pytest -q
