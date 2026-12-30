@@ -277,7 +277,7 @@ jobs:
             --data artifacts/combined-curriculum/train.jsonl \
             --validation-data artifacts/combined-curriculum/validation.jsonl \
             --output artifacts/curriculum-model-pass-1 \
-            --steps 8000 --batch-size 2 --gradient-accumulation-steps 2 --context 192 \
+            --steps 12000 --batch-size 2 --gradient-accumulation-steps 2 --context 192 \
             --width 96 --layers 3 --heads 4 --kv-heads 2 \
             --normalization rms_norm --feed-forward-type swiglu \
             --tokenizer-type bpe --tokenizer-merges 500 \
@@ -308,7 +308,7 @@ jobs:
             --data artifacts/combined-curriculum/train.jsonl \
             --validation-data artifacts/combined-curriculum/validation.jsonl \
             --output artifacts/curriculum-model-pass-2 \
-            --steps 8000 --batch-size 2 --gradient-accumulation-steps 2 --context 192 \
+            --steps 12000 --batch-size 2 --gradient-accumulation-steps 2 --context 192 \
             --width 96 --layers 3 --heads 4 --kv-heads 2 \
             --normalization rms_norm --feed-forward-type swiglu \
             --tokenizer-type bpe --tokenizer-merges 500 \
@@ -320,7 +320,7 @@ jobs:
           from own_model.inference import load_owned_model, generate_text
           model, tokenizer, manifest = load_owned_model(Path("artifacts/curriculum-model-pass-2"), "cpu")
           assert manifest["training_origin"] == "random_initialization"
-          assert manifest["training"]["steps"] == 8000
+          assert manifest["training"]["steps"] == 12000
           result = generate_text(model, tokenizer, "Python: x = 10", max_new_tokens=12, temperature=0.8)
           assert result.startswith("Python: x = 10")
           print("CURRICULUM_TRAINING_PASS_2_OK")
