@@ -59,7 +59,7 @@ def test_dataset_sha256_changes_when_dataset_changes(tmp_path):
 def test_training_requires_record_level_license_provenance(tmp_path):
     from own_model.train import load_texts
     dataset = tmp_path / "data.jsonl"
-    dataset.write_text('{"text":"lesson"}\\n', encoding="utf-8")
+    dataset.write_text('{"text":"lesson"}\n', encoding="utf-8")
     with pytest.raises(ValueError, match="source and license"):
         load_texts(dataset, require_provenance=True)
     dataset.write_text(
