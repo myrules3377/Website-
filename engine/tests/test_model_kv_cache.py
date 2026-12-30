@@ -1,6 +1,7 @@
 import pytest
 torch = pytest.importorskip("torch")
 from own_model.model import SmallCausalLM
+from own_model.tokenizer import ByteTokenizer
 
 
 def test_cached_incremental_logits_match_full_prefix_logits():
