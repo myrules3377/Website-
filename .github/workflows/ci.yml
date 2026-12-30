@@ -1,9 +1,9 @@
 name: Phase 2 CI
 on:
   push:
-    branches: [main, "phase-2/**", "remove-local-http-engine"]
+    branches: [main, "phase-2/**", "phase-3/**", "remove-local-http-engine"]
   pull_request:
-    branches: [main, "remove-local-http-engine"]
+    branches: [main, "phase-2/**", "phase-3/**", "remove-local-http-engine"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -62,7 +62,25 @@ jobs:
           done
       - name: Test checkpoint audit and inference runtime
         working-directory: engine
-        run: PYTHONPATH=. pytest -q tests/test_checkpoint_audit.py tests/test_inference.py
+        run: PYTHONPATH=. pytest -q tests/test_checkpoint_audit.py tests/test_inference.py tests/test_export_browser.py
+      - name: Export both verified checkpoints for offline browser use
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/browser-model-packages
+          mapfile -t model_dirs < <(find /tmp/run59-model -name model-manifest.json -print | sed 's#/model-manifest.json$##' | sort)
+          test "${#model_dirs[@]}" -eq 2
+          python -m own_model.export_browser --model-dir "${model_dirs[0]}" --output /tmp/browser-model-packages/own-model-pass-1.zip
+          python -m own_model.export_browser --model-dir "${model_dirs[1]}" --output /tmp/browser-model-packages/own-model-pass-2.zip
+          python -c 'import json,zipfile,pathlib; files=list(pathlib.Path("/tmp/browser-model-packages").glob("*.zip")); assert len(files)==2; [(lambda z: (lambda m: print("browser-package=PASS", m["architecture"], m["weights_bytes"]))(json.loads(z.read("model-manifest.json"))))(zipfile.ZipFile(p)) for p in files]'
+      - name: Upload portable own-model packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: own-model-browser-packages
+          path: /tmp/browser-model-packages/*.zip
+          if-no-files-found: error
+          retention-days: 30
       - name: Run real inference against both original checkpoints
         working-directory: engine
         shell: bash
