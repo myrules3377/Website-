@@ -69,6 +69,9 @@ def test_javascript_greeting_curriculum_has_valid_complete_variants():
     assert len(rows) == 36
     for row in rows:
         assert row["text"].startswith(row["prompt"])
-        assert 'function formatGreeting(name)' in row["text"]
-        assert row["text"].count('function formatGreeting(name)') == 1
-        assert row["text"].rstrip().endswith("}")
+        completion = row["text"][len(row["prompt"]):]
+        assert 'function formatGreeting(name)' in completion
+        # Count the declaration in the completion only; some natural-language
+        # prompts mention the requested function signature themselves.
+        assert completion.count('function formatGreeting(name)') == 1
+        assert completion.rstrip().endswith("}")
