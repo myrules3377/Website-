@@ -85,12 +85,18 @@ jobs:
           first = by_name.get('curriculum-model-pass-1')
           second = by_name.get('curriculum-model-pass-2')
           assert first and second, 'Expected checkpoint 1 and checkpoint 2 from the single model run'
+          first_training = first.get('training', {})
           first_hash = first.get('checkpoint', {}).get('sha256')
-          first_steps = first.get('training', {}).get('total_steps')
+          first_steps = first_training.get('total_steps')
           second_training = second.get('training', {})
+          assert first_training.get('resumed_from_checkpoint_sha256') is None, 'Checkpoint 1 must be the root of the single model lineage'
           assert second_training.get('resumed_from_checkpoint_sha256') == first_hash, 'Checkpoint 2 is not a continuation of checkpoint 1'
           assert second_training.get('resumed_from_step') == first_steps, 'Checkpoint 2 resumed from an unexpected optimizer step'
           assert second_training.get('total_steps', 0) > first_steps, 'Checkpoint 2 does not advance the same model training trajectory'
+          assert second.get('training_data', {}).get('sha256') == first.get('training_data', {}).get('sha256'), 'Training data changed between model snapshots'
+          assert second.get('validation_data', {}).get('sha256') == first.get('validation_data', {}).get('sha256'), 'Validation data changed between model snapshots'
+          assert second.get('tokenizer_sha256') == first.get('tokenizer_sha256'), 'Tokenizer changed between model snapshots'
+          assert second.get('model_config') == first.get('model_config'), 'Model architecture changed between snapshots'
           print(min(candidates)[1])
           PY
           )"
