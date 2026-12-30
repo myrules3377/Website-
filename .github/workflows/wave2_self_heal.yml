@@ -98,6 +98,8 @@ jobs:
           print("CANDIDATE_CORPUS_OK: 100000 train + 10000 validation + 10000 test")
           print("PRODUCTION_TRAINING_BLOCKED: human rights/privacy review is still pending")
           PY
+      - name: Prepare audit output directory
+        run: mkdir -p artifacts
       - name: Run contamination checks on candidate evaluation splits
         env:
           PYTHONPATH: engine
