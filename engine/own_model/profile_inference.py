@@ -24,7 +24,7 @@ def profile(model_dir: Path, *, prompt: str, new_tokens: int = 64,
     generated_tokens = 0
     for _ in range(iterations):
         started = time.perf_counter()
-        output = generate_text(model, tokenizer, prompt, max_new_tokens=new_tokens, temperature=0.7)
+        output = generate_text(model, tokenizer, prompt, max_new_tokens=new_tokens, temperature=1.0, top_k=1, do_sample=False)
         if device.startswith("cuda"):
             torch.cuda.synchronize()
         durations.append(time.perf_counter() - started)
@@ -39,6 +39,7 @@ def profile(model_dir: Path, *, prompt: str, new_tokens: int = 64,
         "model_name": manifest.get("model_name"),
         "checkpoint_sha256": manifest.get("checkpoint", {}).get("sha256"),
         "device": device,
+        "decoding_mode": "greedy",
         "quantized_int8": quantize_cpu,
         "context_limit_tokens": model.config["context_length"],
         "position_encoding": model.config.get("position_encoding"),
