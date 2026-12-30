@@ -438,6 +438,11 @@ jobs:
       - name: Upload coding benchmark reports
         if: always()
         uses: actions/upload-artifact@v4
+        with:
+          name: phase-5-coding-benchmark
+          path: artifacts/curriculum-model-pass-*/benchmark.json
+          if-no-files-found: warn
+          retention-days: 30
       - name: Enforce all Phase 5 coding benchmark gates
         if: always()
         run: |
@@ -462,11 +467,6 @@ jobs:
               raise SystemExit("\\n".join(failures))
           print("PHASE_5_ALL_CODING_GATES_PASSED")
           PY
-        with:
-          name: phase-5-coding-benchmark
-          path: artifacts/curriculum-model-pass-*/benchmark.json
-          if-no-files-found: warn
-          retention-days: 30
 
   multilingual-diagnostics:
     name: Multilingual and reasoning diagnostics for both checkpoints
