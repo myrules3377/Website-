@@ -2,7 +2,7 @@ name: Curriculum Model Training Experiment
 
 on:
   push:
-    branches: [main]
+    branches: [main, fix/phase5-diverse-coding-drafts]
     paths:
       - "engine/own_model/curriculum/**"
       - "engine/own_model/train.py"
@@ -11,7 +11,23 @@ on:
       - "engine/own_model/merge_uci_roman_urdu.py"
       - "engine/own_model/reasoning_curriculum.py"
       - "engine/own_model/benchmark.py"
+      - "engine/own_model/semantic_benchmark.py"
+      - "engine/own_model/benchmarks/coding_5.jsonl"
+      - "engine/own_model/benchmarks/coding_semantic_4.jsonl"
+      - "engine/own_model/coding_curriculum.py"
       - "engine/own_model/benchmark_reasoning_tools.py"
+      - ".github/workflows/curriculum-training.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "engine/own_model/curriculum/**"
+      - "engine/own_model/benchmarks/coding_5.jsonl"
+      - "engine/own_model/coding_curriculum.py"
+      - "engine/own_model/train.py"
+      - "engine/own_model/prepare_dataset.py"
+      - "engine/own_model/benchmark.py"
+      - "engine/own_model/semantic_benchmark.py"
+      - "engine/own_model/benchmarks/coding_semantic_4.jsonl"
       - ".github/workflows/curriculum-training.yml"
   workflow_dispatch:
 
@@ -19,11 +35,14 @@ permissions:
   contents: read
 
 concurrency:
+  # Never cancel an active from-scratch training run when a follow-up PR commit
+  # arrives; queue the newer run instead so expensive training is not discarded.
   group: curriculum-training-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
-  train-curriculum:
+  prepare-curriculum:
+    name: Prepare and validate all training data
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -31,10 +50,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
       - name: Install CPU training dependencies
         run: |
           python -m pip install --upgrade pip
+          pip install numpy
           pip install --index-url https://download.pytorch.org/whl/cpu torch
       - name: Download and import balanced CC BY 4.0 UCI Roman Urdu sentiment data
         run: |
@@ -104,6 +126,7 @@ jobs:
       - name: Combine programming and defensive cybersecurity curricula
         run: |
           cat engine/own_model/curriculum/multilingual_foundations.jsonl \
+              engine/own_model/curriculum/coding_instruction_pairs.jsonl \
               engine/own_model/curriculum/ethical_cybersecurity.jsonl \
               artifacts/uci/combined-roman-urdu.jsonl > /tmp/combined-curriculum.jsonl
           python - <<'PY'
@@ -131,6 +154,18 @@ jobs:
           assert counts["train"] >= 20, "Not enough training records"
           assert counts["test"] >= 2, "Held-out test split is empty or too small"
           assert report["rejected"] == 0, "Curriculum contains rejected records"
+          PY
+      - name: Generate deterministic multi-language coding curriculum
+        run: |
+          PYTHONPATH=engine python -m own_model.coding_curriculum --output-dir artifacts/coding-curriculum
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path('artifacts/coding-curriculum/report.json').read_text())
+          assert report['total'] >= 300
+          assert set(report['languages']) == {'python', 'javascript', 'html', 'css'}
+          assert min(report['splits'].values()) > 0
+          print('GENERATED_CODING_CURRICULUM_OK', report)
           PY
       - name: Generate and merge multilingual multi-step reasoning curriculum
         run: |
@@ -174,6 +209,36 @@ jobs:
                   encoding='utf-8',
               )
               all_counts[split] = len(rows)
+          # Append a deterministic, hash-split code curriculum. Only its training
+          # partition is oversampled; validation and held-out test remain untouched.
+          coding_dir = Path('artifacts/coding-curriculum')
+          coding_train = [json.loads(line) for line in (coding_dir / 'train.jsonl').read_text(encoding='utf-8').splitlines() if line.strip()]
+          coding_validation = [json.loads(line) for line in (coding_dir / 'validation.jsonl').read_text(encoding='utf-8').splitlines() if line.strip()]
+          coding_test = [json.loads(line) for line in (coding_dir / 'test.jsonl').read_text(encoding='utf-8').splitlines() if line.strip()]
+          assert len(coding_train) >= 300, f'Expected >=300 unique coding training examples, found {len(coding_train)}'
+          def append_jsonl(path, rows):
+              # prepare_dataset may emit a final line without a newline. Ensure
+              # appending never concatenates two JSON objects onto one line.
+              needs_newline = False
+              if path.exists() and path.stat().st_size:
+                  with path.open('rb') as current:
+                      current.seek(-1, 2)
+                      needs_newline = current.read(1) != b'\n'
+              with path.open('a', encoding='utf-8') as output:
+                  if needs_newline:
+                      output.write('\n')
+                  for item in rows:
+                      output.write(json.dumps(item, ensure_ascii=False) + '\n')
+          for split, rows in (('validation', coding_validation), ('test', coding_test)):
+              append_jsonl(combined / f'{split}.jsonl', rows)
+          train_path = combined / 'train.jsonl'
+          append_jsonl(train_path, coding_train * 8)
+          weighted_count = len(coding_train) * 8
+          all_counts['train'] += weighted_count
+          all_counts['validation'] += len(coding_validation)
+          all_counts['test'] += len(coding_test)
+          print('CODING_CURRICULUM_OVERSAMPLING', len(coding_train), 'unique examples x8 =', weighted_count,
+                'validation=', len(coding_validation), 'test=', len(coding_test))
           print('REASONING_CURRICULUM_READY', all_counts)
           print('BALANCED_LANGUAGE_COVERAGE', language_counts)
           assert all_counts['train'] >= 2500, f'Training split too small: {all_counts}'
@@ -216,99 +281,244 @@ jobs:
           assert all(item.get("source") and item.get("license") for item in lessons)
           print("CODING_PROBLEM_SOLVING_LESSONS_OK:", len(lessons))
           PY
-      - name: Train pass 1 on authored curriculum
+      - name: Upload prepared datasets for parallel training
+        uses: actions/upload-artifact@v4
+        with:
+          name: prepared-curriculum
+          path: |
+            artifacts/uci/
+            artifacts/curriculum/
+            artifacts/reasoning-curriculum/
+            artifacts/combined-curriculum/
+            artifacts/coding-curriculum/
+          if-no-files-found: error
+          retention-days: 7
+
+  train-model:
+    name: Train independent pass ${{ matrix.pass }}
+    needs: prepare-curriculum
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - pass: 1
+            seed: 42
+          - pass: 2
+            seed: 43
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU training dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install numpy
+          pip install --index-url https://download.pytorch.org/whl/cpu torch
+      - name: Download prepared curriculum
+        uses: actions/download-artifact@v4
+        with:
+          name: prepared-curriculum
+          path: artifacts/
+      - name: Train from scratch with expanded coding curriculum
         run: |
           PYTHONPATH=engine python -m own_model.train \
             --data artifacts/combined-curriculum/train.jsonl \
             --validation-data artifacts/combined-curriculum/validation.jsonl \
-            --output artifacts/curriculum-model-pass-1 \
-            --steps 6000 --batch-size 2 --gradient-accumulation-steps 2 --context 128 \
-            --width 64 --layers 2 --heads 4 --kv-heads 2 \
+            --output artifacts/curriculum-model-pass-${{ matrix.pass }} \
+            --steps 20000 --batch-size 2 --gradient-accumulation-steps 2 --context 256 \
+            --width 128 --layers 4 --heads 4 --kv-heads 2 \
             --normalization rms_norm --feed-forward-type swiglu \
             --tokenizer-type bpe --tokenizer-merges 500 \
             --position-encoding rope \
-            --learning-rate 0.0005 --seed 42 --device cpu \
+            --learning-rate 0.0003 --seed ${{ matrix.seed }} --device cpu \
             --dataset-source "Project-authored programming/defensive cybersecurity and generated reasoning curriculum; see per-record source/license metadata."
-      - name: Verify pass 1 checkpoint and evaluate held-out test data
+      - name: Verify checkpoint and evaluate held-out test data
         run: |
           PYTHONPATH=engine python - <<'PY'
           from pathlib import Path
           from own_model.inference import load_owned_model, generate_text
-          model, tokenizer, manifest = load_owned_model(Path("artifacts/curriculum-model-pass-1"), "cpu")
+          model_dir = Path("artifacts/curriculum-model-pass-${{ matrix.pass }}")
+          model, tokenizer, manifest = load_owned_model(model_dir, "cpu")
           assert manifest["training_origin"] == "random_initialization"
-          assert manifest["training_data"]["examples"] >= 20
-          result = generate_text(model, tokenizer, "Python: x = 10", max_new_tokens=12, temperature=0.8)
+          assert manifest["training"]["steps"] == 20000
+          assert manifest["model_config"]["width"] == 128
+          assert manifest["model_config"]["layers"] == 4
+          result = generate_text(model, tokenizer, "Python: x = 10", max_new_tokens=16, temperature=0.8)
           assert result.startswith("Python: x = 10")
-          print("CURRICULUM_TRAINING_PASS_1_OK")
-          print("Examples:", manifest["training_data"]["examples"])
-          print("Generated characters:", len(result))
+          print("CHECKPOINT_VALIDATED", manifest["checkpoint"]["sha256"])
+          print("TRAINING_EXAMPLES", manifest["training_data"]["examples"])
+          print("VALIDATION", manifest["validation"])
           PY
           PYTHONPATH=engine python -m own_model.evaluate \
-            --model-dir artifacts/curriculum-model-pass-1 \
+            --model-dir artifacts/curriculum-model-pass-${{ matrix.pass }} \
             --data artifacts/combined-curriculum/test.jsonl \
-            --output artifacts/curriculum-model-pass-1/evaluation.json
-      - name: Repeat from scratch — verification pass 2
+            --output artifacts/curriculum-model-pass-${{ matrix.pass }}/evaluation.json
+      - name: Upload trained checkpoint
+        uses: actions/upload-artifact@v4
+        with:
+          name: model-pass-${{ matrix.pass }}
+          path: artifacts/curriculum-model-pass-${{ matrix.pass }}/
+          if-no-files-found: error
+          retention-days: 30
+
+  coding-benchmark:
+    name: Five-task coding benchmark for both checkpoints
+    needs: train-model
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install CPU inference dependencies
         run: |
-          PYTHONPATH=engine python -m own_model.train \
-            --data artifacts/combined-curriculum/train.jsonl \
-            --validation-data artifacts/combined-curriculum/validation.jsonl \
-            --output artifacts/curriculum-model-pass-2 \
-            --steps 6000 --batch-size 2 --gradient-accumulation-steps 2 --context 128 \
-            --width 64 --layers 2 --heads 4 --kv-heads 2 \
-            --normalization rms_norm --feed-forward-type swiglu \
-            --tokenizer-type bpe --tokenizer-merges 500 \
-            --position-encoding rope \
-            --learning-rate 0.0005 --seed 43 --device cpu \
-            --dataset-source "Project-authored programming/defensive cybersecurity and generated reasoning curriculum; see per-record source/license metadata."
-          PYTHONPATH=engine python - <<'PY'
+          python -m pip install --upgrade pip
+          pip install numpy
+          pip install --index-url https://download.pytorch.org/whl/cpu torch
+      - name: Download pass 1 checkpoint
+        uses: actions/download-artifact@v4
+        with:
+          name: model-pass-1
+          path: artifacts/curriculum-model-pass-1/
+      - name: Download pass 2 checkpoint
+        uses: actions/download-artifact@v4
+        with:
+          name: model-pass-2
+          path: artifacts/curriculum-model-pass-2/
+      - name: Run held-out five-task benchmark and enforce 5/5
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          PYTHONPATH=engine python -m own_model.benchmark --model-dir artifacts/curriculum-model-pass-1 --tasks engine/own_model/benchmarks/coding_5.jsonl --max-new-tokens 96 --output artifacts/curriculum-model-pass-1/benchmark.json
+          PYTHONPATH=engine python -m own_model.benchmark --model-dir artifacts/curriculum-model-pass-2 --tasks engine/own_model/benchmarks/coding_5.jsonl --max-new-tokens 96 --output artifacts/curriculum-model-pass-2/benchmark.json
+          python - <<'PY'
+          import json
           from pathlib import Path
-          from own_model.inference import load_owned_model, generate_text
-          model, tokenizer, manifest = load_owned_model(Path("artifacts/curriculum-model-pass-2"), "cpu")
-          assert manifest["training_origin"] == "random_initialization"
-          assert manifest["training"]["steps"] == 6000
-          result = generate_text(model, tokenizer, "Python: x = 10", max_new_tokens=12, temperature=0.8)
-          assert result.startswith("Python: x = 10")
-          print("CURRICULUM_TRAINING_PASS_2_OK")
-          print("Examples:", manifest["training_data"]["examples"])
-          print("Generated characters:", len(result))
+          for name in ("curriculum-model-pass-1", "curriculum-model-pass-2"):
+              report = json.loads((Path("artifacts") / name / "benchmark.json").read_text())
+              print(name, "coding benchmark:", report["passed"], "/", report["task_count"])
+              for item in report["results"]:
+                  print("task", item["task"], "PASS" if item["passed"] else "FAIL",
+                        "syntax=", item["syntax_status"], "completion=", repr(item["completion_preview"][:160]))
+              assert report["task_count"] == 5
+              assert report["passed"] == 5, f"{name}: coding benchmark did not reach 5/5"
           PY
-          PYTHONPATH=engine python -m own_model.evaluate \
-            --model-dir artifacts/curriculum-model-pass-2 \
-            --data artifacts/combined-curriculum/test.jsonl \
-            --output artifacts/curriculum-model-pass-2/evaluation.json
-      - name: Run independent coding-task benchmark on both checkpoints
+      - name: Run execution-backed semantic coding benchmark for both checkpoints
+        if: always()
         run: |
-          cat > /tmp/coding-benchmark.jsonl <<'EOF'
-          {"prompt":"Python: def add(a, b):","language":"python","expected_contains":["Python: def add"]}
-          {"prompt":"JavaScript: const answer =","language":"javascript","expected_contains":["JavaScript: const"]}
-          {"prompt":"SQL: SELECT id FROM students","language":"text","expected_contains":["SQL: SELECT"]}
-          {"prompt":"HTML: <main>","language":"text","expected_contains":["HTML: <main>"]}
-          {"prompt":"Dart: void main()","language":"text","expected_contains":["Dart: void main"]}
-          EOF
-          PYTHONPATH=engine python -m own_model.benchmark --model-dir artifacts/curriculum-model-pass-1 --tasks /tmp/coding-benchmark.jsonl --max-new-tokens 12 --output artifacts/curriculum-model-pass-1/benchmark.json
-          PYTHONPATH=engine python -m own_model.benchmark --model-dir artifacts/curriculum-model-pass-2 --tasks /tmp/coding-benchmark.jsonl --max-new-tokens 12 --output artifacts/curriculum-model-pass-2/benchmark.json
-          PYTHONPATH=engine python -m own_model.benchmark --model-dir artifacts/curriculum-model-pass-1 --tasks engine/own_model/benchmarks/multilingual_reasoning.jsonl --max-new-tokens 16 --output artifacts/curriculum-model-pass-1/multilingual-reasoning.json
-          PYTHONPATH=engine python -m own_model.benchmark --model-dir artifacts/curriculum-model-pass-2 --tasks engine/own_model/benchmarks/multilingual_reasoning.jsonl --max-new-tokens 16 --output artifacts/curriculum-model-pass-2/multilingual-reasoning.json
-          PYTHONPATH=engine python -m own_model.benchmark --model-dir artifacts/curriculum-model-pass-1 --tasks artifacts/reasoning-curriculum/reasoning-benchmark.jsonl --max-new-tokens 64 --output artifacts/curriculum-model-pass-1/deep-reasoning-benchmark.json
-          PYTHONPATH=engine python -m own_model.benchmark --model-dir artifacts/curriculum-model-pass-2 --tasks artifacts/reasoning-curriculum/reasoning-benchmark.jsonl --max-new-tokens 64 --output artifacts/curriculum-model-pass-2/deep-reasoning-benchmark.json
+          set -euo pipefail
+          PYTHONPATH=engine python -m own_model.semantic_benchmark --model-dir artifacts/curriculum-model-pass-1 --tasks engine/own_model/benchmarks/coding_semantic_4.jsonl --max-new-tokens 96 --output artifacts/curriculum-model-pass-1/semantic-coding.json
+          PYTHONPATH=engine python -m own_model.semantic_benchmark --model-dir artifacts/curriculum-model-pass-2 --tasks engine/own_model/benchmarks/coding_semantic_4.jsonl --max-new-tokens 96 --output artifacts/curriculum-model-pass-2/semantic-coding.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          for name in ("curriculum-model-pass-1", "curriculum-model-pass-2"):
+              report = json.loads((Path("artifacts") / name / "semantic-coding.json").read_text())
+              print(name, "semantic coding:", report["passed"], "/", report["task_count"])
+              for item in report["results"]:
+                  print("task", item["task"], item["language"], "PASS" if item["passed"] else "FAIL", item.get("error"), item.get("actual"))
+              assert report["task_count"] == 4
+              assert report["passed"] == 4, f"{name}: semantic coding benchmark did not reach 4/4"
+          PY
+      - name: Upload semantic coding benchmark reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase-5-semantic-coding
+          path: artifacts/curriculum-model-pass-*/semantic-coding.json
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Upload coding benchmark reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase-5-coding-benchmark
+          path: artifacts/curriculum-model-pass-*/benchmark.json
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Enforce all Phase 5 coding benchmark gates
+        if: always()
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          failures = []
+          for model_name in ("curriculum-model-pass-1", "curriculum-model-pass-2"):
+              folder = Path("artifacts") / model_name
+              for filename, expected_count in (("benchmark.json", 5), ("semantic-coding.json", 4)):
+                  path = folder / filename
+                  if not path.is_file():
+                      failures.append(f"{model_name}: missing {filename}")
+                      continue
+                  report = json.loads(path.read_text(encoding="utf-8"))
+                  passed = report.get("passed", 0)
+                  total = report.get("task_count", 0)
+                  print(f"{model_name} {filename}: {passed}/{total}")
+                  if total != expected_count or passed != expected_count:
+                      failures.append(f"{model_name}: {filename} requires {expected_count}/{expected_count}, got {passed}/{total}")
+          if failures:
+              raise SystemExit("\\n".join(failures))
+          print("PHASE_5_ALL_CODING_GATES_PASSED")
+          PY
+
+  multilingual-diagnostics:
+    name: Multilingual and reasoning diagnostics for both checkpoints
+    needs: train-model
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU inference dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install numpy
+          pip install --index-url https://download.pytorch.org/whl/cpu torch
+      - name: Download prepared reasoning benchmarks
+        uses: actions/download-artifact@v4
+        with:
+          name: prepared-curriculum
+          path: artifacts/
+      - name: Download pass 1 checkpoint
+        uses: actions/download-artifact@v4
+        with:
+          name: model-pass-1
+          path: artifacts/curriculum-model-pass-1/
+      - name: Download pass 2 checkpoint
+        uses: actions/download-artifact@v4
+        with:
+          name: model-pass-2
+          path: artifacts/curriculum-model-pass-2/
+      - name: Run multilingual and deep-reasoning diagnostics
+        run: |
+          set -euo pipefail
+          PYTHONPATH=engine python -m own_model.benchmark --model-dir artifacts/curriculum-model-pass-1 --tasks engine/own_model/benchmarks/multilingual_reasoning.jsonl --max-new-tokens 32 --output artifacts/curriculum-model-pass-1/multilingual-reasoning.json
+          PYTHONPATH=engine python -m own_model.benchmark --model-dir artifacts/curriculum-model-pass-2 --tasks engine/own_model/benchmarks/multilingual_reasoning.jsonl --max-new-tokens 32 --output artifacts/curriculum-model-pass-2/multilingual-reasoning.json
+          PYTHONPATH=engine python -m own_model.benchmark --model-dir artifacts/curriculum-model-pass-1 --tasks artifacts/reasoning-curriculum/reasoning-benchmark.jsonl --max-new-tokens 96 --output artifacts/curriculum-model-pass-1/deep-reasoning-benchmark.json
+          PYTHONPATH=engine python -m own_model.benchmark --model-dir artifacts/curriculum-model-pass-2 --tasks artifacts/reasoning-curriculum/reasoning-benchmark.jsonl --max-new-tokens 96 --output artifacts/curriculum-model-pass-2/deep-reasoning-benchmark.json
           python - <<'PY'
           import json
           from pathlib import Path
           for name in ("curriculum-model-pass-1", "curriculum-model-pass-2"):
               report = json.loads((Path("artifacts") / name / "deep-reasoning-benchmark.json").read_text())
               assert report["exact_answer_tasks"] == 70
-              print(name, "exact answers:", report["exact_answer_passed"], "/", report["exact_answer_tasks"], "pass rate:", report["pass_rate"])
+              print(name, "exact answers:", report["exact_answer_passed"], "/", report["exact_answer_tasks"],
+                    "pass rate:", report["pass_rate"])
           PY
-      - name: Upload curriculum reports and checkpoints
+      - name: Upload multilingual and reasoning reports
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: multilingual-curriculum-training-experiment
-          path: |
-            artifacts/curriculum/
-            artifacts/uci/
-            artifacts/reasoning-curriculum/
-            artifacts/combined-curriculum/
-            artifacts/curriculum-model-pass-1/
-            artifacts/curriculum-model-pass-2/
-          if-no-files-found: error
+          name: phase-5-multilingual-diagnostics
+          path: artifacts/curriculum-model-pass-*/**/*.json
+          if-no-files-found: warn
           retention-days: 30
