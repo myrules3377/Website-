@@ -31,18 +31,40 @@ def _category(text: str) -> str:
     return match.group(1).strip().casefold() if match else "uncategorized"
 
 
+def _language_family(text: str, category: str, declared: object = None) -> str:
+    if isinstance(declared, str) and declared.strip():
+        return declared.strip().casefold()
+    if any(0x0600 <= ord(char) <= 0x077F for char in text):
+        return "urdu-script"
+    words = set(re.findall(r"[a-z]+", text.casefold()))
+    roman_urdu_hints = {"mujhe", "hai", "hain", "ka", "ki", "ke", "mein", "aur",
+                        "kya", "nahi", "yeh", "agar", "kaise", "karo", "karna",
+                        "aap", "ap", "samjhao", "likho", "banao"}
+    if len(words & roman_urdu_hints) >= 2:
+        return "roman-urdu"
+    code_categories = {"python", "javascript", "html", "css", "java", "kotlin",
+                       "c", "cpp", "c++", "c#", "sql", "dart", "rust", "go",
+                       "typescript", "php", "ruby", "swift", "bash", "json"}
+    if category in code_categories or any(token in text for token in ("def ", "function ", "const ", "SELECT ", "import ")):
+        return "programming-code"
+    return "english-or-other"
+
+
 def prepare_records(records: list[dict]) -> tuple[dict[str, list[dict]], dict]:
     splits = {"train": [], "validation": [], "test": []}
     seen: set[str] = set()
     report = {
         "accepted": 0, "duplicates": 0, "rejected": 0, "secret_flagged": 0,
         "split_counts": {}, "category_counts": {}, "category_split_counts": {},
-        "license_counts": {}, "source_counts": {}, "warnings": [],
+        "license_counts": {}, "source_counts": {}, "language_counts": {},
+        "language_split_counts": {}, "warnings": [],
     }
     categories: Counter[str] = Counter()
     category_splits: dict[str, Counter[str]] = defaultdict(Counter)
     licenses: Counter[str] = Counter()
     sources: Counter[str] = Counter()
+    languages: Counter[str] = Counter()
+    language_splits: dict[str, Counter[str]] = defaultdict(Counter)
 
     for item in records:
         if not isinstance(item, dict):
@@ -68,14 +90,17 @@ def prepare_records(records: list[dict]) -> tuple[dict[str, list[dict]], dict]:
         bucket = int(digest[:8], 16) % 100
         split = "train" if bucket < 80 else "validation" if bucket < 90 else "test"
         category = _category(text)
+        language = _language_family(text, category, item.get("language"))
         clean_source, clean_license = source.strip()[:300], license_name.strip()[:100]
         splits[split].append({
             "text": text.strip(), "source": clean_source, "license": clean_license,
-            "content_sha256": digest, "category": category,
+            "content_sha256": digest, "category": category, "language": language,
         })
         report["accepted"] += 1
         categories[category] += 1
         category_splits[category][split] += 1
+        languages[language] += 1
+        language_splits[language][split] += 1
         licenses[clean_license] += 1
         sources[clean_source] += 1
 
@@ -87,6 +112,22 @@ def prepare_records(records: list[dict]) -> tuple[dict[str, list[dict]], dict]:
     }
     report["license_counts"] = dict(sorted(licenses.items()))
     report["source_counts"] = dict(sorted(sources.items()))
+    report["language_counts"] = dict(sorted(languages.items()))
+    report["language_split_counts"] = {
+        language: {split: counts.get(split, 0) for split in splits}
+        for language, counts in sorted(language_splits.items())
+    }
+    report["dataset_scale_assessment"] = (
+        "small_prototype" if report["accepted"] < 10_000
+        else "development_corpus" if report["accepted"] < 100_000
+        else "large_candidate_requires_independent_review"
+    )
+    if report["accepted"] < 10_000:
+        report["warnings"].append("Corpus is below 10,000 unique records; it is not sufficient evidence for a useful universal foundation model.")
+    if report["language_counts"].get("urdu-script", 0) < 100:
+        report["warnings"].append("Urdu-script coverage is below the 100-record development target.")
+    if report["language_counts"].get("roman-urdu", 0) < 100:
+        report["warnings"].append("Roman Urdu coverage is below the 100-record development target.")
     if report["accepted"] == 0:
         report["warnings"].append("No usable records were accepted.")
     if any(count == 0 for count in report["split_counts"].values()):
