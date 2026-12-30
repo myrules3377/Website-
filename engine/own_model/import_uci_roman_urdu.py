@@ -103,16 +103,18 @@ def import_dataset(input_path: Path, output_path: Path, *, dataset: str,
                 conflicting_hashes.add(digest)
             continue
         seen[digest] = label
-        task_text = (
+        prompt_text = (
             f"Category: roman-urdu-sentiment-classification-{label}\n"
             "Language: Roman Urdu\n"
             "Task: Classify the sentiment of the following Roman Urdu review. "
             "Use exactly one label: positive, negative, or neutral.\n"
             f"Review: {review}\n"
-            f"Sentiment: {label}"
+            "Sentiment:"
         )
+        task_text = prompt_text + " " + label
         grouped[label].append({
             "text": task_text,
+            "prompt": prompt_text,
             "source": spec["source"],
             "source_url": spec["url"],
             "license": spec["license"],
