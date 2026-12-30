@@ -1,0 +1,70 @@
+import { describe, expect, it } from "vitest";
+import { countSubstantiveCodeLines, generateProjectInChunks } from "./projectGeneration";
+
+const json = (value: unknown) => JSON.stringify(value);
+
+describe("Phase 6 structured project generation", () => {
+  it("creates multiple connected files through separate bounded model calls", async () => {
+    const prompts: string[] = [];
+    const chunks = [
+      json({ path: "src/app.js", action: "create", content: "export function answer() { return 42; }\n", done: false }),
+      json({ path: "index.html", action: "create", content: '<!doctype html><script type="module" src="./src/app.js"></script>\n', done: true }),
+    ];
+    const result = await generateProjectInChunks(
+      "Create a two-file web project with a JavaScript module and HTML entry point.",
+      async (prompt, tokens) => {
+        prompts.push(prompt);
+        expect(tokens).toBe(256);
+        return chunks.shift()!;
+      },
+      { mode: "multi-file", maxChunks: 3 },
+    );
+    expect(result.progress.done).toBe(true);
+    expect(result.progress.calls).toBe(2);
+    expect(result.files.map(file => file.path)).toEqual(["src/app.js", "index.html"]);
+    expect(prompts[1]).toContain("src/app.js");
+  });
+
+  it("continues long-code output until more than 5,000 substantive lines exist", async () => {
+    const first = Array.from({ length: 3000 }, (_, index) => "const value" + index + " = " + index + ";").join("\n") + "\n";
+    const second = Array.from({ length: 2002 }, (_, index) => "function item" + index + "() { return " + index + "; }").join("\n") + "\n";
+    const chunks = [
+      json({ path: "src/generated.js", action: "create", content: first, done: true }),
+      json({ path: "src/generated.js", action: "append", content: second, done: true }),
+    ];
+    const result = await generateProjectInChunks(
+      "Generate a large, substantive JavaScript module with distinct declarations and functions.",
+      async () => chunks.shift()!,
+      { mode: "long-code", maxChunks: 3 },
+    );
+    expect(result.progress.substantiveLines).toBe(5002);
+    expect(countSubstantiveCodeLines(result.files)).toBeGreaterThan(5000);
+    expect(result.files).toHaveLength(1);
+  });
+
+  it("rejects unsafe paths and duplicate create operations", async () => {
+    await expect(generateProjectInChunks("Build a project", async () =>
+      json({ path: "../escape.js", action: "create", content: "x", done: true }),
+    { mode: "multi-file" })).rejects.toThrow("unsafe");
+
+    let call = 0;
+    await expect(generateProjectInChunks("Build a project", async () => {
+      call++;
+      return json({ path: "src/app.js", action: "create", content: "const ok = true;\n", done: call === 2 });
+    }, { mode: "multi-file", maxChunks: 3 })).rejects.toThrow("existing file");
+  });
+
+  it("does not accept a long-code done marker below the threshold", async () => {
+    await expect(generateProjectInChunks("Write long code", async () =>
+      json({ path: "src/app.js", action: "create", content: "const short = true;\n", done: true }),
+    { mode: "long-code", maxChunks: 1 })).rejects.toThrow("did not reach its acceptance target");
+  });
+
+  it("rejects malformed model chunks without changing input files", async () => {
+    const initial = [{ path: "src/existing.js", content: "export const keep = true;\n" }];
+    await expect(generateProjectInChunks("Modify project", async () => "not json", {
+      mode: "multi-file", initialFiles: initial,
+    })).rejects.toThrow("valid JSON");
+    expect(initial[0].content).toContain("keep");
+  });
+});
