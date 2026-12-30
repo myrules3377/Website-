@@ -30,7 +30,7 @@ describe("local engine client", () => {
     expect(result.output).toContain("hello");
     expect(result.reasoning_mode).toBe("deep");
     expect(result.reasoning_passes).toBe(2);
-    const request = JSON.parse(fetchMock.mock.calls[0][1].body as string);
+    const request = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
     expect(request.reasoning_mode).toBe("deep");
   });
 
