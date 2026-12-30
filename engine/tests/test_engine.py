@@ -554,3 +554,25 @@ def test_owned_model_generate_routes_deep_mode_to_reviewed_response(monkeypatch,
     assert data["output"] == "Reviewed answer"
     assert data["reasoning_mode"] == "deep"
     assert data["reasoning_passes"] == 2
+
+
+def test_owned_model_deep_mode_uses_verified_arithmetic_tool_without_checkpoint(monkeypatch, tmp_path):
+    import app.main as main
+
+    monkeypatch.setattr(main, "MODEL_HOME", tmp_path / "no-checkpoint")
+    monkeypatch.setattr(main, "_OWN_MODEL_CACHE", {})
+    prompt = (
+        "Question: Stock problem 100001. A shop has 45 notebooks. It receives 22 more. "
+        "A stock simulation then multiplies the updated count by 5, and 16 are removed. "
+        "What is the simulated final count?"
+    )
+    response = client.post("/own-model/generate", json={
+        "prompt": prompt, "reasoning_mode": "deep", "max_new_tokens": 32,
+    })
+    assert response.status_code == 200
+    data = response.json()
+    assert data["tool_verified"] is True
+    assert data["reasoning_category"] == "arithmetic-en"
+    assert data["reasoning_passes"] == 0
+    assert data["output"].endswith("Final answer: 319")
+    assert data["model_name"] == "MY OWN · Verified Local Reasoning Tools"
