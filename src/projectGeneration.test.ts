@@ -49,6 +49,30 @@ describe("Phase 6 structured project generation", () => {
     expect(result.files).toHaveLength(2);
   });
 
+  it("repairs an existing broken file with an explicit replace action", async () => {
+    const initial = [{ path: "math_ops.py", content: "def add(a, b):\\n    return a - b\\n" }];
+    const result = await generateProjectInChunks(
+      "Fix math_ops.py so add returns the sum of its arguments.",
+      async () => json({
+        path: "math_ops.py",
+        action: "replace",
+        content: "def add(a, b):\\n    return a + b\\n",
+        done: true,
+      }),
+      {
+        mode: "multi-file",
+        initialFiles: initial,
+        validateProject: files => ({
+          passed: files.some(file => file.path === "math_ops.py" && file.content.includes("return a + b")),
+          feedback: "math_ops.py must return the sum, not the difference.",
+        }),
+      },
+    );
+    expect(result.files[0].content).toContain("return a + b");
+    expect(result.progress.repairAttempts).toBe(0);
+    expect(initial[0].content).toContain("return a - b");
+  });
+
   it("continues long-code output until more than 5,000 substantive lines exist", async () => {
     const first = Array.from({ length: 3000 }, (_, index) => "const value" + index + " = " + index + ";").join("\n") + "\n";
     const second = Array.from({ length: 2002 }, (_, index) => "function item" + index + "() { return " + index + "; }").join("\n") + "\n";
