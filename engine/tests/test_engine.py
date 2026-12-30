@@ -273,14 +273,16 @@ def test_runtime_status_requires_random_initialization_manifest_and_weights(monk
     }
     (model_home / "model-manifest.json").write_text(__import__("json").dumps(manifest), encoding="utf-8")
     monkeypatch.setattr(main, "MODEL_HOME", model_home)
+    monkeypatch.setattr(main, "get_cached_owned_model", lambda: (object(), object(), manifest))
     response = client.get("/runtime/status")
     assert response.status_code == 200
     data = response.json()
     assert data["owned_model"]["manifest_valid"] is True
     assert data["owned_model"]["weights_present"] is True
     assert data["owned_model"]["checkpoint_verified"] is True
+    assert data["owned_model"]["inference_load_verified"] is True
     assert data["owned_model"]["ready"] is True
-    assert data["generation_ready"] is False
+    assert data["generation_ready"] is True
 
 
 def test_runtime_status_rejects_checkpoint_hash_mismatch(monkeypatch, tmp_path):
