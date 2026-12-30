@@ -1,0 +1,71 @@
+import hashlib
+import json
+import pytest
+
+torch = pytest.importorskip("torch")
+
+from own_model.inference import generate_text, load_owned_model
+from own_model.model import SmallCausalLM
+from own_model.tokenizer import ByteBPETokenizer, ByteTokenizer
+
+
+def _write_checkpoint(folder, model, tokenizer, *, architecture=None):
+    folder.mkdir(parents=True, exist_ok=True)
+    checkpoint = folder / "checkpoint.pt"
+    torch.save({"model_state": model.state_dict(), "config": model.config}, checkpoint)
+    digest = hashlib.sha256(checkpoint.read_bytes()).hexdigest()
+    manifest = {
+        "format_version": 2,
+        "model_name": "test-owned-model",
+        "architecture": architecture or model.config["architecture"],
+        "model_config": model.config,
+        "tokenizer": tokenizer.to_dict(),
+        "training_origin": "random_initialization",
+        "checkpoint": {"file": checkpoint.name, "sha256": digest},
+    }
+    (folder / "model-manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+
+def test_legacy_v1_checkpoint_still_loads(tmp_path):
+    tokenizer = ByteTokenizer()
+    model = SmallCausalLM(
+        vocab_size=tokenizer.vocab_size, context_length=32, width=16,
+        layers=1, heads=2, dropout=0.0, position_encoding="learned_absolute",
+    )
+    folder = tmp_path / "v1"
+    _write_checkpoint(folder, model, tokenizer)
+    loaded, loaded_tokenizer, manifest = load_owned_model(folder)
+    assert loaded.config["architecture"] == "small-causal-transformer-v1"
+    assert isinstance(loaded_tokenizer, ByteTokenizer)
+    assert manifest["training_origin"] == "random_initialization"
+
+
+def test_v2_bpe_checkpoint_loads_with_exact_vocabulary(tmp_path):
+    examples = ["English hello", "Roman Urdu mujhe code do", "اردو مثال"]
+    tokenizer = ByteBPETokenizer.train(examples * 3, num_merges=20)
+    model = SmallCausalLM(
+        vocab_size=tokenizer.vocab_size, context_length=32, width=16,
+        layers=1, heads=2, dropout=0.0,
+    )
+    folder = tmp_path / "v2"
+    _write_checkpoint(folder, model, tokenizer)
+    loaded, loaded_tokenizer, _ = load_owned_model(folder)
+    assert loaded.config["position_encoding"] == "rope"
+    assert loaded.config["vocab_size"] == loaded_tokenizer.vocab_size
+    assert loaded_tokenizer.decode(loaded_tokenizer.encode(examples[1])) == examples[1]
+
+
+def test_generation_rolls_context_window_without_exceeding_cache(monkeypatch):
+    tokenizer = ByteTokenizer()
+    model = SmallCausalLM(
+        vocab_size=tokenizer.vocab_size, context_length=8, width=16,
+        layers=1, heads=2, dropout=0.0,
+    )
+    model.eval()
+    monkeypatch.setattr(
+        torch, "multinomial",
+        lambda probabilities, num_samples: torch.tensor([[65]], device=probabilities.device),
+    )
+    output = generate_text(model, tokenizer, "abc", max_new_tokens=20, top_k=1)
+    assert output.startswith("abc")
+    assert output.count("A") >= 10
