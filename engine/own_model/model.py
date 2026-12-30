@@ -6,6 +6,8 @@ learned positional embedding table and can use longer configured contexts.
 """
 from __future__ import annotations
 
+import math
+
 try:
     import torch
     from torch import nn
@@ -28,17 +30,50 @@ def _apply_rope(x: torch.Tensor, positions: torch.Tensor) -> torch.Tensor:
     return rotated.flatten(-2)
 
 
+
+
+class RMSNorm(nn.Module):
+    """Root-mean-square normalization without mean subtraction."""
+    def __init__(self, width: int, eps: float = 1e-6) -> None:
+        super().__init__()
+        self.weight = nn.Parameter(torch.ones(width))
+        self.eps = eps
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        scale = torch.rsqrt(x.float().pow(2).mean(dim=-1, keepdim=True) + self.eps)
+        return (x * scale.to(dtype=x.dtype)) * self.weight.to(dtype=x.dtype)
+
+
+class SwiGLU(nn.Module):
+    """Gated feed-forward block used by modern decoder-only Transformers."""
+    def __init__(self, width: int, dropout: float) -> None:
+        super().__init__()
+        hidden = math.ceil((8 * width / 3) / 8) * 8
+        self.gate_proj = nn.Linear(width, hidden, bias=False)
+        self.up_proj = nn.Linear(width, hidden, bias=False)
+        self.down_proj = nn.Linear(hidden, width, bias=False)
+        self.dropout = nn.Dropout(dropout)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.dropout(self.down_proj(torch.nn.functional.silu(self.gate_proj(x)) * self.up_proj(x)))
+
 class CausalSelfAttention(nn.Module):
-    def __init__(self, width: int, heads: int, dropout: float, position_encoding: str) -> None:
+    def __init__(self, width: int, heads: int, dropout: float, position_encoding: str,
+                 kv_heads: int | None = None) -> None:
         super().__init__()
         if width % heads:
             raise ValueError("width must be divisible by heads")
         self.heads = heads
+        self.kv_heads = heads if kv_heads is None else kv_heads
+        if self.kv_heads <= 0 or heads % self.kv_heads:
+            raise ValueError("kv_heads must be a positive divisor of attention heads")
         self.head_dim = width // heads
         if position_encoding == "rope" and self.head_dim % 2:
             raise ValueError("RoPE requires width / heads to be even")
         self.position_encoding = position_encoding
-        self.qkv = nn.Linear(width, width * 3, bias=False)
+        q_width = heads * self.head_dim
+        kv_width = self.kv_heads * self.head_dim
+        self.qkv = nn.Linear(width, q_width + 2 * kv_width, bias=False)
         self.output = nn.Linear(width, width, bias=False)
         self.dropout = nn.Dropout(dropout)
         self.resid_dropout = nn.Dropout(dropout)
@@ -47,14 +82,17 @@ class CausalSelfAttention(nn.Module):
         batch, steps, width = x.shape
         if steps == 0:
             raise ValueError("Input sequence must contain at least one token")
-        q, k, v = self.qkv(x).chunk(3, dim=-1)
+        q_width = self.heads * self.head_dim
+        kv_width = self.kv_heads * self.head_dim
+        q, k, v = torch.split(self.qkv(x), [q_width, kv_width, kv_width], dim=-1)
         q = q.view(batch, steps, self.heads, self.head_dim).transpose(1, 2)
-        k = k.view(batch, steps, self.heads, self.head_dim).transpose(1, 2)
-        v = v.view(batch, steps, self.heads, self.head_dim).transpose(1, 2)
+        k = k.view(batch, steps, self.kv_heads, self.head_dim).transpose(1, 2)
+        v = v.view(batch, steps, self.kv_heads, self.head_dim).transpose(1, 2)
         past_length = 0
         if past_key_value is not None:
             past_k, past_v = past_key_value
-            if past_k.shape[:2] != k.shape[:2] or past_k.shape[3] != k.shape[3]:
+            if (past_k.shape[:2] != k.shape[:2] or past_v.shape != past_k.shape
+                    or past_k.shape[3] != k.shape[3]):
                 raise ValueError("Cached key/value shape does not match current input")
             past_length = past_k.shape[2]
         if self.position_encoding == "rope":
@@ -64,16 +102,20 @@ class CausalSelfAttention(nn.Module):
         if past_key_value is not None:
             k = torch.cat((past_k, k), dim=2)
             v = torch.cat((past_v, v), dim=2)
+        # Expand compact K/V heads only for the attention operation. The cache
+        # itself remains compact, reducing autoregressive KV memory by H/KV.
+        attention_k = k.repeat_interleave(self.heads // self.kv_heads, dim=1)
+        attention_v = v.repeat_interleave(self.heads // self.kv_heads, dim=1)
         if past_key_value is None:
             attention_mask = None
             causal = True
         else:
             query_positions = past_length + torch.arange(steps, device=x.device)
-            key_positions = torch.arange(k.shape[2], device=x.device)
+            key_positions = torch.arange(attention_k.shape[2], device=x.device)
             attention_mask = key_positions[None, :] <= query_positions[:, None]
             causal = False
         attended = torch.nn.functional.scaled_dot_product_attention(
-            q, k, v, attn_mask=attention_mask,
+            q, attention_k, attention_v, attn_mask=attention_mask,
             dropout_p=self.dropout.p if self.training else 0.0, is_causal=causal,
         )
         attended = attended.transpose(1, 2).contiguous().view(batch, steps, width)
@@ -82,14 +124,19 @@ class CausalSelfAttention(nn.Module):
 
 class TransformerBlock(nn.Module):
     """Pre-normalized Transformer block with residual connections."""
-    def __init__(self, width: int, heads: int, dropout: float, position_encoding: str) -> None:
+    def __init__(self, width: int, heads: int, dropout: float, position_encoding: str,
+                 kv_heads: int, normalization: str, feed_forward_type: str) -> None:
         super().__init__()
-        self.norm1 = nn.LayerNorm(width)
-        self.attention = CausalSelfAttention(width, heads, dropout, position_encoding)
-        self.norm2 = nn.LayerNorm(width)
-        self.feed_forward = nn.Sequential(
-            nn.Linear(width, width * 4), nn.GELU(), nn.Linear(width * 4, width), nn.Dropout(dropout)
-        )
+        norm_factory = RMSNorm if normalization == "rms_norm" else nn.LayerNorm
+        self.norm1 = norm_factory(width)
+        self.attention = CausalSelfAttention(width, heads, dropout, position_encoding, kv_heads)
+        self.norm2 = norm_factory(width)
+        if feed_forward_type == "swiglu":
+            self.feed_forward = SwiGLU(width, dropout)
+        else:
+            self.feed_forward = nn.Sequential(
+                nn.Linear(width, width * 4), nn.GELU(), nn.Linear(width * 4, width), nn.Dropout(dropout)
+            )
 
     def forward(self, x: torch.Tensor, past_key_value=None, *, use_cache: bool = False):
         attended, present = self.attention(self.norm1(x), past_key_value, use_cache=use_cache)
@@ -103,6 +150,9 @@ class SmallCausalLM(nn.Module):
         self, vocab_size: int = 259, context_length: int = 1024, width: int = 256,
         layers: int = 4, heads: int = 4, dropout: float = 0.1,
         position_encoding: str = "rope",
+        kv_heads: int | None = None,
+        normalization: str = "pre_layer_norm",
+        feed_forward_type: str = "gelu",
     ) -> None:
         super().__init__()
         if min(vocab_size, context_length, width, layers, heads) <= 0:
@@ -111,21 +161,35 @@ class SmallCausalLM(nn.Module):
             raise ValueError("width must be divisible by heads")
         if position_encoding not in {"rope", "learned_absolute"}:
             raise ValueError("position_encoding must be rope or learned_absolute")
+        if normalization not in {"pre_layer_norm", "rms_norm"}:
+            raise ValueError("normalization must be pre_layer_norm or rms_norm")
+        if feed_forward_type not in {"gelu", "swiglu"}:
+            raise ValueError("feed_forward_type must be gelu or swiglu")
+        kv_heads = heads if kv_heads is None else kv_heads
+        if kv_heads <= 0 or heads % kv_heads:
+            raise ValueError("kv_heads must be a positive divisor of heads")
         if position_encoding == "rope" and (width // heads) % 2:
             raise ValueError("RoPE requires width / heads to be even")
         if not 0.0 <= dropout < 1.0:
             raise ValueError("dropout must be in the range [0, 1)")
+        advanced_blocks = kv_heads < heads or normalization == "rms_norm" or feed_forward_type == "swiglu"
+        architecture = (
+            "small-causal-transformer-v3-rope-gqa-rmsnorm-swiglu" if position_encoding == "rope" and advanced_blocks
+            else "small-causal-transformer-v2-rope" if position_encoding == "rope"
+            else "small-causal-transformer-v1"
+        )
         self.config = {
             "vocab_size": vocab_size, "context_length": context_length, "width": width,
-            "layers": layers, "heads": heads, "dropout": dropout,
-            "architecture": "small-causal-transformer-v2-rope" if position_encoding == "rope" else "small-causal-transformer-v1",
-            "normalization": "pre_layer_norm", "position_encoding": position_encoding,
-            "embedding_weights_tied": True,
+            "layers": layers, "heads": heads, "kv_heads": kv_heads, "dropout": dropout,
+            "architecture": architecture,
+            "normalization": normalization, "position_encoding": position_encoding,
+            "feed_forward_type": feed_forward_type, "embedding_weights_tied": True,
         }
         self.token_embedding = nn.Embedding(vocab_size, width)
         self.position_embedding = nn.Embedding(context_length, width) if position_encoding == "learned_absolute" else None
         self.blocks = nn.ModuleList([
-            TransformerBlock(width, heads, dropout, position_encoding) for _ in range(layers)
+            TransformerBlock(width, heads, dropout, position_encoding, kv_heads,
+                             normalization, feed_forward_type) for _ in range(layers)
         ])
         self.final_norm = nn.LayerNorm(width)
         self.lm_head = nn.Linear(width, vocab_size, bias=False)
@@ -135,7 +199,10 @@ class SmallCausalLM(nn.Module):
         with torch.no_grad():
             for block in self.blocks:
                 block.attention.output.weight.mul_(residual_scale)
-                block.feed_forward[2].weight.mul_(residual_scale)
+                if isinstance(block.feed_forward, SwiGLU):
+                    block.feed_forward.down_proj.weight.mul_(residual_scale)
+                else:
+                    block.feed_forward[2].weight.mul_(residual_scale)
 
     @staticmethod
     def _init_weights(module: nn.Module) -> None:
