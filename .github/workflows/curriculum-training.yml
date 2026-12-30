@@ -11,7 +11,9 @@ on:
       - "engine/own_model/merge_uci_roman_urdu.py"
       - "engine/own_model/reasoning_curriculum.py"
       - "engine/own_model/benchmark.py"
+      - "engine/own_model/semantic_benchmark.py"
       - "engine/own_model/benchmarks/coding_5.jsonl"
+      - "engine/own_model/benchmarks/coding_semantic_4.jsonl"
       - "engine/own_model/coding_curriculum.py"
       - "engine/own_model/benchmark_reasoning_tools.py"
       - ".github/workflows/curriculum-training.yml"
@@ -24,6 +26,8 @@ on:
       - "engine/own_model/train.py"
       - "engine/own_model/prepare_dataset.py"
       - "engine/own_model/benchmark.py"
+      - "engine/own_model/semantic_benchmark.py"
+      - "engine/own_model/benchmarks/coding_semantic_4.jsonl"
       - ".github/workflows/curriculum-training.yml"
   workflow_dispatch:
 
@@ -405,6 +409,30 @@ jobs:
               assert report["task_count"] == 5
               assert report["passed"] == 5, f"{name}: coding benchmark did not reach 5/5"
           PY
+      - name: Run execution-backed semantic coding benchmark for both checkpoints
+        run: |
+          set -euo pipefail
+          PYTHONPATH=engine python -m own_model.semantic_benchmark --model-dir artifacts/curriculum-model-pass-1 --tasks engine/own_model/benchmarks/coding_semantic_4.jsonl --max-new-tokens 96 --output artifacts/curriculum-model-pass-1/semantic-coding.json
+          PYTHONPATH=engine python -m own_model.semantic_benchmark --model-dir artifacts/curriculum-model-pass-2 --tasks engine/own_model/benchmarks/coding_semantic_4.jsonl --max-new-tokens 96 --output artifacts/curriculum-model-pass-2/semantic-coding.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          for name in ("curriculum-model-pass-1", "curriculum-model-pass-2"):
+              report = json.loads((Path("artifacts") / name / "semantic-coding.json").read_text())
+              print(name, "semantic coding:", report["passed"], "/", report["task_count"])
+              for item in report["results"]:
+                  print("task", item["task"], item["language"], "PASS" if item["passed"] else "FAIL", item.get("error"), item.get("actual"))
+              assert report["task_count"] == 4
+              assert report["passed"] == 4, f"{name}: semantic coding benchmark did not reach 4/4"
+          PY
+      - name: Upload semantic coding benchmark reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase-5-semantic-coding
+          path: artifacts/curriculum-model-pass-*/semantic-coding.json
+          if-no-files-found: warn
+          retention-days: 30
       - name: Upload coding benchmark reports
         if: always()
         uses: actions/upload-artifact@v4
