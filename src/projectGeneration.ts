@@ -3,7 +3,7 @@ import { isSafeProjectPath, validateProjectFiles, type WorkflowFile } from "./ow
 export type GeneratedChunk = {
   path: string;
   content: string;
-  action: "create" | "append";
+  action: "create" | "append" | "replace";
   done: boolean;
 };
 export type GenerationProgress = {
@@ -50,8 +50,8 @@ function parseChunk(raw: string): GeneratedChunk {
   if (typeof item.content !== "string" || !item.content.trim()) {
     throw new Error("Model chunk content is empty or invalid.");
   }
-  if (item.action !== "create" && item.action !== "append") {
-    throw new Error("Model chunk action must be create or append.");
+  if (item.action !== "create" && item.action !== "append" && item.action !== "replace") {
+    throw new Error("Model chunk action must be create, append or replace.");
   }
   if (typeof item.done !== "boolean") {
     throw new Error("Model chunk must include a boolean done field.");
@@ -79,8 +79,8 @@ function buildChunkPrompt(task: string, files: WorkflowFile[], targetLines: numb
     "Latest source tail:\n" + recentTail,
     repairFeedback ? "Validation feedback to fix:\n" + repairFeedback.slice(0, 600) : "",
     "Original task: " + task.slice(0, 1200),
-    "Never use filler, TODOs, placeholders, or claim tests passed. Keep paths, imports and APIs consistent. Use action=create for a new file and action=append only to continue an existing file.",
-    'Return exactly one JSON object and no Markdown fences. Schema: {"path":"safe/relative/path.ext","action":"create"|"append","content":"source text","done":false}.',
+    "Never use filler, TODOs, placeholders, or claim tests passed. Keep paths, imports and APIs consistent. Use action=create for a new file, append to continue an existing file, and replace to repair an existing file.",
+    'Return exactly one JSON object and no Markdown fences. Schema: {"path":"safe/relative/path.ext","action":"create"|"append"|"replace","content":"source text","done":false}.',
     "Generate the next useful file or continuation chunk. Set done=true only when the requested work is complete."
   ].filter(Boolean).join("\n\n");
 }
@@ -143,6 +143,9 @@ export async function generateProjectInChunks(
     if (chunk.action === "create") {
       if (index >= 0) throw new Error("Model attempted to create an existing file: " + chunk.path);
       files = [...files, { path: chunk.path, content: chunk.content }];
+    } else if (chunk.action === "replace") {
+      if (index < 0) throw new Error("Model attempted to replace a file that does not exist: " + chunk.path);
+      files = files.map((file, fileIndex) => fileIndex === index ? { ...file, content: chunk.content } : file);
     } else {
       if (index < 0) throw new Error("Model attempted to append to a file that does not exist: " + chunk.path);
       files = files.map((file, fileIndex) => fileIndex === index
