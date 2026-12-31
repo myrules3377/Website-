@@ -163,3 +163,33 @@ def test_dataset_quality_gate_enforces_minimum_records_and_language_coverage():
                                      required_languages=["urdu-script", "roman-urdu"],
                                      min_language_count=100)
     assert len(failures) == 3
+
+def test_external_review_requires_timezone_aware_human_timestamp(monkeypatch):
+    approved_entry = {
+        "license": "CC-BY-4.0",
+        "source_url": "https://example.org/dataset",
+        "license_evidence_url": "https://example.org/licence",
+        "attribution": "Dataset authors",
+        "review_status": "approved",
+        "reviewed_by": "Authorized Maintainer",
+        "reviewed_at": "2026-12-31T00:00:00Z",
+        "review_notes": "Verified the source licence and intended training use.",
+    }
+    monkeypatch.setitem(dataset.LICENSE_REGISTRY, "Timestamp Test Dataset", approved_entry)
+    record = {
+        "text": "external dataset example",
+        "source": "Timestamp Test Dataset",
+        "license": "CC-BY-4.0",
+        "source_url": "https://example.org/dataset",
+        "license_evidence_url": "https://example.org/licence",
+        "license_review_status": "approved",
+        "attribution": "Dataset authors",
+    }
+    assert dataset._has_complete_provenance(record, "Timestamp Test Dataset", "CC-BY-4.0")
+
+    approved_entry["reviewed_at"] = "2026-12-31T00:00:00"
+    assert not dataset._has_complete_provenance(record, "Timestamp Test Dataset", "CC-BY-4.0")
+
+    approved_entry["reviewed_at"] = "not-a-timestamp"
+    assert not dataset._has_complete_provenance(record, "Timestamp Test Dataset", "CC-BY-4.0")
+
