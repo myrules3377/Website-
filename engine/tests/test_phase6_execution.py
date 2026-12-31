@@ -1,6 +1,7 @@
+import sys
 import unittest
 
-from own_model.phase6_execution import PYTHON_SANDBOX_IMAGE, long_code_contract_harness, validate_python_dependencies
+from own_model.phase6_execution import PYTHON_SANDBOX_IMAGE, long_code_contract_harness, run_bounded_subprocess, validate_python_dependencies
 
 
 class Phase6ExecutionTests(unittest.TestCase):
@@ -15,6 +16,33 @@ class Phase6ExecutionTests(unittest.TestCase):
             self.assertIn(name, harness)
         self.assertIn("unittest.TextTestRunner", harness)
         self.assertIn("generated_long_code", harness)
+
+    def test_sandbox_subprocess_output_is_bounded_while_streams_are_drained(self):
+        script = (
+            "import sys; "
+            "sys.stdout.write('x' * 200000); "
+            "sys.stderr.write('y' * 200000)"
+        )
+        result = run_bounded_subprocess(
+            [sys.executable, "-c", script],
+            timeout_seconds=10,
+            max_output_bytes=2048,
+        )
+        self.assertEqual(result["return_code"], 0)
+        self.assertFalse(result["timed_out"])
+        self.assertEqual(len(result["stdout"].encode("utf-8")), 2048)
+        self.assertEqual(len(result["stderr"].encode("utf-8")), 2048)
+        self.assertTrue(result["output_truncated"]["stdout"])
+        self.assertTrue(result["output_truncated"]["stderr"])
+
+    def test_sandbox_subprocess_timeout_is_reported(self):
+        result = run_bounded_subprocess(
+            [sys.executable, "-c", "import time; time.sleep(5)"],
+            timeout_seconds=0.1,
+        )
+        self.assertTrue(result["timed_out"])
+        self.assertNotEqual(result["return_code"], 0)
+
 
     def test_sandbox_image_is_pinned_to_an_immutable_digest(self):
         self.assertRegex(PYTHON_SANDBOX_IMAGE, r"^python:3\.11-slim@sha256:[0-9a-f]{64}$")
