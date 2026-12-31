@@ -1,4 +1,5 @@
 name: Curriculum Model Training Experiment
+# Phase 6 final acceptance run: train one enlarged model with the verified project-focused curriculum.
 
 on:
   push:
