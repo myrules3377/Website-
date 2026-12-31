@@ -47,3 +47,13 @@ def test_merge_drops_all_reviews_with_conflicting_cross_source_labels(tmp_path):
     assert report["accepted"] == 0
     assert report["conflicting_label_records_dropped"] == 2
     assert out.read_text(encoding="utf-8") == ""
+
+def test_merge_report_reflects_approved_status_only_when_all_records_are_approved(tmp_path):
+    source = tmp_path / "approved.jsonl"
+    record = _record("review", "hash-approved", "positive", "UCI 458")
+    record["license_review_status"] = "approved"
+    source.write_text(json.dumps(record) + "\\n", encoding="utf-8")
+
+    report = merge_files([source], tmp_path / "approved-merged.jsonl")
+    assert report["license_review_status"] == "approved"
+
