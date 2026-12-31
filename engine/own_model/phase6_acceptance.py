@@ -51,6 +51,29 @@ def parse_json_object(text: str) -> dict[str, Any]:
     return value
 
 
+def inject_add_defect(source: str) -> str:
+    """Inject a deterministic semantic defect into the generated add(a, b) function."""
+    tree = ast.parse(source)
+    function = next(
+        (node for node in tree.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == "add"),
+        None,
+    )
+    if function is None:
+        raise ValueError("calculator.py must define add(a, b)")
+    argument_names = [item.arg for item in function.args.args]
+    if argument_names[:2] != ["a", "b"]:
+        raise ValueError("add must accept parameters a and b")
+    return_node = next((node for node in ast.walk(function) if isinstance(node, ast.Return)), None)
+    if return_node is None:
+        raise ValueError("add must contain a return statement for controlled defect injection")
+    lines = source.splitlines()
+    start = return_node.lineno - 1
+    end = (return_node.end_lineno or return_node.lineno)
+    indent = re.match(r"^\s*", lines[start]).group(0)
+    lines[start:end] = [indent + "return a - b"]
+    return "\n".join(lines) + ("\n" if source.endswith("\n") else "")
+
+
 def validate_python_source(source: str, filename: str) -> list[str]:
     errors: list[str] = []
     try:
@@ -81,6 +104,19 @@ def execute_python_tests_sandbox(files: dict[str, str]) -> dict[str, Any]:
             if name not in {"calculator.py", "test_calculator.py"}:
                 raise ValueError(f"sandbox rejected unexpected file: {name}")
             (root / name).write_text(source, encoding="utf-8")
+        contract_tests = """import unittest
+from calculator import add, subtract
+
+class GeneratedProjectContract(unittest.TestCase):
+    def test_add_contract(self):
+        self.assertEqual(add(2, 3), 5)
+        self.assertEqual(add(-4, 7), 3)
+
+    def test_subtract_contract(self):
+        self.assertEqual(subtract(2, 3), -1)
+        self.assertEqual(subtract(-4, 7), -11)
+"""
+        (root / "test_contract.py").write_text(contract_tests, encoding="utf-8")
         root.chmod(0o755)  # Allow the unprivileged container UID to traverse the read-only bind mount.
         command = [
             "docker", "run", "--rm",
@@ -96,7 +132,7 @@ def execute_python_tests_sandbox(files: dict[str, str]) -> dict[str, Any]:
             "--mount", f"type=bind,src={root},dst=/workspace,readonly",
             "python:3.11-slim",
             "python", "-I", "-S", "-B", "-m", "unittest",
-            "discover", "-s", "/workspace", "-p", "test_calculator.py",
+            "discover", "-s", "/workspace", "-p", "test_*.py",
         ]
         try:
             result = subprocess.run(command, capture_output=True, text=True, timeout=150, check=False)
@@ -158,10 +194,9 @@ def multi_file_test(model, tokenizer) -> dict[str, Any]:
         if syntax_errors:
             raise ValueError("; ".join(syntax_errors))
 
-        # Introduce a controlled semantic defect, then ask the same model to repair it.
-        if "return a + b" not in project["calculator.py"]:
-            raise ValueError("generated calculator.py lacks the expected add implementation; cannot construct controlled defect")
-        broken = project["calculator.py"].replace("return a + b", "return a - b", 1)
+        # Introduce a controlled semantic defect using the generated function's AST,
+        # then ask the same selected checkpoint to repair the broken project.
+        broken = inject_add_defect(project["calculator.py"])
         repair_prompt = (
             "Repair this two-file Python calculator project. The add function has a deliberate defect. "
             "Return ONLY JSON with schema {\"files\":[{\"path\":\"calculator.py\",\"content\":\"...\"},"
@@ -181,18 +216,26 @@ def multi_file_test(model, tokenizer) -> dict[str, Any]:
                 fixed[item["path"]] = item["content"]
         if set(fixed) != {"calculator.py", "test_calculator.py"}:
             raise ValueError("repair did not return both required files")
-        if "return a + b" not in fixed["calculator.py"]:
-            raise ValueError("model did not repair the deliberate add defect")
         syntax_errors = [error for path, source in fixed.items() for error in validate_python_source(source, path)]
         if syntax_errors:
             raise ValueError("; ".join(syntax_errors))
-        test_source = fixed["test_calculator.py"]
-        if not re.search(r"assertEqual\s*\(\s*add\s*\(\s*2\s*,\s*3\s*\)\s*,\s*5\s*\)", test_source):
-            raise ValueError("generated tests do not assert add(2, 3) == 5")
-        if not re.search(r"assertEqual\s*\(\s*subtract\s*\(\s*2\s*,\s*3\s*\)\s*,\s*-1\s*\)", test_source):
-            raise ValueError("generated tests do not assert subtract(2, 3) == -1")
-        if not re.search(r"from\s+calculator\s+import\s+add\s*,\s*subtract", test_source):
-            raise ValueError("generated tests do not import both calculator functions")
+        test_tree = ast.parse(fixed["test_calculator.py"], filename="test_calculator.py")
+        has_test = any(
+            (isinstance(node, ast.FunctionDef) and node.name.startswith("test_"))
+            or (isinstance(node, ast.ClassDef) and any(
+                isinstance(child, ast.FunctionDef) and child.name.startswith("test_")
+                for child in node.body
+            ))
+            for node in test_tree.body
+        )
+        if not has_test:
+            raise ValueError("generated test_calculator.py must define at least one test")
+        has_calculator_import = any(
+            isinstance(node, ast.ImportFrom) and node.module == "calculator"
+            for node in ast.walk(test_tree)
+        )
+        if not has_calculator_import:
+            raise ValueError("generated tests must import the calculator module")
         execution = execute_python_tests_sandbox(fixed)
         report["execution_validation"] = execution
         report["files"] = [
