@@ -12,6 +12,7 @@ import io
 import json
 import random
 import re
+from datetime import datetime
 from collections import defaultdict
 from pathlib import Path
 
@@ -57,6 +58,16 @@ DATASETS = {
 }
 
 
+def _valid_review_timestamp(value: object) -> bool:
+    if not isinstance(value, str) or not value.strip():
+        return False
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return parsed.tzinfo is not None and parsed.utcoffset() is not None
+
+
 def _license_review_status(spec: dict) -> str:
     registry_path = Path(__file__).with_name("license_registry.json")
     try:
@@ -71,10 +82,9 @@ def _license_review_status(spec: dict) -> str:
         and entry.get("source_url") == spec["url"]
         and entry.get("license_evidence_url") == spec["url"]
         and entry.get("attribution") == spec["source"]
-        and all(
-            isinstance(entry.get(field), str) and entry[field].strip()
-            for field in ("reviewed_by", "reviewed_at", "review_notes")
-        )
+        and isinstance(entry.get("reviewed_by"), str) and bool(entry["reviewed_by"].strip())
+        and _valid_review_timestamp(entry.get("reviewed_at"))
+        and isinstance(entry.get("review_notes"), str) and bool(entry["review_notes"].strip())
     )
     return "approved" if expected and entry.get("review_status") == "approved" else "pending_human_review"
 
