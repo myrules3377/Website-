@@ -29,7 +29,7 @@ PROJECT_AUTHORED_SOURCE_PREFIXES = (
     "MY OWN VIP AI Code Studio original",
     "MY OWN VIP AI CODE STUDIO original",
     "Original project-authored educational curriculum for MY OWN VIP AI CODE STUDIO",
-    "MY OWN project-authored deterministic reasoning curriculum",
+    "MY OWN project-authored ",
 )
 
 
