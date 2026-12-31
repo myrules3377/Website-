@@ -17,7 +17,7 @@ class Phase6ExecutionTests(unittest.TestCase):
         self.assertIn("generated_long_code", harness)
 
     def test_sandbox_image_is_pinned_to_an_immutable_digest(self):
-        self.assertRegex(PYTHON_SANDBOX_IMAGE, r"^python:3\\.11-slim@sha256:[0-9a-f]{64}$")
+        self.assertRegex(PYTHON_SANDBOX_IMAGE, r"^python:3\.11-slim@sha256:[0-9a-f]{64}$")
 
     def test_accepts_stdlib_and_local_modules(self):
         result = validate_python_dependencies({
