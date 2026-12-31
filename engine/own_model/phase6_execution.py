@@ -10,6 +10,9 @@ import sys
 from typing import Mapping
 
 
+PYTHON_SANDBOX_IMAGE = "python:3.11-slim@sha256:460ebf263e489b10d56154d7e3f4380623a3dbbb28c1c71d49a0a9766864801d"
+
+
 def validate_python_dependencies(files: Mapping[str, str]) -> dict:
     """Allow only Python stdlib imports and modules included in the generated project."""
     local_modules = set()
@@ -56,17 +59,53 @@ def validate_python_dependencies(files: Mapping[str, str]) -> dict:
     }
 
 
-def execute_long_code_sandbox(source: str, *, timeout_seconds: int = 240) -> dict:
-    """Import generated Python in a no-network, non-root, resource-limited Docker sandbox."""
-    harness = """import json
+def long_code_contract_harness() -> str:
+    """Independent behavioral tests for the long-code public API."""
+    return """
+import json
 import sys
+import unittest
 sys.path.insert(0, "/workspace")
 import generated_long_code as target
-assert callable(getattr(target, "main", None)), "generated module must expose main()"
-result = target.main()
-json.dumps(result, ensure_ascii=False)
-print(json.dumps({"main_executed": True, "return_type": type(result).__name__}))
+
+class RequiredDeveloperToolkitContracts(unittest.TestCase):
+    def test_normalize_whitespace(self):
+        self.assertEqual(target.normalize_whitespace("  alpha\\t beta\\n gamma  "), "alpha beta gamma")
+        self.assertEqual(target.normalize_whitespace(""), "")
+    def test_slugify(self):
+        self.assertEqual(target.slugify("Hello, World!"), "hello-world")
+        self.assertEqual(target.slugify("  A__B  "), "a-b")
+    def test_chunk_text(self):
+        self.assertEqual(target.chunk_text("abcdefg", 3), ["abc", "def", "g"])
+        self.assertEqual(target.chunk_text("", 3), [])
+        with self.assertRaises(ValueError): target.chunk_text("abc", 0)
+    def test_safe_divide(self):
+        self.assertEqual(target.safe_divide(7, 2), 3.5)
+        self.assertIsNone(target.safe_divide(4, 0))
+    def test_deep_merge_dicts(self):
+        self.assertEqual(target.deep_merge_dicts({"a": {"x": 1, "y": 2}}, {"a": {"y": 9, "z": 3}}), {"a": {"x": 1, "y": 9, "z": 3}})
+        self.assertEqual(target.deep_merge_dicts({"a": 1}, {"a": 2}), {"a": 2})
+    def test_parse_key_value_lines(self):
+        self.assertEqual(target.parse_key_value_lines("# comment\\na = one\\nb=two=three\\n\\na=last"), {"a": "last", "b": "two=three"})
+    def test_is_palindrome(self):
+        self.assertTrue(target.is_palindrome("A man, a plan, a canal: Panama!"))
+        self.assertFalse(target.is_palindrome("developer toolkit"))
+    def test_unique_preserve_order(self):
+        self.assertEqual(target.unique_preserve_order([3, 1, 3, 2, 1]), [3, 1, 2])
+        self.assertEqual(target.unique_preserve_order([]), [])
+    def test_main_is_json_serializable(self):
+        self.assertTrue(callable(getattr(target, "main", None)))
+        json.dumps(target.main(), ensure_ascii=False)
+
+if __name__ == "__main__":
+    suite = unittest.defaultTestLoader.loadTestsFromTestCase(RequiredDeveloperToolkitContracts)
+    result = unittest.TextTestRunner(verbosity=2).run(suite)
+    if not result.wasSuccessful(): raise SystemExit(1)
+    print(json.dumps({"semantic_contracts": result.testsRun, "status": "passed"}))
 """
+def execute_long_code_sandbox(source: str, *, timeout_seconds: int = 240) -> dict:
+    """Import generated Python in a no-network, non-root, resource-limited Docker sandbox."""
+    harness = long_code_contract_harness()
     with tempfile.TemporaryDirectory(prefix="phase6-long-code-") as temporary:
         root = Path(temporary).resolve()
         (root / "generated_long_code.py").write_text(source, encoding="utf-8")
@@ -79,7 +118,7 @@ print(json.dumps({"main_executed": True, "return_type": type(result).__name__}))
             "--memory", "512m", "--cpus", "1",
             "--tmpfs", "/tmp:rw,noexec,nosuid,size=16m",
             "--mount", f"type=bind,src={root},dst=/workspace,readonly",
-            "python:3.11-slim", "python", "-I", "-S", "-B",
+            PYTHON_SANDBOX_IMAGE, "python", "-I", "-S", "-B",
             "/workspace/test_generated_long_code.py",
         ]
         try:
