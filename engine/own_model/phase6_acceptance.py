@@ -19,7 +19,7 @@ from typing import Any
 
 from .audit_checkpoint import audit_model_dir
 from .inference import generate_text, load_owned_model
-from .phase6_execution import PYTHON_SANDBOX_IMAGE, execute_long_code_sandbox, validate_python_dependencies
+from .phase6_execution import PYTHON_SANDBOX_IMAGE, execute_long_code_sandbox, run_bounded_subprocess, validate_python_dependencies
 
 
 def sha256(data: bytes) -> str:
@@ -186,12 +186,10 @@ class GeneratedProjectContract(unittest.TestCase):
             "discover", "-s", "/workspace", "-p", "test_*.py",
         ]
         try:
-            result = subprocess.run(command, capture_output=True, text=True, timeout=150, check=False)
+            result = run_bounded_subprocess(command, timeout_seconds=150)
             return {
-                "status": "passed" if result.returncode == 0 else "failed",
-                "return_code": result.returncode,
-                "stdout": result.stdout[-12000:],
-                "stderr": result.stderr[-12000:],
+                "status": "passed" if result["return_code"] == 0 and not result["timed_out"] else "failed",
+                **result,
                 "command": command,
                 "network": "none",
                 "user": "65534:65534",
