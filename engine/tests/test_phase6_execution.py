@@ -27,6 +27,14 @@ class Phase6ExecutionTests(unittest.TestCase):
         })
         self.assertEqual(result["status"], "passed", result["errors"])
 
+    def test_rejects_missing_submodule_inside_existing_local_package(self):
+        result = validate_python_dependencies({
+            "pkg/__init__.py": "",
+            "pkg/core.py": "from pkg.missing import run\n",
+        })
+        self.assertEqual(result["status"], "failed")
+        self.assertTrue(any("pkg.missing" in item for item in result["errors"]))
+
     def test_rejects_unresolved_external_dependency(self):
         result = validate_python_dependencies({"main.py": "import requests\n"})
         self.assertEqual(result["status"], "failed")
