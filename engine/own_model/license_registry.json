@@ -32,5 +32,16 @@
       "reviewed_at": null,
       "review_notes": null
     }
+  },
+  "review_attestation": {
+    "reported_decision": "approved",
+    "reported_scope": "all three external dataset sources listed in this registry",
+    "reported_by": "repository owner via ChatGPT conversation",
+    "verification_status": "unverified_attestation",
+    "reviewer_identity": null,
+    "reviewed_at": null,
+    "review_notes": null,
+    "training_eligibility": "blocked_pending_verifiable_reviewer_record",
+    "note": "The repository owner reports that an adult reviewed all listed licence items and approved them. The reviewer's verifiable identity, actual review timestamp, source-by-source findings, and durable evidence have not been supplied or independently verified. Do not change any source review_status from pending_human_review until those fields are recorded."
   }
 }
