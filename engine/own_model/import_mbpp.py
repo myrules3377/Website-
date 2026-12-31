@@ -125,6 +125,8 @@ def import_dataset(output: Path, report_path: Path, *, url: str = DATASET_URL) -
         "status": "ok",
         "source": SOURCE,
         "license": LICENSE,
+        "license_evidence_url": "https://huggingface.co/datasets/google-research-datasets/mbpp",
+        "license_review_status": "pending_human_review",
         "attribution": ATTRIBUTION,
         "source_url": url,
         "dataset_card_url": "https://huggingface.co/datasets/google-research-datasets/mbpp",
