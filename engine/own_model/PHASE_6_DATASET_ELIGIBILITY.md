@@ -13,12 +13,14 @@ python engine/own_model/dataset_eligibility.py \
   --records /path/to/directory-containing-pinned-jsonl-zst-shards \
   --licence-index /path/to/repository-licence-index.jsonl \
   --licence-dir /path/to/saved-license-files \
+  --shard-checksums /path/to/shards.sha256 \
   --output /path/to/eligibility-output
 ```
 
 The records directory must contain the complete pinned `*.jsonl.zst` shard set.
-The audit report must describe that exact corpus revision and include the expected
-shard count, processed shard count, valid record count, unique repository count,
+The checksum manifest must match the audit report's SHA-256 and every shard byte
+must match its manifest entry. The audit report must describe that exact corpus
+revision and include the expected shard count, processed shard count, valid record count, unique repository count,
 malformed record count, and licence collection completeness flag.
 
 ## Six fail-closed gates
