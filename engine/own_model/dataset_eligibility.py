@@ -201,6 +201,7 @@ def run_gate(records_path: Path, licence_index_path: Path, audit_report_path: Pa
         for stream in split_files.values():
             stream.close()
 
+    record_scan_complete = counts["records_scanned"] == int(audit.get("valid_json_records", -1))
     total = counts["unique_eligible_records"]
     split_integrity = all(split_counts[name] > 0 for name in ("train", "validation", "test"))
     scale_failures = []
