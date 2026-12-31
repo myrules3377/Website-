@@ -332,7 +332,10 @@ def audit_model_dir(model_dir: Path, *, require_training_lineage: bool = False) 
     context = config.get("context_length")
     architecture = config.get("architecture")
     dimensions_valid = (
-        all(isinstance(value, int) and value > 0 for value in (vocab, width, heads, kv_heads, context))
+        all(
+            isinstance(value, int) and not isinstance(value, bool) and value > 0
+            for value in (vocab, width, heads, kv_heads, context)
+        )
         and width % heads == 0
         and heads % kv_heads == 0
     )
