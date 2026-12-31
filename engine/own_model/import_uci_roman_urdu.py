@@ -57,6 +57,24 @@ DATASETS = {
 }
 
 
+def _license_review_status(spec: dict) -> str:
+    registry_path = Path(__file__).with_name("license_registry.json")
+    try:
+        sources = json.loads(registry_path.read_text(encoding="utf-8")).get("sources", {})
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return "pending_human_review"
+    entry = sources.get(spec["source"])
+    if not isinstance(entry, dict):
+        return "pending_human_review"
+    expected = (
+        entry.get("license") == spec["license"]
+        and entry.get("source_url") == spec["url"]
+        and entry.get("license_evidence_url") == spec["url"]
+        and entry.get("attribution") == spec["source"]
+    )
+    return "approved" if expected and entry.get("review_status") == "approved" else "pending_human_review"
+
+
 def import_dataset(input_path: Path, output_path: Path, *, dataset: str,
                    text_column: int | None = None, label_column: int | None = None,
                    delimiter: str | None = None, has_header: bool = False,
@@ -66,6 +84,7 @@ def import_dataset(input_path: Path, output_path: Path, *, dataset: str,
     if max_per_label < 0:
         raise ValueError("max_per_label must be zero (all) or a positive integer")
     spec = DATASETS[dataset]
+    review_status = _license_review_status(spec)
     text_column = spec["text_column"] if text_column is None else text_column
     label_column = spec["label_column"] if label_column is None else label_column
     delimiter = spec["delimiter"] if delimiter is None else delimiter
@@ -118,7 +137,7 @@ def import_dataset(input_path: Path, output_path: Path, *, dataset: str,
             "source": spec["source"],
             "source_url": spec["url"],
             "license_evidence_url": spec["url"],
-            "license_review_status": "pending_human_review",
+            "license_review_status": review_status,
             "license": spec["license"],
             "attribution": spec["source"],
             "language": "roman-urdu",
@@ -163,7 +182,7 @@ def import_dataset(input_path: Path, output_path: Path, *, dataset: str,
         "source_url": spec["url"],
         "license": spec["license"],
         "license_evidence_url": spec["url"],
-        "license_review_status": "pending_human_review",
+        "license_review_status": review_status,
         "input_file": input_path.name,
         "input_sha256": hashlib.sha256(raw).hexdigest(),
         "output_file": output_path.name,
