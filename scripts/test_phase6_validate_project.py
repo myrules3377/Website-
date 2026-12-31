@@ -41,6 +41,13 @@ class ValidatorTests(unittest.TestCase):
             self.assertFalse(report["passed"])
             self.assertTrue(any("required local reference not found" in e["message"] for e in report["errors"]))
 
+    def test_bare_javascript_package_import_is_not_treated_as_local_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "app.mjs").write_text('import React from "react";\nexport default React;\n', encoding="utf-8")
+            report = VALIDATOR.validate(root)
+            self.assertTrue(report["passed"], report["errors"])
+
     def test_missing_css_url_reference_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
