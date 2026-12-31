@@ -14,7 +14,16 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  require-training-success:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require the upstream training workflow to succeed
+        env:
+          TRAINING_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+        run: test "$TRAINING_CONCLUSION" = "success"
+
   model-audit:
+    needs: [require-training-success]
     name: Select and verify one canonical owned model
     runs-on: ubuntu-latest
     timeout-minutes: 330
@@ -138,12 +147,14 @@ jobs:
 
   offline-browser-integration:
     name: Verify selected model is bundled for offline browser use
-    needs: [model-audit]
-    if: needs.model-audit.result == 'success'
+    needs: [require-training-success, model-audit]
+    if: needs.require-training-success.result == 'success' && needs.model-audit.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: 20
