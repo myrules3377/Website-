@@ -16,6 +16,39 @@ from typing import Mapping
 PYTHON_SANDBOX_IMAGE = "python:3.11-slim@sha256:460ebf263e489b10d56154d7e3f4380623a3dbbb28c1c71d49a0a9766864801d"
 
 
+def create_docker_cidfile() -> Path:
+    """Reserve a unique cidfile path that Docker can create atomically."""
+    descriptor, name = tempfile.mkstemp(prefix="phase6-docker-cid-")
+    os.close(descriptor)
+    path = Path(name)
+    path.unlink()
+    return path
+
+
+def cleanup_docker_container(cidfile: Path) -> None:
+    """Force-remove a sandbox container even when its Docker client timed out."""
+    try:
+        container_id = cidfile.read_text(encoding="ascii").strip()
+        if container_id and len(container_id) == 64 and all(
+            char in "0123456789abcdef" for char in container_id
+        ):
+            subprocess.run(
+                ["docker", "rm", "--force", container_id],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=15,
+                check=False,
+            )
+    except (OSError, UnicodeDecodeError, subprocess.TimeoutExpired):
+        pass
+    finally:
+        try:
+            cidfile.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
 def run_bounded_subprocess(
     command: list[str], *, timeout_seconds: int, max_output_bytes: int = 12_000
 ) -> dict:
@@ -207,8 +240,9 @@ def execute_long_code_sandbox(source: str, *, timeout_seconds: int = 240) -> dic
         (root / "generated_long_code.py").write_text(source, encoding="utf-8")
         (root / "test_generated_long_code.py").write_text(harness, encoding="utf-8")
         root.chmod(0o755)
+        cidfile = create_docker_cidfile()
         command = [
-            "docker", "run", "--rm", "--network", "none", "--read-only",
+            "docker", "run", "--rm", "--cidfile", str(cidfile), "--network", "none", "--read-only",
             "--user", "65534:65534", "--cap-drop", "ALL",
             "--security-opt", "no-new-privileges", "--pids-limit", "64",
             "--memory", "512m", "--cpus", "1",
@@ -230,3 +264,5 @@ def execute_long_code_sandbox(source: str, *, timeout_seconds: int = 240) -> dic
             }
         except (OSError, subprocess.TimeoutExpired) as exc:
             return {"status": "failed", "error": f"{type(exc).__name__}: {exc}", "command": command}
+        finally:
+            cleanup_docker_container(cidfile)
