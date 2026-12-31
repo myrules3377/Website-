@@ -83,6 +83,7 @@ def records():
                     "text": prompt + "\n" + completion,
                     "source": SOURCE,
                     "license": LICENSE,
+                    "scale_eligible": False,
                     "language": language,
                     "category": "coding",
                 }
@@ -120,6 +121,7 @@ def records():
                     "text": prompt + completion,
                     "source": SOURCE,
                     "license": LICENSE,
+                    "scale_eligible": False,
                     "language": language,
                     "category": "coding",
                 }
