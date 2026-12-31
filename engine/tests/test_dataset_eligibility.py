@@ -33,12 +33,21 @@ class DatasetEligibilityGateTests(unittest.TestCase):
             "review_notes": "Verified repository licence and provenance.",
         }
         self.licences.write_text(json.dumps(self.licence) + "\n", encoding="utf-8")
-        self._write_records([
-            {"text": "This is a straightforward English coding example.", "meta": {"repo_name": "owner/repo"}},
-            {"text": "Mujhe Python code samjhao aur example do.", "meta": {"repo_name": "owner/repo"}},
-            {"text": "یہ ایک اردو زبان کا پروگرامنگ سبق ہے۔", "meta": {"repo_name": "owner/repo"}},
-            {"text": "def add(a, b): return a + b", "meta": {"repo_name": "owner/repo", "repo_language": "Python"}},
-        ])
+        import hashlib
+        rows = []
+        samples = [
+            ("This is an English programming lesson.", "english-or-other"),
+            ("Mujhe Python code samjhao aur example do.", "roman-urdu"),
+            ("یہ ایک اردو زبان کا پروگرامنگ سبق ہے۔", "urdu-script"),
+            ("def add(a, b): return a + b", "programming-code"),
+        ]
+        for i in range(120):
+            text, language = samples[i] if i < len(samples) else (
+                f"Unique record {i} {hashlib.sha256(str(i).encode()).hexdigest()} explains a distinct technical concept.",
+                "english-or-other",
+            )
+            rows.append({"text": text, "meta": {"repo_name": "owner/repo", "language": language}})
+        self._write_records(rows)
 
     def tearDown(self):
         self.temp.cleanup()
