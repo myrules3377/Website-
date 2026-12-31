@@ -20,25 +20,53 @@ SECRET_PATTERNS = [
     re.compile(r"\bsk-[A-Za-z0-9_-]{24,}\b"),
     re.compile(r"""(?i)(?:api[_-]?key|access[_-]?token|secret)\s*[:=]\s*['"][^'"]{12,}['"]"""),
 ]
-PII_PATTERNS = [
-    re.compile(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b"),
-    re.compile(r"(?<!\w)(?:\+?\d[\d .()/-]{7,}\d)(?!\w)"),
-]
-PROJECT_AUTHORED_SOURCE_PREFIXES = (
-    "MY OWN AI CODE STUDIO original",
-    "MY OWN VIP AI Code Studio original",
-    "MY OWN VIP AI CODE STUDIO original",
-    "Original project-authored educational curriculum for MY OWN VIP AI CODE STUDIO",
-    "MY OWN project-authored ",
-)
+EMAIL_PATTERN = re.compile(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b")
+PHONE_CANDIDATE_PATTERN = re.compile(r"(?<!\w)\+?(?:\d[\s()./-]?){9,14}\d(?!\w)")
+IPV4_PATTERN = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}$")
+DATE_PATTERN = re.compile(r"^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}$")
+PROJECT_AUTHORED_SOURCES = {
+    "MY OWN AI CODE STUDIO original multilingual programming foundations curriculum, authored for this project":
+        "Project-original educational content; authorized for this repository",
+    "MY OWN VIP AI Code Studio original coding instruction examples, authored for this project":
+        "Project-original educational content; authorized for this repository",
+    "Original project-authored educational curriculum for MY OWN VIP AI CODE STUDIO":
+        "CC0-1.0",
+    "MY OWN project-authored deterministic reasoning curriculum":
+        "CC0-1.0",
+    "MY OWN VIP AI Code Studio original deterministic coding curriculum":
+        "Project-original generated educational examples; authorized for this repository",
+    "MY OWN VIP AI Code Studio original Phase 6 coding curriculum":
+        "Project-original synthetic educational examples; authorized for this repository",
+}
+
+
+def _contains_pii(text: str) -> bool:
+    """Detect email and plausible phone numbers while avoiding common IP/date false positives."""
+    if EMAIL_PATTERN.search(text):
+        return True
+    for match in PHONE_CANDIDATE_PATTERN.finditer(text):
+        candidate = match.group(0).strip()
+        digits = re.sub(r"\D", "", candidate)
+        if not 10 <= len(digits) <= 15:
+            continue
+        if IPV4_PATTERN.fullmatch(candidate) or DATE_PATTERN.fullmatch(candidate):
+            continue
+        if "." in candidate and not any(char in candidate for char in "+-() /"):
+            groups = candidate.split(".")
+            if len(groups) == 4 and all(group.isdigit() and 0 <= int(group) <= 255 for group in groups):
+                continue
+        return True
+    return False
+
 LICENSE_REGISTRY_PATH = Path(__file__).with_name("license_registry.json")
 LICENSE_REGISTRY = json.loads(LICENSE_REGISTRY_PATH.read_text(encoding="utf-8"))["sources"]
 
 
 def _has_complete_provenance(item: dict, source: str, license_name: str) -> bool:
     """Check external records against the repository-controlled human-review registry."""
-    if source.startswith(PROJECT_AUTHORED_SOURCE_PREFIXES):
-        return license_name.startswith(("Project-original", "CC0-1.0"))
+    expected_internal_license = PROJECT_AUTHORED_SOURCES.get(source)
+    if expected_internal_license is not None:
+        return license_name == expected_internal_license
     source_names = {value.strip() for value in source.split("|") if value.strip()}
     source_urls = {value.strip() for value in str(item.get("source_url", "")).split("|") if value.strip()}
     evidence_urls = {value.strip() for value in str(item.get("license_evidence_url", "")).split("|") if value.strip()}
@@ -126,13 +154,13 @@ def prepare_records(records: list[dict]) -> tuple[dict[str, list[dict]], dict]:
             report["secret_flagged"] += 1
             report["rejected"] += 1
             continue
-        if any(pattern.search(text) for pattern in PII_PATTERNS):
+        if _contains_pii(text):
             report["pii_flagged"] += 1
             report["rejected"] += 1
             continue
         if not _has_complete_provenance(item, source.strip(), license_name.strip()):
             report["provenance_rejected"] += 1
-            if not source.strip().startswith(PROJECT_AUTHORED_SOURCE_PREFIXES):
+            if source.strip() not in PROJECT_AUTHORED_SOURCES:
                 names = [value.strip() for value in source.split("|") if value.strip()]
                 if any(LICENSE_REGISTRY.get(name, {}).get("review_status") != "approved" for name in names):
                     report["license_review_pending"] += 1
