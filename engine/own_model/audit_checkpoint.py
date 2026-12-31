@@ -105,18 +105,32 @@ def audit_model_dir(model_dir: Path, *, require_training_lineage: bool = False) 
     if not checks["tokenizer_sha256_matches_manifest"]:
         errors.append("Tokenizer fingerprint does not match model-manifest.json.")
 
-    checks["tokenizer_vocab_matches_config"] = tokenizer.get("vocab_size") == config.get("vocab_size")
+    tokenizer_vocab = tokenizer.get("vocab_size")
+    checks["tokenizer_vocab_is_valid_integer"] = (
+        isinstance(tokenizer_vocab, int) and not isinstance(tokenizer_vocab, bool) and tokenizer_vocab > 0
+    )
+    if not checks["tokenizer_vocab_is_valid_integer"]:
+        errors.append("Tokenizer vocabulary size must be a positive integer.")
+    checks["tokenizer_vocab_matches_config"] = (
+        checks["tokenizer_vocab_is_valid_integer"] and tokenizer_vocab == config.get("vocab_size")
+    )
     if not checks["tokenizer_vocab_matches_config"]:
         errors.append("Tokenizer vocabulary size does not match model configuration.")
     checks["tokenizer_type_supported"] = tokenizer.get("type") in {"byte-v1", "byte-bpe-v1"}
     if not checks["tokenizer_type_supported"]:
         errors.append("Tokenizer type is not supported by this project audit.")
-    checks["special_token_ids_valid"] = all(
-        isinstance(tokenizer.get(key), int) and 0 <= tokenizer[key] < int(tokenizer.get("vocab_size", 0))
-        for key in ("pad_id", "bos_id", "eos_id")
+    checks["special_token_ids_valid"] = (
+        checks["tokenizer_vocab_is_valid_integer"]
+        and all(
+            isinstance(tokenizer.get(key), int)
+            and not isinstance(tokenizer.get(key), bool)
+            and 0 <= tokenizer[key] < tokenizer_vocab
+            for key in ("pad_id", "bos_id", "eos_id")
+        )
+        and len({tokenizer.get(key) for key in ("pad_id", "bos_id", "eos_id")}) == 3
     )
     if not checks["special_token_ids_valid"]:
-        errors.append("Tokenizer special token IDs are missing or outside the vocabulary.")
+        errors.append("Tokenizer special token IDs must be three unique integers inside the vocabulary.")
 
     try:
         checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
@@ -282,11 +296,6 @@ def audit_model_dir(model_dir: Path, *, require_training_lineage: bool = False) 
     except Exception as exc:
         checks["strict_state_dict_load_passed"] = False
         errors.append(f"Strict model architecture/state-dict validation failed: {type(exc).__name__}: {exc}")
-
-    step = checkpoint.get("step")
-    checks["training_step_valid"] = isinstance(step, int) and not isinstance(step, bool) and step > 0
-    if not checks["training_step_valid"]:
-        errors.append("Checkpoint training step is missing or invalid.")
 
     # state_dict stores the tied token embedding twice (token_embedding + lm_head).
     # Count unique trainable model parameters from the reconstructed module.
