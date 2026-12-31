@@ -8,8 +8,8 @@ describe("Phase 6 structured project generation", () => {
   it("creates multiple connected files through separate bounded model calls", async () => {
     const prompts: string[] = [];
     const chunks = [
-      json({ path: "src/app.js", action: "create", content: "export function answer() { return 42; }\\n", done: false }),
-      json({ path: "index.html", action: "create", content: '<!doctype html><script type="module" src="./src/app.js"></script>\\n', done: true }),
+      json({ path: "src/app.js", action: "create", content: "export function answer() { return 42; }\n", done: false }),
+      json({ path: "index.html", action: "create", content: '<!doctype html><script type="module" src="./src/app.js"></script>\n', done: true }),
     ];
     const result = await generateProjectInChunks(
       "Create a two-file web project with a JavaScript module and HTML entry point.",
@@ -29,7 +29,7 @@ describe("Phase 6 structured project generation", () => {
   it("keeps the complete project manifest visible after many files are created", async () => {
     const initial = Array.from({ length: 12 }, (_, index) => ({
       path: "src/module-" + index + ".js",
-      content: "export const module" + index + " = " + index + ";\\n",
+      content: "export const module" + index + " = " + index + ";\n",
     }));
     let observedPrompt = "";
     await generateProjectInChunks(
@@ -39,7 +39,7 @@ describe("Phase 6 structured project generation", () => {
         return json({
           path: "src/final.js",
           action: "create",
-          content: "export const finalModule = true;\\n",
+          content: "export const finalModule = true;\n",
           done: true,
         });
       },
@@ -54,8 +54,8 @@ describe("Phase 6 structured project generation", () => {
   it("feeds structural validation failures back into a repair call", async () => {
     const prompts: string[] = [];
     const chunks = [
-      json({ path: "index.html", action: "create", content: '<!doctype html><script src="app.js"></script>\\n', done: true }),
-      json({ path: "app.js", action: "create", content: "console.log('ready');\\n", done: true }),
+      json({ path: "index.html", action: "create", content: '<!doctype html><script src="app.js"></script>\n', done: true }),
+      json({ path: "app.js", action: "create", content: "console.log('ready');\n", done: true }),
     ];
     const result = await generateProjectInChunks(
       "Create a two-file web project with a valid script reference.",
@@ -64,7 +64,7 @@ describe("Phase 6 structured project generation", () => {
         mode: "multi-file",
         validateProject: files => {
           const diagnostics = diagnoseProject(files);
-          return { passed: files.length >= 2 && diagnostics.length === 0, feedback: diagnostics.map(item => item.message).join("\\n") };
+          return { passed: files.length >= 2 && diagnostics.length === 0, feedback: diagnostics.map(item => item.message).join("\n") };
         },
       },
     );
@@ -75,13 +75,13 @@ describe("Phase 6 structured project generation", () => {
   });
 
   it("repairs an existing broken file with an explicit replace action", async () => {
-    const initial = [{ path: "math_ops.py", content: "def add(a, b):\\n    return a - b\\n" }];
+    const initial = [{ path: "math_ops.py", content: "def add(a, b):\n    return a - b\n" }];
     const result = await generateProjectInChunks(
       "Fix math_ops.py so add returns the sum of its arguments.",
       async () => json({
         path: "math_ops.py",
         action: "replace",
-        content: "def add(a, b):\\n    return a + b\\n",
+        content: "def add(a, b):\n    return a + b\n",
         done: true,
       }),
       {
@@ -99,8 +99,8 @@ describe("Phase 6 structured project generation", () => {
   });
 
   it("continues long-code output until more than 5,000 substantive lines exist", async () => {
-    const first = Array.from({ length: 3000 }, (_, index) => "const value" + index + " = " + index + ";").join("\\n") + "\\n";
-    const second = Array.from({ length: 2002 }, (_, index) => "function item" + index + "() { return " + index + "; }").join("\\n") + "\\n";
+    const first = Array.from({ length: 3000 }, (_, index) => "const value" + index + " = " + index + ";").join("\n") + "\n";
+    const second = Array.from({ length: 2002 }, (_, index) => "function item" + index + "() { return " + index + "; }").join("\n") + "\n";
     const chunks = [
       json({ path: "src/generated.js", action: "create", content: first, done: true }),
       json({ path: "src/generated.js", action: "append", content: second, done: true }),
@@ -117,8 +117,8 @@ describe("Phase 6 structured project generation", () => {
 
   it("validates and repairs long-code output before accepting the 5,000-line target", async () => {
     const prompts: string[] = [];
-    const broken = ["const BROKEN = true;", ...Array.from({ length: 5000 }, (_, index) => "const first" + index + " = " + index + ";")].join("\\n");
-    const repaired = Array.from({ length: 5001 }, (_, index) => "const repaired" + index + " = " + index + ";").join("\\n");
+    const broken = ["const BROKEN = true;", ...Array.from({ length: 5000 }, (_, index) => "const first" + index + " = " + index + ";")].join("\n");
+    const repaired = Array.from({ length: 5001 }, (_, index) => "const repaired" + index + " = " + index + ";").join("\n");
     const chunks = [
       json({ path: "src/large.js", action: "create", content: broken, done: true }),
       json({ path: "src/large.js", action: "replace", content: repaired, done: true }),
@@ -145,7 +145,7 @@ describe("Phase 6 structured project generation", () => {
     const prompts: string[] = [];
     const chunks = [
       "This is not JSON",
-      json({ path: "src/app.js", action: "create", content: "export const ready = true;\\n", done: true }),
+      json({ path: "src/app.js", action: "create", content: "export const ready = true;\n", done: true }),
     ];
     const result = await generateProjectInChunks(
       "Create a one-file JavaScript module.",
@@ -165,30 +165,30 @@ describe("Phase 6 structured project generation", () => {
     let call = 0;
     await expect(generateProjectInChunks("Build a project", async () => {
       call++;
-      return json({ path: "src/app.js", action: "create", content: "const ok = true;\\n", done: call === 2 });
+      return json({ path: "src/app.js", action: "create", content: "const ok = true;\n", done: call === 2 });
     }, { mode: "multi-file", maxChunks: 3 })).rejects.toThrow("existing file");
   });
 
   it("does not accept a long-code done marker below the threshold", async () => {
     await expect(generateProjectInChunks("Write long code", async () =>
-      json({ path: "src/app.js", action: "create", content: "const short = true;\\n", done: true }),
+      json({ path: "src/app.js", action: "create", content: "const short = true;\n", done: true }),
     { mode: "long-code", maxChunks: 1 })).rejects.toThrow("did not reach its acceptance target");
   });
 
   it("rejects repeated filler and unfinished markers in long-code output", async () => {
-    const repeated = Array.from({ length: 5002 }, () => "const filler = true;").join("\\n");
+    const repeated = Array.from({ length: 5002 }, () => "const filler = true;").join("\n");
     await expect(generateProjectInChunks("Generate a substantial module", async () =>
       json({ path: "src/filler.js", action: "create", content: repeated, done: true }),
     { mode: "long-code", maxChunks: 1 })).rejects.toThrow("repeated lines");
 
-    const unfinished = Array.from({ length: 5001 }, (_, index) => "const value" + index + " = " + index + ";").join("\\n") + "\\n// TODO: finish";
+    const unfinished = Array.from({ length: 5001 }, (_, index) => "const value" + index + " = " + index + ";").join("\n") + "\n// TODO: finish";
     await expect(generateProjectInChunks("Generate a substantial module", async () =>
       json({ path: "src/unfinished.js", action: "create", content: unfinished, done: true }),
     { mode: "long-code", maxChunks: 1 })).rejects.toThrow("placeholder markers");
   });
 
   it("rejects malformed model chunks without changing input files", async () => {
-    const initial = [{ path: "src/existing.js", content: "export const keep = true;\\n" }];
+    const initial = [{ path: "src/existing.js", content: "export const keep = true;\n" }];
     await expect(generateProjectInChunks("Modify project", async () => "not json", {
       mode: "multi-file", initialFiles: initial,
     })).rejects.toThrow("valid JSON");
