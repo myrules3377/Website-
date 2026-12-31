@@ -113,6 +113,36 @@ class OwnModelInferenceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "symbolic link"):
                 load_owned_model(folder)
 
+    def test_inference_rejects_boolean_checkpoint_dimensions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self.make_bundle(Path(tmp))
+            checkpoint_path = folder / "checkpoint.pt"
+            checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
+            checkpoint["config"]["heads"] = True
+            checkpoint["config"]["kv_heads"] = True
+            torch.save(checkpoint, checkpoint_path)
+            manifest_path = folder / "model-manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["model_config"] = checkpoint["config"]
+            manifest["checkpoint"]["sha256"] = hashlib.sha256(checkpoint_path.read_bytes()).hexdigest()
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "heads must be a positive integer"):
+                load_owned_model(folder)
+
+    def test_inference_rejects_non_finite_checkpoint_weights(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self.make_bundle(Path(tmp))
+            checkpoint_path = folder / "checkpoint.pt"
+            checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
+            checkpoint["model_state"]["token_embedding.weight"][0, 0] = float("nan")
+            torch.save(checkpoint, checkpoint_path)
+            manifest_path = folder / "model-manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["checkpoint"]["sha256"] = hashlib.sha256(checkpoint_path.read_bytes()).hexdigest()
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "NaN or infinite"):
+                load_owned_model(folder)
+
     def test_manifest_tokenizer_must_match_tokenizer_json(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = self.make_bundle(Path(tmp))
