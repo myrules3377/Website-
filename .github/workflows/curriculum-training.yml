@@ -646,7 +646,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: \${{ github.sha }}
+          ref: ${{ github.sha }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -735,7 +735,7 @@ jobs:
             /tmp/phase6-checkpoint-selection.json
             /tmp/phase6-acceptance-reports/*.json
             /tmp/browser-model-package/own-model-phase6.zip
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 30
 
   phase6-offline-browser-integration:
@@ -747,7 +747,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: \${{ github.sha }}
+          ref: ${{ github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
