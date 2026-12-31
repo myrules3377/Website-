@@ -20,6 +20,9 @@ jobs:
     name: Download all 15 shards and audit records (no training)
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    env:
+      DATASET_REVISION: e7b322c848d90759cc0c5db57dc2e0497357ed41
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -29,7 +32,6 @@ jobs:
         run: python -m pip install --disable-pip-version-check zstandard
       - name: Download and inspect all pinned shards
         env:
-          DATASET_REVISION: e7b322c848d90759cc0c5db57dc2e0497357ed41
         run: |
           set -euo pipefail
           mkdir -p artifacts/cc0-full-audit
@@ -60,7 +62,7 @@ jobs:
             du -h "/tmp/${shard}"
           done < /tmp/shards.txt
           python - <<'PY'
-          import io, json, re, os
+          import io, json, re, os, time, urllib.request, urllib.error, base64
           from collections import Counter
           from pathlib import Path
           import zstandard
@@ -116,6 +118,55 @@ jobs:
                       secret_rows += int(any(p.search(combined) for p in secret_patterns))
                       email_matches += len(email_pattern.findall(combined))
               path.unlink()
+          # Collect actual licence files for every distinct source repository.
+          licence_dir = Path("artifacts/cc0-full-audit/licenses")
+          licence_dir.mkdir(parents=True, exist_ok=True)
+          licence_rows = []
+          token = os.environ.get("GH_TOKEN", "")
+          for index, repo in enumerate(sorted(repo_names)):
+              if "/" not in repo or repo.count("/") != 1:
+                  licence_rows.append({"repo_name": repo, "status": "INVALID_REPO_NAME"})
+                  continue
+              url = "https://api.github.com/repos/" + repo + "/license"
+              request = urllib.request.Request(url, headers={
+                  "Accept": "application/vnd.github+json",
+                  "X-GitHub-Api-Version": "2022-11-28",
+                  **({"Authorization": "Bearer " + token} if token else {})
+              })
+              try:
+                  with urllib.request.urlopen(request, timeout=20) as response:
+                      payload = json.loads(response.read().decode("utf-8"))
+                  lic = payload.get("license") or {}
+                  encoded = payload.get("content", "")
+                  body = base64.b64decode(encoded).decode("utf-8", errors="replace") if encoded else ""
+                  safe_name = re.sub(r"[^A-Za-z0-9_.-]+", "_", repo)
+                  if body:
+                      (licence_dir / (safe_name + ".LICENSE")).write_text(body, encoding="utf-8")
+                  licence_rows.append({
+                      "repo_name": repo,
+                      "status": "LICENSE_FOUND" if body else "LICENSE_METADATA_ONLY",
+                      "spdx_id": lic.get("spdx_id"),
+                      "license_name": lic.get("name"),
+                      "license_url": lic.get("url"),
+                      "html_url": payload.get("html_url"),
+                      "download_url": payload.get("download_url"),
+                      "path": payload.get("path"),
+                      "license_file_saved": bool(body)
+                  })
+              except urllib.error.HTTPError as exc:
+                  status = "NO_LICENSE_FOUND" if exc.code == 404 else ("RATE_LIMITED" if exc.code == 403 else "HTTP_ERROR")
+                  licence_rows.append({"repo_name": repo, "status": status, "http_status": exc.code})
+                  if exc.code == 403:
+                      break
+              except Exception as exc:
+                  licence_rows.append({"repo_name": repo, "status": "FETCH_ERROR", "error_type": type(exc).__name__})
+              if index % 50 == 0:
+                  print(f"Licence lookup progress: {index + 1}/{len(repo_names)}")
+              time.sleep(0.08)
+          with (licence_dir / "repository-licence-index.jsonl").open("w", encoding="utf-8") as out:
+              for item in licence_rows:
+                  out.write(json.dumps(item, ensure_ascii=False) + "\\n")
+          licence_counts = Counter(item["status"] for item in licence_rows)
           report = {
               "dataset": "KoalaAI/GitHub-CC0",
               "revision": os.environ["DATASET_REVISION"],
@@ -124,6 +175,10 @@ jobs:
               "valid_json_records": rows,
               "malformed_records": malformed,
               "unique_repository_names": len(repo_names),
+              "repository_licence_lookup_attempted": len(licence_rows),
+              "repository_licence_status_counts": dict(licence_counts),
+              "licence_files_saved": sum(bool(x.get("license_file_saved")) for x in licence_rows),
+              "licence_collection_complete": len(licence_rows) == len(repo_names),
               "records_missing_text": missing_text,
               "records_missing_metadata": missing_meta,
               "top_level_fields": dict(top_keys),
@@ -134,6 +189,7 @@ jobs:
               "rows_matching_secret_patterns": secret_rows,
               "email_pattern_matches": email_matches,
               "repository_level_licence_evidence_in_records": False,
+              "training_eligible": False,
               "all_records_training_eligible": False,
               "raw_shards_retained": False,
               "training_started": False,
