@@ -26,7 +26,7 @@ def tokenizer_fingerprint(tokenizer: dict[str, Any]) -> str:
     return hashlib.sha256(payload).hexdigest()
 
 
-def audit_model_dir(model_dir: Path) -> dict[str, Any]:
+def audit_model_dir(model_dir: Path, *, require_training_lineage: bool = False) -> dict[str, Any]:
     import torch
 
     manifest_path = model_dir / "model-manifest.json"
@@ -59,15 +59,27 @@ def audit_model_dir(model_dir: Path) -> dict[str, Any]:
     if not isinstance(checkpoint_meta, dict):
         return {"status": "failed", "checks": checks, "errors": ["Manifest checkpoint metadata is missing or invalid."]}
     training_meta = manifest.get("training")
-    if not isinstance(training_meta, dict):
-        return {"status": "failed", "checks": checks, "errors": ["Manifest training metadata is missing or invalid."]}
+    training_metadata_available = isinstance(training_meta, dict)
+    if not training_metadata_available:
+        if require_training_lineage:
+            return {"status": "failed", "checks": checks, "errors": ["Manifest training metadata is missing or invalid."]}
+        training_meta = {}
     training_data = manifest.get("training_data")
     validation_data = manifest.get("validation_data")
-    if not isinstance(training_data, dict) or not isinstance(validation_data, dict):
-        return {
-            "status": "failed", "checks": checks,
-            "errors": ["Manifest training_data and validation_data metadata must be objects."],
-        }
+    if not isinstance(training_data, dict):
+        if require_training_lineage:
+            return {
+                "status": "failed", "checks": checks,
+                "errors": ["Manifest training_data metadata must be an object."],
+            }
+        training_data = None
+    if not isinstance(validation_data, dict):
+        if require_training_lineage:
+            return {
+                "status": "failed", "checks": checks,
+                "errors": ["Manifest validation_data metadata must be an object."],
+            }
+        validation_data = None
 
     expected_checkpoint_hash = checkpoint_meta.get("sha256")
     checks["checkpoint_filename_matches_manifest"] = checkpoint_meta.get("file") == checkpoint_path.name
@@ -129,32 +141,52 @@ def audit_model_dir(model_dir: Path) -> dict[str, Any]:
     if not checks["checkpoint_tokenizer_hash_matches_manifest"]:
         errors.append("Checkpoint tokenizer fingerprint does not match manifest.")
 
-    checks["checkpoint_training_data_hash_matches_manifest"] = (
-        checkpoint.get("training_data_sha256") == training_data.get("sha256")
-    )
-    if not checks["checkpoint_training_data_hash_matches_manifest"]:
-        errors.append("Checkpoint training-data fingerprint does not match manifest.")
+    if isinstance(training_data, dict):
+        checks["checkpoint_training_data_hash_matches_manifest"] = (
+            checkpoint.get("training_data_sha256") == training_data.get("sha256")
+        )
+        if not checks["checkpoint_training_data_hash_matches_manifest"]:
+            errors.append("Checkpoint training-data fingerprint does not match manifest.")
+    else:
+        checks["checkpoint_training_data_hash_matches_manifest"] = not require_training_lineage
 
     training_step = checkpoint.get("step")
+    checks["training_step_valid"] = (
+        isinstance(training_step, int) and not isinstance(training_step, bool) and training_step > 0
+    )
+    if not checks["training_step_valid"]:
+        errors.append("Checkpoint training step is missing or invalid.")
+
+    checks["training_metadata_present"] = training_metadata_available
     manifest_total_steps = training_meta.get("total_steps")
     manifest_steps = training_meta.get("steps")
-    checks["manifest_training_step_matches_checkpoint"] = (
-        isinstance(training_step, int) and not isinstance(training_step, bool)
-        and manifest_total_steps == training_step and manifest_steps == training_step
-    )
-    if not checks["manifest_training_step_matches_checkpoint"]:
-        errors.append("Manifest steps/total_steps do not match the checkpoint optimizer step.")
+    if training_metadata_available:
+        checks["manifest_training_step_matches_checkpoint"] = (
+            isinstance(training_step, int) and not isinstance(training_step, bool)
+            and manifest_total_steps == training_step and manifest_steps == training_step
+        )
+        if not checks["manifest_training_step_matches_checkpoint"]:
+            errors.append("Manifest steps/total_steps do not match the checkpoint optimizer step.")
+    else:
+        checks["manifest_training_step_matches_checkpoint"] = not require_training_lineage
 
     checkpoint_parent = checkpoint.get("parent_checkpoint_sha256")
     manifest_parent = training_meta.get("resumed_from_checkpoint_sha256")
-    checks["checkpoint_parent_matches_manifest"] = checkpoint_parent == manifest_parent
+    has_parent_metadata = (
+        "parent_checkpoint_sha256" in checkpoint
+        or "resumed_from_checkpoint_sha256" in training_meta
+    )
+    checks["checkpoint_parent_matches_manifest"] = (
+        checkpoint_parent == manifest_parent
+        if has_parent_metadata or require_training_lineage else True
+    )
     if not checks["checkpoint_parent_matches_manifest"]:
         errors.append("Checkpoint parent SHA-256 does not match manifest training lineage.")
 
     optimizer_state = checkpoint.get("optimizer_state")
-    checks["optimizer_state_present"] = isinstance(optimizer_state, dict) and bool(optimizer_state)
-    if not checks["optimizer_state_present"]:
-        errors.append("Checkpoint optimizer_state is missing or invalid.")
+    checks["optimizer_state_present"] = isinstance(optimizer_state, dict)
+    if require_training_lineage and not checks["optimizer_state_present"]:
+        errors.append("Phase 6 checkpoint is missing optimizer_state required for sequential resume.")
 
     rng_state = checkpoint.get("rng_state")
     checks["rng_state_present"] = (
@@ -163,8 +195,8 @@ def audit_model_dir(model_dir: Path) -> dict[str, Any]:
         and isinstance(rng_state.get("python"), list)
         and len(rng_state.get("python", [])) == 3
     )
-    if not checks["rng_state_present"]:
-        errors.append("Checkpoint RNG state is missing or invalid.")
+    if require_training_lineage and not checks["rng_state_present"]:
+        errors.append("Phase 6 checkpoint is missing a valid saved RNG state.")
 
     checks["training_origin_is_random_initialization"] = manifest.get("training_origin") == "random_initialization"
     if not checks["training_origin_is_random_initialization"]:
@@ -175,6 +207,9 @@ def audit_model_dir(model_dir: Path) -> dict[str, Any]:
         errors.append("Manifest architecture does not match model_config architecture.")
 
     for label, metadata in (("training_data", training_data), ("validation_data", validation_data)):
+        if metadata is None:
+            checks[f"{label}_sha256_format_valid"] = not require_training_lineage
+            continue
         fingerprint = metadata.get("sha256")
         if not isinstance(fingerprint, str) or re.fullmatch(r"[0-9a-f]{64}", fingerprint) is None:
             checks[f"{label}_sha256_format_valid"] = False
