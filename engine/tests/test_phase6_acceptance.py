@@ -1,6 +1,9 @@
 """Unit tests for Phase 6 acceptance report helpers (no model inference)."""
+import json
+
 import pytest
 
+from own_model import phase6_acceptance as acceptance
 from own_model.phase6_acceptance import inject_add_defect, parse_json_object, substantive_lines, validate_long_code_contract_surface, validate_python_source
 
 
@@ -42,6 +45,34 @@ def test_long_code_contract_surface_rejects_missing_and_duplicate_functions():
     errors = validate_long_code_contract_surface(source)
     assert any("normalize_whitespace" in error and "missing" in error for error in errors)
     assert any("slugify" in error and "defined 2 times" in error for error in errors)
+
+
+def test_multi_file_requires_initial_generation_execution_before_repair(monkeypatch):
+    files = {
+        "calculator.py": "def add(a, b):\\n    return a + b\\n\\ndef subtract(a, b):\\n    return a - b\\n",
+        "test_calculator.py": "import unittest\\nfrom calculator import add, subtract\\nclass CalculatorTests(unittest.TestCase):\\n    def test_add(self): self.assertEqual(add(2, 3), 5)\\n    def test_subtract(self): self.assertEqual(subtract(2, 3), -1)\\n",
+    }
+    events = []
+    completions = iter((
+        {"text": json.dumps({"files": [{"path": name, "content": value} for name, value in files.items()]})},
+        {"text": json.dumps({"files": [{"path": name, "content": value} for name, value in files.items()]})},
+    ))
+
+    def fake_completion(model, tokenizer, prompt, tokens=512):
+        events.append("generation" if not events else "repair")
+        return next(completions)
+
+    def fake_sandbox(project):
+        events.append("initial-sandbox" if len(events) == 1 else "repair-sandbox")
+        return {"status": "passed", "return_code": 0}
+
+    monkeypatch.setattr(acceptance, "completion", fake_completion)
+    monkeypatch.setattr(acceptance, "execute_python_tests_sandbox", fake_sandbox)
+    report = acceptance.multi_file_test(object(), object())
+
+    assert report["status"] == "passed"
+    assert events == ["generation", "initial-sandbox", "repair", "repair-sandbox"]
+    assert report["generation_execution_validation"]["status"] == "passed"
 
 
 def test_inject_add_defect_uses_ast_and_preserves_valid_python():
