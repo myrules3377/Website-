@@ -6,6 +6,10 @@ on:
     branches: [main, fix/phase5-diverse-coding-drafts, "phase-6/**", "fix/**"]
     paths:
       - "engine/own_model/curriculum/**"
+      - "engine/own_model/**"
+      - "engine/tests/**"
+      - "scripts/**"
+      - "engine/requirements-training.txt"
       - "engine/own_model/train.py"
       - "engine/own_model/phase6_coding_curriculum.py"
       - "engine/own_model/phase6_acceptance.py"
@@ -34,6 +38,12 @@ on:
       - ".github/workflows/curriculum-training.yml"
       - ".github/workflows/ci.yml"
   workflow_dispatch:
+
+env:
+  PHASE6_MIN_UNIQUE_RECORDS: ${{ vars.PHASE6_MIN_UNIQUE_RECORDS || '100000' }}
+  PHASE6_MIN_TRAIN_RECORDS: ${{ vars.PHASE6_MIN_TRAIN_RECORDS || '80000' }}
+  PHASE6_MIN_VALIDATION_RECORDS: ${{ vars.PHASE6_MIN_VALIDATION_RECORDS || '10000' }}
+  PHASE6_MIN_TEST_RECORDS: ${{ vars.PHASE6_MIN_TEST_RECORDS || '10000' }}
 
 permissions:
   contents: read
@@ -275,18 +285,38 @@ jobs:
           all_counts['test'] += len(coding_test)
           print('CODING_CURRICULUM_OVERSAMPLING', len(coding_train), 'unique examples x8 =', weighted_count,
                 'validation=', len(coding_validation), 'test=', len(coding_test))
+          import os, hashlib
+          unique_counts = {}
+          for split in ('train', 'validation', 'test'):
+              rows = [json.loads(line) for line in (combined / f'{split}.jsonl').read_text(encoding='utf-8').splitlines() if line.strip()]
+              unique_counts[split] = len({hashlib.sha256(' '.join(row['text'].split()).casefold().encode('utf-8')).hexdigest() for row in rows})
+          minimum_total = int(os.environ['PHASE6_MIN_UNIQUE_RECORDS'])
+          minimum_train = int(os.environ['PHASE6_MIN_TRAIN_RECORDS'])
+          minimum_validation = int(os.environ['PHASE6_MIN_VALIDATION_RECORDS'])
+          minimum_test = int(os.environ['PHASE6_MIN_TEST_RECORDS'])
           print('REASONING_CURRICULUM_READY', all_counts)
+          print('UNIQUE_RECORD_COUNTS', unique_counts)
+          print('MINIMUM_UNIQUE_RECORD_GATES', {
+              'total': minimum_total, 'train': minimum_train,
+              'validation': minimum_validation, 'test': minimum_test
+          })
           print('BALANCED_LANGUAGE_COVERAGE', language_counts)
-          assert all_counts['train'] >= 2500, f'Training split too small: {all_counts}'
-          assert all_counts['validation'] >= 300, f'Validation split too small: {all_counts}'
-          assert all_counts['test'] >= 300, f'Test split too small: {all_counts}'
+          assert sum(unique_counts.values()) >= minimum_total, f'Need at least {minimum_total} unique records; found {sum(unique_counts.values())}'
+          assert unique_counts['train'] >= minimum_train, f'Unique training records below threshold: {unique_counts}'
+          assert unique_counts['validation'] >= minimum_validation, f'Unique validation records below threshold: {unique_counts}'
+          assert unique_counts['test'] >= minimum_test, f'Unique held-out test records below threshold: {unique_counts}'
           assert language_counts['roman-urdu'] >= 1000, f'Roman Urdu coverage too small: {language_counts}'
           assert language_counts['urdu-script'] >= 100, f'Urdu-script coverage too small: {language_counts}'
           assert language_counts['programming-code'] >= 100, f'Code coverage too small: {language_counts}'
           (combined / 'combined-report.json').write_text(json.dumps({
-              'split_counts': all_counts, 'reasoning_records': report['total'],
-              'language_counts': language_counts,
-              'licensed_roman_urdu_sources': ['UCI-458 CC-BY-4.0', 'UCI-854 CC-BY-4.0']
+              'split_counts': all_counts, 'unique_split_counts': unique_counts,
+              'minimum_unique_records': {
+                  'total': minimum_total, 'train': minimum_train,
+                  'validation': minimum_validation, 'test': minimum_test
+              },
+              'reasoning_records': report['total'], 'language_counts': language_counts,
+              'licensed_roman_urdu_sources': ['UCI-458 CC-BY-4.0', 'UCI-854 CC-BY-4.0'],
+              'training_allowed': True
           }, indent=2))
           PY
       - name: Benchmark deterministic reasoning tools on held-out examples
