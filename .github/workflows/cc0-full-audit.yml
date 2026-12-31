@@ -1,12 +1,6 @@
 name: Phase 6 full CC0 candidate audit (2.53 GB)
 
 on:
-  push:
-    branches:
-      - fix/phase6-ten-findings
-      - phase6/dataset-eligibility-gates
-    paths:
-      - .github/workflows/cc0-full-audit.yml
   workflow_dispatch:
 
 permissions:
@@ -34,7 +28,7 @@ jobs:
       - name: Download and inspect all pinned shards
         run: |
           set -euo pipefail
-          mkdir -p artifacts/cc0-full-audit
+          mkdir -p artifacts/cc0-full-audit/shards artifacts/cc0-full-audit/licenses
           cat > /tmp/shards.txt <<'EOF'
           data_0_time1692141680_default.jsonl.zst
           data_0_time1692142055_default.jsonl.zst
@@ -57,8 +51,8 @@ jobs:
             echo "Downloading $shard"
             curl --fail --location --retry 4 --retry-all-errors --connect-timeout 20 --max-time 1200 \
               "https://huggingface.co/datasets/KoalaAI/GitHub-CC0/resolve/${DATASET_REVISION}/${shard}" \
-              --output "/tmp/${shard}"
-            sha256sum "/tmp/${shard}" >> artifacts/cc0-full-audit/shards.sha256
+              --output "artifacts/cc0-full-audit/shards/${shard}"
+            sha256sum "artifacts/cc0-full-audit/shards/${shard}" >> artifacts/cc0-full-audit/shards.sha256
             du -h "/tmp/${shard}"
           done < /tmp/shards.txt
           python - <<'PY'
@@ -81,7 +75,7 @@ jobs:
           email_pattern = re.compile(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b")
           missing_text = missing_meta = 0
           for shard in names:
-              path = Path("/tmp") / shard
+              path = Path("artifacts/cc0-full-audit/shards") / shard
               if not path.is_file() or path.stat().st_size == 0:
                   raise SystemExit(f"Missing or empty shard: {shard}")
               with path.open("rb") as raw:
@@ -117,7 +111,6 @@ jobs:
                       combined = content + " " + " ".join(str(v) for v in meta.values())
                       secret_rows += int(any(p.search(combined) for p in secret_patterns))
                       email_matches += len(email_pattern.findall(combined))
-              path.unlink()
           # Collect actual licence files for every distinct source repository.
           licence_dir = Path("artifacts/cc0-full-audit/licenses")
           licence_dir.mkdir(parents=True, exist_ok=True)
