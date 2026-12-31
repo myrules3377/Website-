@@ -267,26 +267,26 @@ def long_code_test(model, tokenizer, max_chunks: int) -> dict[str, Any]:
 
     joined = "\n".join(source_parts)
     lines = substantive_lines(joined)
-    if len(lines) > 5000 and not re.search(r"(?m)^def\\s+main\\s*\\(\\s*\\)\\s*:", joined):
+    if len(lines) > 5000 and not re.search(r"(?m)^def\s+main\s*\(\s*\)\s*:", joined):
         final_prompt = (
             "Append exactly one zero-argument Python function named main() to this module. "
             "It must perform a small deterministic self-check using the module's public helpers, "
             "return a JSON-serializable result, and must not redefine or repeat existing functions. "
-            "Return only the complete function source. Recent module tail:\\n" + joined[-700:]
+            "Return only the complete function source. Recent module tail:\n" + joined[-700:]
         )
         try:
             finalizer = completion(model, tokenizer, final_prompt, tokens=192)
             final_source = finalizer["text"].strip()
             if final_source.startswith(final_prompt):
                 final_source = final_source[len(final_prompt):].strip()
-            final_source = re.sub(r"^\\x60{3}(?:python)?\\s*|\\s*\\x60{3}$", "", final_source, flags=re.I).strip()
+            final_source = re.sub(r"^\x60{3}(?:python)?\s*|\s*\x60{3}$", "", final_source, flags=re.I).strip()
             report["finalizer"] = {
                 "generated_tokens": finalizer["generated_tokens"],
                 "elapsed_seconds": finalizer["elapsed_seconds"],
                 "bytes": len(final_source.encode("utf-8")),
             }
             if final_source:
-                joined = joined + "\\n" + final_source
+                joined = joined + "\n" + final_source
                 lines = substantive_lines(joined)
             else:
                 report["errors"].append("model failed to generate the required final main() self-check")
