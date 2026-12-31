@@ -202,11 +202,11 @@ jobs:
               failures.append(f"Rejected records require review: {report['rejected']}")
           report["training_preflight"] = {"passed": not failures, "failures": failures}
           Path("artifacts/curriculum/dataset-report.json").write_text(
-              json.dumps(report, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8"
+              json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
           )
           print("DATASET_PREFLIGHT", json.dumps(report["training_preflight"]))
           if failures:
-              raise SystemExit("\\n".join(failures))
+              raise SystemExit("\n".join(failures))
           PY
       - name: Upload early dataset and licence preflight report
         if: always()
@@ -373,12 +373,12 @@ jobs:
               'failures': gate_failures
           }
           (combined / 'combined-report.json').write_text(
-              json.dumps(gate_report, ensure_ascii=False, indent=2) + '\\n',
+              json.dumps(gate_report, ensure_ascii=False, indent=2) + '\n',
               encoding='utf-8',
           )
           print('PHASE6_DATASET_GATE_REPORT', json.dumps(gate_report, ensure_ascii=False))
           if gate_failures:
-              raise SystemExit('\\n'.join(gate_failures))
+              raise SystemExit('\n'.join(gate_failures))
           PY
       - name: Upload final unique-record and language coverage gate report
         if: always()
