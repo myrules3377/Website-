@@ -36,7 +36,7 @@ class DatasetEligibilityGateTests(unittest.TestCase):
         import hashlib
         rows = []
         samples = [
-            ("This is an English programming lesson.", "english-or-other"),
+            ("This is a detailed English programming lesson about writing safe code and testing functions with clear examples for beginners who are learning software development and debugging practices.", "english-or-other"),
             ("Mujhe Python code samjhao aur example do.", "roman-urdu"),
             ("یہ ایک اردو زبان کا پروگرامنگ سبق ہے۔", "urdu-script"),
             ("def add(a, b): return a + b", "programming-code"),
@@ -48,7 +48,7 @@ class DatasetEligibilityGateTests(unittest.TestCase):
             )
             rows.append({"text": text, "meta": {"repo_name": "owner/repo", "language": language}})
         rows.append(dict(rows[0]))
-        rows.append({"text": rows[0]["text"].replace("lesson", "tutorial"),
+        rows.append({"text": rows[0]["text"].replace("detailed", "comprehensive"),
                      "meta": {"repo_name": "owner/repo", "language": "english-or-other"}})
         self._write_records(rows)
 
