@@ -18,13 +18,14 @@ from typing import Any
 
 from .audit_checkpoint import audit_model_dir
 from .inference import generate_text, load_owned_model
+from .phase6_execution import execute_long_code_sandbox, validate_python_dependencies
 
 
 def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def completion(model, tokenizer, prompt: str, tokens: int = 256) -> dict[str, Any]:
+def completion(model, tokenizer, prompt: str, tokens: int = 512) -> dict[str, Any]:
     started = time.monotonic()
     result = generate_text(
         model, tokenizer, prompt, max_new_tokens=tokens,
@@ -217,37 +218,53 @@ def long_code_test(model, tokenizer, max_chunks: int) -> dict[str, Any]:
         "chunks": [],
         "files": [],
         "errors": [],
+        "dependency_validation": {"status": "not_run"},
+        "execution_validation": {"status": "not_run"},
     }
     source_parts: list[str] = []
+    empty_chunks = 0
     for index in range(max_chunks):
+        previous = "\n".join(source_parts)
+        tail = previous[-420:] if previous else "(empty module)"
         prompt = (
-            "Generate a substantive Python module as a continuation. Return only Python source code, "
-            "not markdown. Every line must implement a distinct useful function or class; no repeated "
-            "filler, comments, TODOs, or placeholder lines. Use unique function names. "
-            f"Chunk {index + 1} of {max_chunks}. Continue with new independent utility functions. "
-            "Prior generated function-name suffix range is below; do not repeat it: "
-            f"0 through {index * 256 + 255}.\n"
+            "You are writing one real, useful, standard-library-only Python module for an offline developer toolkit. "
+            "Continue the same module with new, complete top-level functions or classes. "
+            "Every addition must be substantive, executable, and meaningfully different; no filler, repeated code, "
+            "comments-only lines, TODOs, placeholders, or markdown fences. Include a zero-argument main() function "
+            "that runs a deterministic self-check. Return Python source only. "
+            f"Chunk {index + 1}/{max_chunks}. Do not repeat declarations or logic from this recent module tail:\n"
+            + tail + "\n"
         )
         try:
-            result = completion(model, tokenizer, prompt, tokens=256)
+            result = completion(model, tokenizer, prompt, tokens=512)
         except Exception as exc:
-            report["errors"].append(f"model inference failed at chunk {index + 1}: {type(exc).__name__}: {exc}")
+            report["errors"].append(
+                f"model inference failed at chunk {index + 1}: {type(exc).__name__}: {exc}"
+            )
             break
         source = result["text"].strip()
+        source = re.sub(r"^\x60{3}(?:python)?\s*|\s*\x60{3}$", "", source, flags=re.I).strip()
+        if source.startswith(prompt):
+            source = source[len(prompt):].strip()
         report["chunks"].append({
             "index": index + 1,
             "generated_tokens": result["generated_tokens"],
             "elapsed_seconds": result["elapsed_seconds"],
-            "bytes": len(source.encode()),
+            "bytes": len(source.encode("utf-8")),
+            "substantive_lines": len(substantive_lines(source)),
         })
         if not source:
-            report["errors"].append(f"model returned empty output at chunk {index + 1}")
-            break
+            empty_chunks += 1
+            if empty_chunks >= 3:
+                report["errors"].append("model returned three consecutive empty chunks")
+                break
+            continue
+        empty_chunks = 0
         source_parts.append(source)
         joined = "\n".join(source_parts)
-        lines = substantive_lines(joined)
-        if len(lines) > 5000:
+        if len(substantive_lines(joined)) > 5000:
             break
+
     joined = "\n".join(source_parts)
     lines = substantive_lines(joined)
     counts: dict[str, int] = {}
@@ -255,33 +272,64 @@ def long_code_test(model, tokenizer, max_chunks: int) -> dict[str, Any]:
         counts[line] = counts.get(line, 0) + 1
     repeated = sum(count - 1 for count in counts.values() if count > 1)
     ratio = repeated / len(lines) if lines else 0.0
-    syntax_errors = validate_python_source(joined, "generated_long_code.py") if joined else ["model returned no source"]
+    syntax_errors = validate_python_source(joined, "generated_long_code.py") if joined else [
+        "model returned no source"
+    ]
     report["substantive_lines"] = len(lines)
     report["repeated_line_ratio"] = ratio
-    report["bytes"] = len(joined.encode())
-    report["sha256"] = sha256(joined.encode())
+    report["bytes"] = len(joined.encode("utf-8"))
+    report["sha256"] = sha256(joined.encode("utf-8"))
     report["syntax_errors"] = syntax_errors
     report["files"] = [{
         "path": "generated_long_code.py",
-        "bytes": len(joined.encode()),
-        "sha256": sha256(joined.encode()),
+        "bytes": len(joined.encode("utf-8")),
+        "sha256": sha256(joined.encode("utf-8")),
         "substantive_lines": len(lines),
     }] if joined else []
+
     if len(lines) <= 5000:
-        report["errors"].append(f"model generated {len(lines)} substantive lines; more than 5,000 required")
+        report["errors"].append(
+            f"model generated {len(lines)} substantive lines; more than 5,000 required"
+        )
     if ratio > 0.35:
         report["errors"].append(f"repeated-line ratio {ratio:.4f} exceeds 0.35")
     if syntax_errors:
         report["errors"].extend(syntax_errors)
-    report["errors"].append("Dependency and execution-backed test validation are not implemented in this evaluator.")
-    return report
 
+    dependencies = validate_python_dependencies(
+        {"generated_long_code.py": joined} if joined else {}
+    )
+    report["dependency_validation"] = dependencies
+    if dependencies.get("status") != "passed":
+        report["errors"].extend(dependencies.get("errors", []))
+
+    if not syntax_errors and dependencies.get("status") == "passed" and len(lines) > 5000 and ratio <= 0.35:
+        execution = execute_long_code_sandbox(joined, timeout_seconds=300)
+        report["execution_validation"] = execution
+        if execution.get("status") != "passed":
+            report["errors"].append("Generated long-code module failed constrained execution-backed validation.")
+    else:
+        report["execution_validation"] = {
+            "status": "not_run",
+            "reason": "Execution requires more than 5,000 substantive lines, valid Python syntax, and resolved dependencies.",
+        }
+
+    report["status"] = (
+        "passed"
+        if len(lines) > 5000
+        and ratio <= 0.35
+        and not syntax_errors
+        and dependencies.get("status") == "passed"
+        and report["execution_validation"].get("status") == "passed"
+        else "failed"
+    )
+    return report
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--model-dir", required=True, type=Path)
     parser.add_argument("--report-dir", required=True, type=Path)
-    parser.add_argument("--long-code-max-chunks", type=int, default=8)
+    parser.add_argument("--long-code-max-chunks", type=int, default=512)
     args = parser.parse_args()
     if not 1 <= args.long_code_max_chunks <= 512:
         parser.error("--long-code-max-chunks must be between 1 and 512")
