@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import ast
 import hashlib
+from datetime import datetime, timezone
 import json
 import time
 import urllib.error
@@ -123,6 +124,9 @@ def import_dataset(output: Path, report_path: Path, *, url: str = DATASET_URL) -
         "license": LICENSE,
         "attribution": ATTRIBUTION,
         "source_url": url,
+        "dataset_card_url": "https://huggingface.co/datasets/google-research-datasets/mbpp",
+        "official_repository_url": "https://github.com/google-research/google-research/tree/master/mbpp",
+        "retrieved_at_utc": datetime.now(timezone.utc).isoformat(),
         "source_sha256": digest,
         "source_records": len(rows),
         "imported_training_records": len(records),
