@@ -124,7 +124,7 @@ def multi_file_test(model, tokenizer) -> dict[str, Any]:
         "errors": [],
         "execution_validation": {
             "status": "not_run",
-            "reason": "No generated code is executed by this evaluator; an isolated execution sandbox must be provisioned first.",
+            "reason": "Execution is permitted only after source, test assertions, and file paths pass checks; the sandbox runs with no network, non-root identity, read-only project mount, and resource limits.",
         },
     }
     task = (
@@ -185,11 +185,11 @@ def multi_file_test(model, tokenizer) -> dict[str, Any]:
         if syntax_errors:
             raise ValueError("; ".join(syntax_errors))
         test_source = fixed["test_calculator.py"]
-        if not re.search(r"assertEqual\\s*\\(\\s*add\\s*\\(\\s*2\\s*,\\s*3\\s*\\)\\s*,\\s*5\\s*\\)", test_source):
+        if not re.search(r"assertEqual\s*\(\s*add\s*\(\s*2\s*,\s*3\s*\)\s*,\s*5\s*\)", test_source):
             raise ValueError("generated tests do not assert add(2, 3) == 5")
-        if not re.search(r"assertEqual\\s*\\(\\s*subtract\\s*\\(\\s*2\\s*,\\s*3\\s*\\)\\s*,\\s*-1\\s*\\)", test_source):
+        if not re.search(r"assertEqual\s*\(\s*subtract\s*\(\s*2\s*,\s*3\s*\)\s*,\s*-1\s*\)", test_source):
             raise ValueError("generated tests do not assert subtract(2, 3) == -1")
-        if not re.search(r"from\\s+calculator\\s+import\\s+add\\s*,\\s*subtract", test_source):
+        if not re.search(r"from\s+calculator\s+import\s+add\s*,\s*subtract", test_source):
             raise ValueError("generated tests do not import both calculator functions")
         execution = execute_python_tests_sandbox(fixed)
         report["execution_validation"] = execution
