@@ -35,14 +35,14 @@ class ValidatorTests(unittest.TestCase):
 
     def test_javascript_string_statement_is_not_counted_as_python_docstring(self):
         self.assertEqual(
-            VALIDATOR.substantive_lines('"use strict";\\n'),
+            VALIDATOR.substantive_lines('"use strict";\n'),
             ['"use strict";'],
         )
 
     def test_missing_dynamic_import_reference_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            (root / "app.mjs").write_text('void import("./lazy.js");\\n', encoding="utf-8")
+            (root / "app.mjs").write_text('void import("./lazy.js");\n', encoding="utf-8")
             report = VALIDATOR.validate(root)
             self.assertFalse(report["passed"])
             self.assertTrue(any("required local reference not found" in e["message"] for e in report["errors"]))
@@ -50,7 +50,7 @@ class ValidatorTests(unittest.TestCase):
     def test_bare_package_import_is_not_treated_as_local_project_file(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            (root / "app.mjs").write_text('import React from "react";\\n', encoding="utf-8")
+            (root / "app.mjs").write_text('import React from "react";\n', encoding="utf-8")
             report = VALIDATOR.validate(root)
             self.assertTrue(report["passed"], report["errors"])
 
