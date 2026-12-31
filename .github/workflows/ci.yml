@@ -120,6 +120,24 @@ jobs:
           print("single-owned-model-inference=PASS", result["architecture"], result["generated_tokens"])
           PY
 
+      - name: Run real-checkpoint Phase 6 diagnostic (not an acceptance gate)
+        id: phase6-diagnostic
+        continue-on-error: true
+        working-directory: engine
+        run: |
+          python -m own_model.phase6_acceptance \\
+            --model-dir /tmp/phase6-selected-model \\
+            --report-dir /tmp/phase6-acceptance-reports \\
+            --long-code-max-chunks 8
+      - name: Upload real-checkpoint Phase 6 diagnostic reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase6-real-checkpoint-diagnostics
+          path: /tmp/phase6-acceptance-reports/*.json
+          if-no-files-found: warn
+          retention-days: 30
+
   phase6-project-validator:
     name: Phase 6 safe project validation
     runs-on: ubuntu-latest
