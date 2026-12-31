@@ -134,15 +134,15 @@ def validate(root: Path) -> dict:
 
         local_refs = []
         if path.suffix.lower() in (".html", ".htm"):
-            local_refs.extend(re.findall(r"""(?:src|href)\\s*=\\s*["']([^"'#?]+)""", content, re.I))
+            local_refs.extend(re.findall(r"""(?:src|href)\s*=\s*["']([^"'#?]+)""", content, re.I))
         elif path.suffix.lower() in (".js", ".mjs", ".cjs", ".ts", ".tsx"):
             local_refs.extend(re.findall(
-                r"""(?:\\b(?:import|export)\\s+(?:[^'"]*?\\s+from\\s+)?|\\brequire\\s*\\(\\s*)['"]([^'"]+)['"]""",
+                r"""(?:\b(?:import|export)\s+(?:[^'"]*?\s+from\s+)?|\brequire\s*\(\s*)['"]([^'"]+)['"]""",
                 content,
             ))
         elif path.suffix.lower() == ".css":
-            local_refs.extend(re.findall(r"""@import\\s+(?:url\\()?\\s*['"]?([^'")\\s;]+)""", content, re.I))
-            local_refs.extend(re.findall(r"""url\\(\\s*['"]?([^'")]+)""", content, re.I))
+            local_refs.extend(re.findall(r"""@import\s+(?:url\()?\s*['"]?([^'")\s;]+)""", content, re.I))
+            local_refs.extend(re.findall(r"""url\(\s*['"]?([^'")]+)""", content, re.I))
         for ref in local_refs:
             ref = ref.strip()
             if not ref or re.match(r"^(?:https?:|data:|mailto:|tel:|//|#|var\\()", ref, re.I):
