@@ -61,7 +61,7 @@ jobs:
             du -h "/tmp/${shard}"
           done < /tmp/shards.txt
           python - <<'PY'
-          import io, json, re, os, time, urllib.request, urllib.error, base64
+          import io, json, re, os, time, urllib.request, urllib.error, base64, hashlib
           from collections import Counter
           from pathlib import Path
           import zstandard
@@ -139,6 +139,7 @@ jobs:
                   encoded = payload.get("content", "")
                   body = base64.b64decode(encoded).decode("utf-8", errors="replace") if encoded else ""
                   safe_name = re.sub(r"[^A-Za-z0-9_.-]+", "_", repo)
+                  license_file_sha256 = hashlib.sha256(body.encode("utf-8")).hexdigest() if body else None
                   if body:
                       (licence_dir / (safe_name + ".LICENSE")).write_text(body, encoding="utf-8")
                   licence_rows.append({
@@ -150,7 +151,8 @@ jobs:
                       "html_url": payload.get("html_url"),
                       "download_url": payload.get("download_url"),
                       "path": payload.get("path"),
-                      "license_file_saved": bool(body)
+                      "license_file_saved": bool(body),
+                      "license_file_sha256": license_file_sha256
                   })
               except urllib.error.HTTPError as exc:
                   status = "NO_LICENSE_FOUND" if exc.code == 404 else ("RATE_LIMITED" if exc.code == 403 else "HTTP_ERROR")
