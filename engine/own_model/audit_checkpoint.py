@@ -174,15 +174,31 @@ def audit_model_dir(model_dir: Path, *, require_training_lineage: bool = False) 
     checks["training_metadata_present"] = training_metadata_available
     manifest_total_steps = training_meta.get("total_steps")
     manifest_steps = training_meta.get("steps")
+    resumed_from_step = training_meta.get("resumed_from_step")
+    steps_this_run = training_meta.get("steps_this_run")
     if training_metadata_available:
         checks["manifest_training_step_matches_checkpoint"] = (
             isinstance(training_step, int) and not isinstance(training_step, bool)
+            and isinstance(manifest_total_steps, int) and not isinstance(manifest_total_steps, bool)
+            and isinstance(manifest_steps, int) and not isinstance(manifest_steps, bool)
             and manifest_total_steps == training_step and manifest_steps == training_step
         )
         if not checks["manifest_training_step_matches_checkpoint"]:
             errors.append("Manifest steps/total_steps do not match the checkpoint optimizer step.")
     else:
         checks["manifest_training_step_matches_checkpoint"] = not require_training_lineage
+
+    if require_training_lineage:
+        checks["training_segment_metadata_valid"] = (
+            isinstance(resumed_from_step, int) and not isinstance(resumed_from_step, bool)
+            and resumed_from_step >= 0
+            and isinstance(steps_this_run, int) and not isinstance(steps_this_run, bool)
+            and steps_this_run > 0
+            and resumed_from_step + steps_this_run == training_step
+            and training_meta.get("objective") == "completion-only-supervised-finetuning-with-full-text-fallback"
+        )
+        if not checks["training_segment_metadata_valid"]:
+            errors.append("Training segment metadata does not reconcile with the checkpoint step.")
 
     checkpoint_parent = checkpoint.get("parent_checkpoint_sha256")
     manifest_parent = training_meta.get("resumed_from_checkpoint_sha256")
@@ -196,21 +212,51 @@ def audit_model_dir(model_dir: Path, *, require_training_lineage: bool = False) 
     )
     if not checks["checkpoint_parent_matches_manifest"]:
         errors.append("Checkpoint parent SHA-256 does not match manifest training lineage.")
+    if require_training_lineage:
+        parent_is_valid = manifest_parent is None or (
+            isinstance(manifest_parent, str)
+            and re.fullmatch(r"[0-9a-f]{64}", manifest_parent) is not None
+        )
+        checks["checkpoint_parent_format_valid"] = parent_is_valid
+        if not parent_is_valid:
+            errors.append("Checkpoint parent SHA-256 must be null or a 64-character lowercase hexadecimal digest.")
+        if resumed_from_step == 0 and manifest_parent is not None:
+            errors.append("A first training segment cannot claim a parent checkpoint.")
+        if isinstance(resumed_from_step, int) and resumed_from_step > 0 and manifest_parent is None:
+            errors.append("A resumed training segment must identify its parent checkpoint hash.")
+        if resumed_from_step > 0 and training_meta.get("rng_state_restored") is not True:
+            errors.append("A resumed training segment must confirm RNG-state restoration.")
 
     optimizer_state = checkpoint.get("optimizer_state")
     checks["optimizer_state_present"] = isinstance(optimizer_state, dict)
-    if require_training_lineage and not checks["optimizer_state_present"]:
-        errors.append("Phase 6 checkpoint is missing optimizer_state required for sequential resume.")
+    optimizer_structure_valid = (
+        isinstance(optimizer_state, dict)
+        and isinstance(optimizer_state.get("state"), dict)
+        and isinstance(optimizer_state.get("param_groups"), list)
+        and bool(optimizer_state.get("param_groups"))
+        and all(
+            isinstance(group, dict) and isinstance(group.get("params"), list)
+            for group in optimizer_state.get("param_groups", [])
+        )
+    )
+    checks["optimizer_state_structure_valid"] = optimizer_structure_valid
+    if require_training_lineage and not optimizer_structure_valid:
+        errors.append("Phase 6 checkpoint optimizer_state is missing or structurally invalid.")
 
     rng_state = checkpoint.get("rng_state")
-    checks["rng_state_present"] = (
-        isinstance(rng_state, dict)
-        and isinstance(rng_state.get("torch_cpu"), torch.Tensor)
-        and isinstance(rng_state.get("python"), list)
-        and len(rng_state.get("python", [])) == 3
+    python_rng = rng_state.get("python") if isinstance(rng_state, dict) else None
+    cpu_rng = rng_state.get("torch_cpu") if isinstance(rng_state, dict) else None
+    rng_structure_valid = (
+        isinstance(cpu_rng, torch.Tensor) and cpu_rng.dtype == torch.uint8 and cpu_rng.ndim == 1
+        and isinstance(python_rng, list) and len(python_rng) == 3
+        and isinstance(python_rng[0], int) and not isinstance(python_rng[0], bool)
+        and isinstance(python_rng[1], list)
+        and all(isinstance(value, int) and not isinstance(value, bool) for value in python_rng[1])
+        and (python_rng[2] is None or isinstance(python_rng[2], (int, float)))
     )
-    if require_training_lineage and not checks["rng_state_present"]:
-        errors.append("Phase 6 checkpoint is missing a valid saved RNG state.")
+    checks["rng_state_present"] = rng_structure_valid
+    if require_training_lineage and not rng_structure_valid:
+        errors.append("Phase 6 checkpoint is missing a valid CPU/Python RNG state.")
 
     checks["training_origin_is_random_initialization"] = manifest.get("training_origin") == "random_initialization"
     if not checks["training_origin_is_random_initialization"]:
