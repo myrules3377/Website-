@@ -342,42 +342,22 @@ jobs:
           all_counts['test'] += len(coding_test)
           print('CODING_CURRICULUM_OVERSAMPLING', len(coding_train), 'unique examples x8 =', weighted_count,
                 'validation=', len(coding_validation), 'test=', len(coding_test))
-          import os, hashlib, json
+          import os, json
           from collections import Counter
-          unique_counts = {}
-          raw_unique_counts = {}
-          cross_split_seen = set()
-          cross_split_overlaps = {}
-          language_counts = Counter()
-          for split in ('train', 'validation', 'test'):
-              rows = [json.loads(line) for line in (combined / f'{split}.jsonl').read_text(encoding='utf-8').splitlines() if line.strip()]
-              split_hash_map = {}
-              scale_eligible_hash_map = {}
-              for row in rows:
-                  digest = hashlib.sha256(' '.join(row['text'].split()).casefold().encode('utf-8')).hexdigest()
-                  split_hash_map.setdefault(digest, row)
-                  # Mechanically generated/template curricula remain useful SFT
-                  # material, but cannot inflate the genuine-corpus size gate.
-                  if row.get('scale_eligible') is not False:
-                      scale_eligible_hash_map.setdefault(digest, row)
-              split_hashes = set(split_hash_map)
-              overlap = cross_split_seen.intersection(split_hashes)
-              cross_split_overlaps[split] = len(overlap)
-              cross_split_seen.update(split_hashes)
-              raw_unique_counts[split] = len(split_hashes)
-              unique_counts[split] = len(scale_eligible_hash_map)
-              for row in scale_eligible_hash_map.values():
-                  locale = row.get('locale')
-                  language = row.get('language')
-                  text_value = row.get('text', '')
-                  if language == 'roman-urdu' or locale == 'roman-ur':
-                      language_counts['roman-urdu'] += 1
-                  elif language == 'programming-code' or locale == 'code':
-                      language_counts['programming-code'] += 1
-                  elif language == 'urdu-script' or locale == 'ur' or any(
-                      0x0600 <= ord(char) <= 0x077F for char in text_value
-                  ):
-                      language_counts['urdu-script'] += 1
+          from own_model.prepare_dataset import audit_scale_eligible_splits
+          split_records = {
+              split: [
+                  json.loads(line)
+                  for line in (combined / f'{split}.jsonl').read_text(encoding='utf-8').splitlines()
+                  if line.strip()
+              ]
+              for split in ('train', 'validation', 'test')
+          }
+          scale_audit = audit_scale_eligible_splits(split_records)
+          unique_counts = scale_audit['scale_eligible_unique_split_counts']
+          raw_unique_counts = scale_audit['raw_unique_split_counts_including_templates']
+          cross_split_overlaps = scale_audit['cross_split_overlap_counts']
+          language_counts = Counter(scale_audit['language_counts'])
 
           minimum_total = max(1_000_000, int(os.environ['PHASE6_MIN_UNIQUE_RECORDS']))
           minimum_train = max(800_000, int(os.environ['PHASE6_MIN_TRAIN_RECORDS']))
@@ -417,6 +397,7 @@ jobs:
               },
               'reasoning_records': report['total'],
               'language_counts_recomputed_from_final_unique_splits': dict(language_counts),
+              'scale_audit': scale_audit,
               'licensed_roman_urdu_sources': ['UCI-458 CC-BY-4.0', 'UCI-854 CC-BY-4.0'],
               'training_allowed': not gate_failures,
               'failures': gate_failures
