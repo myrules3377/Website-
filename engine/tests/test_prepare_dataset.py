@@ -18,7 +18,7 @@ def test_prepare_records_deduplicates_and_uses_disjoint_stable_splits():
     assert all(report["split_counts"][name] > 0 for name in ("train", "validation", "test"))
     assert report["category_counts"] == {"python": 300}
     assert sum(report["category_split_counts"]["python"].values()) == 300
-    assert report["license_counts"] == {"CC0-1.0": 300}
+    assert report["license_counts"] == {"Project-original educational content; authorized for this repository": 300}
 
 
 def test_prepare_records_rejects_missing_provenance_and_secret_like_text():
