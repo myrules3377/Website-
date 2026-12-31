@@ -159,7 +159,8 @@ def run_gate(records_path: Path, licence_index_path: Path, audit_report_path: Pa
                     or not _review_is_valid(lic)):
                 counts["licence_rejected"] += 1
                 continue
-            flag = _private_or_pii(text)
+            combined_text = text + " " + " ".join(str(value) for value in meta.values())
+            flag = _private_or_pii(combined_text)
             if flag:
                 counts[f"privacy_rejected_{flag}"] += 1
                 continue
@@ -214,12 +215,12 @@ def run_gate(records_path: Path, licence_index_path: Path, audit_report_path: Pa
         "1_audit_completeness": {"passed": gate1, "expected_shards": expected_shards,
                                  "processed_shards": processed_shards, "expected_repositories": repos_expected,
                                  "licence_index_repositories": len(licence_by_repo)},
-        "2_licence_and_human_review": {"passed": not licence_failures and gate1,
+        "2_licence_and_human_review": {"passed": not licence_failures and gate1 and counts["missing_repo_licence"] == 0,
                                        "failures": dict(licence_failures)},
-        "3_privacy_screening": {"passed": record_scan_complete, "complete_record_scan": record_scan_complete,
+        "3_privacy_screening": {"passed": record_scan_complete and counts["invalid_shape"] == 0, "complete_record_scan": record_scan_complete,
                                 "scanned": counts["records_scanned"],
                                 "rejected_flags": {k: v for k, v in counts.items() if k.startswith("privacy_rejected_")}},
-        "4_exact_and_near_deduplication": {"passed": record_scan_complete, "complete_record_scan": record_scan_complete,
+        "4_exact_and_near_deduplication": {"passed": record_scan_complete and counts["invalid_shape"] == 0, "complete_record_scan": record_scan_complete,
                                            "exact_duplicates": counts["exact_duplicates"],
                                            "near_duplicates": counts["near_duplicates"]},
         "5_deterministic_splits": {"passed": split_integrity, "counts": dict(split_counts),
