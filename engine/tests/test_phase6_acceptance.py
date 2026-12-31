@@ -83,17 +83,25 @@ def test_multi_file_requires_initial_generation_execution_before_repair(monkeypa
         events.append("generation" if not events else "repair")
         return next(completions)
 
+    sandbox_results = iter((
+        {"status": "passed", "return_code": 0},
+        {"status": "failed", "return_code": 1, "stdout": "FAILED (failures=1)"},
+        {"status": "passed", "return_code": 0},
+    ))
+
     def fake_sandbox(project):
-        events.append("initial-sandbox" if len(events) == 1 else "repair-sandbox")
-        return {"status": "passed", "return_code": 0}
+        labels = ("initial-sandbox", "broken-sandbox", "repair-sandbox")
+        events.append(labels[len(events) - 1])
+        return next(sandbox_results)
 
     monkeypatch.setattr(acceptance, "completion", fake_completion)
     monkeypatch.setattr(acceptance, "execute_python_tests_sandbox", fake_sandbox)
     report = acceptance.multi_file_test(object(), object())
 
     assert report["status"] == "passed"
-    assert events == ["generation", "initial-sandbox", "repair", "repair-sandbox"]
+    assert events == ["generation", "initial-sandbox", "broken-sandbox", "repair", "repair-sandbox"]
     assert report["generation_execution_validation"]["status"] == "passed"
+    assert report["injected_defect_validation"]["status"] == "failed"
 
 
 def test_inject_add_defect_uses_ast_and_preserves_valid_python():
