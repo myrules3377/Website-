@@ -163,7 +163,14 @@ def _verify_shard_checksums(records_path: Path, manifest_path: Path | None,
     # Plain JSONL files are used only by unit fixtures. Production shard directories
     # must match the immutable checksum manifest produced by the full audit workflow.
     if not records_path.is_dir():
-        return records_path.is_file() and records_path.suffix == ".jsonl"
+        # The plain-file path exists solely for small unit fixtures; production
+        # corpus reports can never bypass the pinned shard checksum manifest.
+        return (
+            records_path.is_file()
+            and not records_path.is_symlink()
+            and records_path.suffix == ".jsonl"
+            and audit.get("dataset") == "unit-test-fixture"
+        )
     if (
         records_path.is_symlink()
         or manifest_path is None
