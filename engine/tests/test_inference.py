@@ -74,6 +74,43 @@ class OwnModelInferenceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 load_owned_model(link)
 
+    def test_malformed_manifest_object_is_rejected_clearly(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self.make_bundle(Path(tmp))
+            (folder / "model-manifest.json").write_text("[]", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "JSON object"):
+                load_owned_model(folder)
+
+    def test_manifest_cannot_select_arbitrary_checkpoint_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self.make_bundle(Path(tmp))
+            manifest_path = folder / "model-manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["checkpoint"]["file"] = "../checkpoint.pt"
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "fixed checkpoint"):
+                load_owned_model(folder)
+
+    def test_checkpoint_symlink_is_rejected_before_resolution(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self.make_bundle(Path(tmp))
+            checkpoint = folder / "checkpoint.pt"
+            target = folder / "real-checkpoint.pt"
+            checkpoint.replace(target)
+            checkpoint.symlink_to(target.name)
+            with self.assertRaisesRegex(ValueError, "symbolic link"):
+                load_owned_model(folder)
+
+    def test_manifest_tokenizer_must_match_tokenizer_json(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self.make_bundle(Path(tmp))
+            tokenizer_path = folder / "tokenizer.json"
+            tokenizer = json.loads(tokenizer_path.read_text(encoding="utf-8"))
+            tokenizer["eos_id"] = 99
+            tokenizer_path.write_text(json.dumps(tokenizer), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "does not match tokenizer.json"):
+                load_owned_model(folder)
+
     def test_checkpoint_tampering_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = self.make_bundle(Path(tmp))
