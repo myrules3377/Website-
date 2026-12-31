@@ -1,6 +1,7 @@
 import importlib.util
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 MODULE = Path(__file__).with_name("phase6_validate_project.py")
@@ -92,6 +93,36 @@ class ValidatorTests(unittest.TestCase):
             report = VALIDATOR.validate(root)
             self.assertFalse(report["passed"])
             self.assertTrue(any("css" in e["message"].lower() or "unclosed" in e["message"].lower() for e in report["errors"]))
+
+    def test_project_secret_is_rejected_without_echoing_secret_value(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            secret = "ghp_abcdefghijklmnopqrstuvwxyz123456"
+            (root / "config.txt").write_text(f"token = '{secret}'\n", encoding="utf-8")
+            report = VALIDATOR.validate(root)
+            self.assertFalse(report["passed"])
+            rendered = str(report)
+            self.assertNotIn(secret, rendered)
+            self.assertTrue(any("credential-like secret detected" in e["message"] for e in report["errors"]))
+
+    def test_oversized_project_file_is_rejected_before_reading(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "large.txt").write_text("1234567890", encoding="utf-8")
+            with patch.object(VALIDATOR, "MAX_FILE_BYTES", 8):
+                report = VALIDATOR.validate(root)
+            self.assertFalse(report["passed"])
+            self.assertTrue(any("file exceeds" in e["message"] for e in report["errors"]))
+
+    def test_project_entry_limit_is_enforced(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "a.txt").write_text("a", encoding="utf-8")
+            (root / "b.txt").write_text("b", encoding="utf-8")
+            with patch.object(VALIDATOR, "MAX_PROJECT_ENTRIES", 1):
+                report = VALIDATOR.validate(root)
+            self.assertFalse(report["passed"])
+            self.assertTrue(any("entry safety limit" in e["message"] for e in report["errors"]))
 
     def test_invalid_python_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
