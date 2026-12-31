@@ -29,7 +29,7 @@ Outputs: `train.jsonl`, `validation.jsonl`, `test.jsonl`, and `dataset-report.js
 ## Phase 6 training gates
 
 - The pipeline rejects common email and phone patterns and known credential formats. This is a baseline filter, not a guarantee that all personal data has been removed; review rejected records and source content.
-- The Phase 6 workflow requires at least 100,000 unique records overall, with at least 80,000 train, 10,000 validation, and 10,000 held-out test records. Oversampling does not count as additional unique records.
+- The Phase 6 workflow requires at least 1,000,000 unique records overall, with at least 800,000 train, 100,000 validation, and 100,000 held-out test records; 5,000,000 is the growth target. Oversampling does not count as additional unique records.
 - It rejects cross-split duplicate records to reduce train/validation/test leakage.
 - Training is blocked while any external source is pending or rejected. Human licence review and dataset-quality gates must pass before model training starts.
 
