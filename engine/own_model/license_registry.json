@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "policy": "External sources remain blocked until a human reviewer records review_status=approved, reviewed_by, reviewed_at (ISO 8601 with timezone), and review_notes after checking the source and licence evidence. URLs and metadata are evidence pointers, not legal certification.",
+  "sources": {
+    "UCI Roman Urdu Data Set (id 458), Zareen Sharf (2017), DOI 10.24432/C58325": {
+      "license": "CC-BY-4.0",
+      "source_url": "https://archive.ics.uci.edu/dataset/458/roman+urdu+data+set",
+      "license_evidence_url": "https://archive.ics.uci.edu/dataset/458/roman+urdu+data+set",
+      "attribution": "UCI Roman Urdu Data Set (id 458), Zareen Sharf (2017), DOI 10.24432/C58325",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null,
+      "review_notes": null
+    },
+    "UCI Roman Urdu Sentiment Analysis Dataset (RUSAD, id 854), Mehmood, Essam & Malik (2018), DOI 10.24432/C59046": {
+      "license": "CC-BY-4.0",
+      "source_url": "https://archive.ics.uci.edu/dataset/854/roman+urdu+sentiment+analysis+dataset+(rusad)",
+      "license_evidence_url": "https://archive.ics.uci.edu/dataset/854/roman+urdu+sentiment+analysis+dataset+(rusad)",
+      "attribution": "UCI Roman Urdu Sentiment Analysis Dataset (RUSAD, id 854), Mehmood, Essam & Malik (2018), DOI 10.24432/C59046",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null,
+      "review_notes": null
+    },
+    "Mostly Basic Python Problems (MBPP), Austin et al. (2021), Google Research": {
+      "license": "CC-BY-4.0",
+      "source_url": "https://huggingface.co/datasets/Muennighoff/mbpp/resolve/d81b8291e5998f5726ab7f35a0a557e761532aac/data/mbpp.jsonl",
+      "license_evidence_url": "https://huggingface.co/datasets/google-research-datasets/mbpp",
+      "attribution": "Austin et al., Program Synthesis with Large Language Models (2021); Google Research MBPP; dataset mirror revision d81b8291e5998f5726ab7f35a0a557e761532aac",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null,
+      "review_notes": null
+    }
+  },
+  "review_attestation": {
+    "reported_decision": "approved",
+    "reported_scope": "all three external dataset sources listed in this registry",
+    "reported_by": "repository owner via ChatGPT conversation",
+    "verification_status": "unverified_attestation",
+    "reviewer_identity": null,
+    "reviewed_at": null,
+    "review_notes": null,
+    "training_eligibility": "blocked_pending_verifiable_reviewer_record",
+    "note": "The repository owner reports that an adult reviewed all listed licence items and approved them. The reviewer's verifiable identity, actual review timestamp, source-by-source findings, and durable evidence have not been supplied or independently verified. Do not change any source review_status from pending_human_review until those fields are recorded."
+  }
+}

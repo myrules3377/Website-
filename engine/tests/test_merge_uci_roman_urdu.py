@@ -8,6 +8,8 @@ def _record(text, digest, label, source):
         "text": f"Category: roman-urdu-sentiment-classification-{label}\nReview: {text}\nSentiment: {label}",
         "source": source,
         "source_url": f"https://example.invalid/{source}",
+        "license_evidence_url": f"https://example.invalid/licence/{source}",
+        "license_review_status": "pending_human_review",
         "attribution": source,
         "license": "CC-BY-4.0",
         "category": f"sentiment-classification-{label}",
@@ -31,6 +33,9 @@ def test_merge_removes_same_label_duplicates_and_preserves_all_attribution(tmp_p
     assert report["same_label_duplicates_removed"] == 1
     assert "UCI 458" in records[0]["attribution"] or "UCI 458" in records[1]["attribution"]
     assert any("RUSAD" in record["attribution"] and "UCI 458" in record["attribution"] for record in records)
+    merged = next(record for record in records if "UCI 458" in record["source"])
+    assert len(merged["license_evidence_url"].split(" | ")) == 2
+    assert merged["license_review_status"] == "pending_human_review"
 
 
 def test_merge_drops_all_reviews_with_conflicting_cross_source_labels(tmp_path):
@@ -42,3 +47,13 @@ def test_merge_drops_all_reviews_with_conflicting_cross_source_labels(tmp_path):
     assert report["accepted"] == 0
     assert report["conflicting_label_records_dropped"] == 2
     assert out.read_text(encoding="utf-8") == ""
+
+def test_merge_report_reflects_approved_status_only_when_all_records_are_approved(tmp_path):
+    source = tmp_path / "approved.jsonl"
+    record = _record("review", "hash-approved", "positive", "UCI 458")
+    record["license_review_status"] = "approved"
+    source.write_text(json.dumps(record) + "\n", encoding="utf-8")
+
+    report = merge_files([source], tmp_path / "approved-merged.jsonl")
+    assert report["license_review_status"] == "approved"
+

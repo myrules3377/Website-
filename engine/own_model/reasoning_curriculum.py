@@ -12,7 +12,7 @@ import random
 from pathlib import Path
 
 SOURCE = "MY OWN project-authored deterministic reasoning curriculum"
-LICENSE = "CC0-1.0"
+LICENSE = "Project-original synthetic educational examples; authorized for this repository"
 CATEGORIES = (
     "multi-step-arithmetic-en",
     "multi-step-arithmetic-roman-urdu",
@@ -40,6 +40,7 @@ def _make(category: str, locale: str, question: str, explanation: str, answer: s
         "locale": locale,
         "source": SOURCE,
         "license": LICENSE,
+        "scale_eligible": False,
     }
 
 

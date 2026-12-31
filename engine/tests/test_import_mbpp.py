@@ -15,6 +15,8 @@ class MBPPImportTests(unittest.TestCase):
         self.assertEqual([item["source_record_id"] for item in records], ["mbpp-601", "mbpp-974"])
         self.assertEqual(skipped["outside_official_train_split"], 2)
         self.assertTrue(all(item["license"] == "CC-BY-4.0" for item in records))
+        self.assertTrue(all(item["license_review_status"] == "pending_human_review" for item in records))
+        self.assertTrue(all(item["license_evidence_url"].startswith("https://") for item in records))
 
     def test_rejects_duplicate_task_ids(self):
         row = {"task_id": 601, "text": "task", "code": "def f():\n    return 1", "test_list": ["assert f() == 1"]}
@@ -31,3 +33,12 @@ class MBPPImportTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+def test_review_timestamp_must_include_timezone():
+    from own_model.import_mbpp import _valid_review_timestamp
+
+    assert _valid_review_timestamp("2026-12-31T12:30:00Z")
+    assert _valid_review_timestamp("2026-12-31T12:30:00+05:00")
+    assert not _valid_review_timestamp("2026-12-31T12:30:00")
+    assert not _valid_review_timestamp("not-a-timestamp")
+

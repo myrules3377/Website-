@@ -20,6 +20,7 @@ def _record(prompt: str, answer: str, kind: str) -> dict:
         "text": prompt + answer,
         "source": SOURCE,
         "license": LICENSE,
+        "scale_eligible": False,
         "language": "programming-code",
         "locale": "code",
         "category": f"phase6-{kind}",

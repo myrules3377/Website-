@@ -9,6 +9,7 @@ import argparse
 import ast
 import hashlib
 import json
+import keyword
 import re
 import subprocess
 import tempfile
@@ -18,7 +19,7 @@ from typing import Any
 
 from .audit_checkpoint import audit_model_dir
 from .inference import generate_text, load_owned_model
-from .phase6_execution import execute_long_code_sandbox, validate_python_dependencies
+from .phase6_execution import PYTHON_SANDBOX_IMAGE, cleanup_docker_container, create_docker_cidfile, execute_long_code_sandbox, run_bounded_subprocess, validate_python_dependencies
 
 
 def sha256(data: bytes) -> str:
@@ -96,17 +97,55 @@ def validate_python_source(source: str, filename: str) -> list[str]:
 
 
 def substantive_lines(source: str) -> list[str]:
+    """Count executable-looking source lines, excluding common no-op filler."""
+    ignored_lines: set[int] = set()
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        tree = None
+    if tree is not None:
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and node.body:
+                first = node.body[0]
+                if (isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant)
+                        and isinstance(first.value.value, str)):
+                    ignored_lines.update(range(first.lineno, (first.end_lineno or first.lineno) + 1))
+            if isinstance(node, ast.Pass):
+                ignored_lines.add(node.lineno)
+            elif isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and node.value.value is Ellipsis:
+                ignored_lines.add(node.lineno)
+            elif isinstance(node, ast.Return) and (
+                node.value is None or (isinstance(node.value, ast.Constant) and (node.value.value is None or isinstance(node.value.value, bool)))
+            ):
+                ignored_lines.add(node.lineno)
+            elif isinstance(node, ast.Raise) and isinstance(node.exc, ast.Name) and node.exc.id == "NotImplementedError":
+                ignored_lines.add(node.lineno)
+            elif isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant):
+                ignored_lines.add(node.lineno)
     result = []
-    for line in source.splitlines():
+    for number, line in enumerate(source.splitlines(), 1):
         stripped = line.strip()
-        if not stripped or stripped.startswith("#"):
+        if number in ignored_lines or not stripped or stripped.startswith("#"):
             continue
         if re.fullmatch(r"[{}()\[\],:]+", stripped):
+            continue
+        if stripped in {"pass", "...", "return None", "return True", "return False", "raise NotImplementedError"}:
+            continue
+        if re.fullmatch(r"[A-Za-z_]\w*\s*=\s*(?:None|True|False|[0-9]+|['\"].*['\"])", stripped):
             continue
         result.append(stripped)
     return result
 
 
+def _line_signature(line: str) -> str:
+    """Normalize identifiers and literals so renamed filler cannot evade repetition checks."""
+    value = re.sub(r"(['\"]).*?\1", "STRING", line)
+    value = re.sub(r"\b\d+(?:\.\d+)?\b", "NUMBER", value)
+    return re.sub(
+        r"\b[A-Za-z_]\w*\b",
+        lambda match: match.group(0) if keyword.iskeyword(match.group(0)) else "IDENT",
+        value,
+    )
 
 def execute_python_tests_sandbox(files: dict[str, str]) -> dict[str, Any]:
     """Run generated unittest code in a constrained, no-network Docker container."""
@@ -130,8 +169,9 @@ class GeneratedProjectContract(unittest.TestCase):
 """
         (root / "test_contract.py").write_text(contract_tests, encoding="utf-8")
         root.chmod(0o755)  # Allow the unprivileged container UID to traverse the read-only bind mount.
+        cidfile = create_docker_cidfile()
         command = [
-            "docker", "run", "--rm",
+            "docker", "run", "--rm", "--cidfile", str(cidfile),
             "--network", "none",
             "--read-only",
             "--user", "65534:65534",
@@ -142,17 +182,15 @@ class GeneratedProjectContract(unittest.TestCase):
             "--cpus", "1",
             "--tmpfs", "/tmp:rw,noexec,nosuid,size=16m",
             "--mount", f"type=bind,src={root},dst=/workspace,readonly",
-            "python:3.11-slim",
+            PYTHON_SANDBOX_IMAGE,
             "python", "-I", "-S", "-B", "-m", "unittest",
             "discover", "-s", "/workspace", "-p", "test_*.py",
         ]
         try:
-            result = subprocess.run(command, capture_output=True, text=True, timeout=150, check=False)
+            result = run_bounded_subprocess(command, timeout_seconds=150)
             return {
-                "status": "passed" if result.returncode == 0 else "failed",
-                "return_code": result.returncode,
-                "stdout": result.stdout[-12000:],
-                "stderr": result.stderr[-12000:],
+                "status": "passed" if result["return_code"] == 0 and not result["timed_out"] else "failed",
+                **result,
                 "command": command,
                 "network": "none",
                 "user": "65534:65534",
@@ -161,6 +199,8 @@ class GeneratedProjectContract(unittest.TestCase):
             }
         except (OSError, subprocess.TimeoutExpired) as exc:
             return {"status": "failed", "error": f"{type(exc).__name__}: {exc}", "command": command}
+        finally:
+            cleanup_docker_container(cidfile)
 
 
 def multi_file_test(model, tokenizer) -> dict[str, Any]:
@@ -168,7 +208,10 @@ def multi_file_test(model, tokenizer) -> dict[str, Any]:
         "test": "multi_file_generation_and_debugging",
         "status": "failed",
         "same_selected_checkpoint": True,
+        "coverage_scope": "Two-file Python calculator generation, deliberate add-defect repair, and isolated contract execution; this is not a claim of general multi-language project competence.",
         "generation": {},
+        "generation_execution_validation": {"status": "not_run"},
+        "injected_defect_validation": {"status": "not_run"},
         "repair": {},
         "files": [],
         "errors": [],
@@ -206,9 +249,28 @@ def multi_file_test(model, tokenizer) -> dict[str, Any]:
         if syntax_errors:
             raise ValueError("; ".join(syntax_errors))
 
+        # Prove the original model-generated project works before injecting the deliberate defect.
+        # The sandbox adds independent add/subtract contracts, so model-authored tests cannot self-certify.
+        generation_execution = execute_python_tests_sandbox(project)
+        report["generation_execution_validation"] = generation_execution
+        if generation_execution.get("status") != "passed":
+            raise ValueError("initial model-generated project failed independent sandbox contracts; repair phase is not allowed")
+
         # Introduce a controlled semantic defect using the generated function's AST,
         # then ask the same selected checkpoint to repair the broken project.
         broken = inject_add_defect(project["calculator.py"])
+        broken_project = {**project, "calculator.py": broken}
+        broken_validation = execute_python_tests_sandbox(broken_project)
+        report["injected_defect_validation"] = broken_validation
+        if broken_validation.get("status") == "passed":
+            raise ValueError("the deliberate add defect unexpectedly passed independent sandbox contracts")
+        failure_output = str(broken_validation.get("stdout", "")) + "\n" + str(broken_validation.get("stderr", ""))
+        if (
+            broken_validation.get("return_code") in (None, 0)
+            or broken_validation.get("error")
+            or not re.search(r"FAILED\s*\(", failure_output)
+        ):
+            raise ValueError("the deliberate defect was not conclusively shown to fail independent sandbox tests; repair phase is blocked")
         repair_prompt = (
             "Repair this two-file Python calculator project. The add function has a deliberate defect. "
             "Return ONLY JSON with schema {\"files\":[{\"path\":\"calculator.py\",\"content\":\"...\"},"
@@ -224,8 +286,12 @@ def multi_file_test(model, tokenizer) -> dict[str, Any]:
             raise ValueError("repair response did not contain a files array")
         fixed: dict[str, str] = {}
         for item in fixed_files:
-            if isinstance(item, dict) and isinstance(item.get("path"), str) and isinstance(item.get("content"), str):
-                fixed[item["path"]] = item["content"]
+            if not isinstance(item, dict) or not isinstance(item.get("path"), str) or not isinstance(item.get("content"), str):
+                raise ValueError("each repaired file must contain string path and content fields")
+            path = item["path"]
+            if path not in {"calculator.py", "test_calculator.py"} or path in fixed:
+                raise ValueError(f"unexpected or duplicate repaired path: {path}")
+            fixed[path] = item["content"]
         if set(fixed) != {"calculator.py", "test_calculator.py"}:
             raise ValueError("repair did not return both required files")
         syntax_errors = [error for path, source in fixed.items() for error in validate_python_source(source, path)]
@@ -263,6 +329,128 @@ def multi_file_test(model, tokenizer) -> dict[str, Any]:
     return report
 
 
+
+REQUIRED_LONG_CODE_API = (
+    "normalize_whitespace",
+    "slugify",
+    "chunk_text",
+    "safe_divide",
+    "deep_merge_dicts",
+    "parse_key_value_lines",
+    "is_palindrome",
+    "unique_preserve_order",
+)
+
+
+def validate_long_code_contract_surface(source: str) -> list[str]:
+    """Require every externally tested public API exactly once at module scope."""
+    tree = ast.parse(source, filename="generated_long_code.py")
+    counts = {
+        name: sum(
+            isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name
+            for node in tree.body
+        )
+        for name in REQUIRED_LONG_CODE_API
+    }
+    errors = []
+    for name, count in counts.items():
+        if count == 0:
+            errors.append(f"required public function {name!r} is missing")
+        elif count > 1:
+            errors.append(f"required public function {name!r} is defined {count} times; exactly once is required")
+    return errors
+
+
+MIN_LONG_CODE_TOP_LEVEL_DECLARATIONS = 32
+
+
+def validate_long_code_structure(source: str, *, minimum_declarations: int = MIN_LONG_CODE_TOP_LEVEL_DECLARATIONS) -> dict[str, Any]:
+    """Require distinct module-level APIs and reject nested placeholder bodies."""
+    try:
+        tree = ast.parse(source, filename="generated_long_code.py")
+    except SyntaxError as exc:
+        return {
+            "status": "failed",
+            "top_level_declaration_count": 0,
+            "declarations": [],
+            "errors": [f"Python syntax error at line {exc.lineno}: {exc.msg}"],
+        }
+
+    top_level = [
+        node for node in tree.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+    ]
+    names = [node.name for node in top_level]
+    duplicate_names = sorted({name for name in names if names.count(name) > 1})
+    errors = []
+    if len(top_level) < minimum_declarations:
+        errors.append(
+            f"module defines {len(top_level)} top-level functions/classes; "
+            f"at least {minimum_declarations} distinct declarations are required"
+        )
+    if duplicate_names:
+        errors.append("duplicate top-level declaration names: " + ", ".join(duplicate_names))
+
+    trivial_declarations = []
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            continue
+        body = list(node.body)
+        if body:
+            first = body[0]
+            if (
+                isinstance(first, ast.Expr)
+                and isinstance(first.value, ast.Constant)
+                and isinstance(first.value.value, str)
+            ):
+                body = body[1:]
+        meaningful = []
+        for statement in body:
+            if isinstance(statement, ast.Pass):
+                continue
+            if isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Constant) and statement.value.value is Ellipsis:
+                continue
+            if isinstance(statement, ast.Return) and (
+                statement.value is None
+                or (isinstance(statement.value, ast.Constant)
+                    and (statement.value.value is None or isinstance(statement.value.value, bool)))
+            ):
+                continue
+            if isinstance(statement, ast.Assign) and isinstance(statement.value, ast.Constant):
+                continue
+            if isinstance(statement, ast.AnnAssign) and (
+                statement.value is None or isinstance(statement.value, ast.Constant)
+            ):
+                continue
+            if isinstance(statement, ast.Raise) and isinstance(statement.exc, ast.Name) and statement.exc.id == "NotImplementedError":
+                continue
+            meaningful.append(statement)
+        if not meaningful:
+            trivial_declarations.append({
+                "name": node.name,
+                "kind": type(node).__name__,
+                "line": node.lineno,
+            })
+    if trivial_declarations:
+        errors.append(
+            "top-level or nested declarations contain only no-op/placeholder bodies: "
+            + ", ".join(
+                f"{item['name']}@{item['line']}" for item in trivial_declarations
+            )
+        )
+
+    return {
+        "status": "passed" if not errors else "failed",
+        "minimum_top_level_declarations": minimum_declarations,
+        "top_level_declaration_count": len(top_level),
+        "function_count": sum(isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) for node in top_level),
+        "class_count": sum(isinstance(node, ast.ClassDef) for node in top_level),
+        "duplicate_names": duplicate_names,
+        "trivial_declarations": trivial_declarations,
+        "declarations": names,
+        "errors": errors,
+    }
+
 def long_code_test(model, tokenizer, max_chunks: int) -> dict[str, Any]:
     report: dict[str, Any] = {
         "test": "long_code_generation_over_5000_substantive_lines",
@@ -274,6 +462,7 @@ def long_code_test(model, tokenizer, max_chunks: int) -> dict[str, Any]:
         "files": [],
         "errors": [],
         "dependency_validation": {"status": "not_run"},
+        "structure_validation": {"status": "not_run"},
         "execution_validation": {"status": "not_run"},
     }
     source_parts: list[str] = []
@@ -285,8 +474,17 @@ def long_code_test(model, tokenizer, max_chunks: int) -> dict[str, Any]:
             "You are writing one real, useful, standard-library-only Python module for an offline developer toolkit. "
             "Continue the same module with new, complete top-level functions or classes. "
             "Every addition must be substantive, executable, and meaningfully different; no filler, repeated code, "
-            "comments-only lines, TODOs, placeholders, or markdown fences. Do not define main() yet; "
-            "a single self-check main() will be requested after the code reaches its line target. Return Python source only. "
+            "comments-only lines, TODOs, placeholders, or markdown fences. "
+            "The final module MUST implement each exact public function exactly once: "
+            "normalize_whitespace(text) collapses whitespace runs to one ASCII space; "
+            "slugify(text) lowercases ASCII letters, replaces each run of non-alphanumeric characters with one hyphen, and trims edge hyphens; "
+            "chunk_text(text, max_chars) returns consecutive lossless chunks no longer than max_chars, returns [] for empty text, and raises ValueError when max_chars is not positive; "
+            "safe_divide(a, b) returns a / b and returns None when b is zero; "
+            "deep_merge_dicts(left, right) recursively merges nested dictionaries with right-hand values taking precedence; "
+            "parse_key_value_lines(text) ignores blank and # comment lines, splits each remaining line at its first =, trims key/value, and lets the last duplicate key win; "
+            "is_palindrome(text) compares case-insensitive alphanumeric characters only; "
+            "unique_preserve_order(items) removes duplicates while preserving first occurrence order. "
+            "Do not define main() until the finalizer asks for it. Return Python source only. "
             f"Chunk {index + 1}/{max_chunks}. Do not repeat declarations or logic from this recent module tail:\n"
             + tail + "\n"
         )
@@ -349,7 +547,8 @@ def long_code_test(model, tokenizer, max_chunks: int) -> dict[str, Any]:
             report["errors"].append(f"final main() generation failed: {type(exc).__name__}: {exc}")
     counts: dict[str, int] = {}
     for line in lines:
-        counts[line] = counts.get(line, 0) + 1
+        signature = _line_signature(line)
+        counts[signature] = counts.get(signature, 0) + 1
     repeated = sum(count - 1 for count in counts.values() if count > 1)
     ratio = repeated / len(lines) if lines else 0.0
     syntax_errors = validate_python_source(joined, "generated_long_code.py") if joined else [
@@ -380,14 +579,38 @@ def long_code_test(model, tokenizer, max_chunks: int) -> dict[str, Any]:
         {"generated_long_code.py": joined} if joined else {}
     )
     report["dependency_validation"] = dependencies
+    structure_validation = (
+        validate_long_code_structure(joined)
+        if not syntax_errors else {
+            "status": "failed",
+            "errors": ["declaration structure cannot be checked until syntax is valid"],
+        }
+    )
+    report["structure_validation"] = structure_validation
+    contract_surface_errors = validate_long_code_contract_surface(joined) if not syntax_errors else ["contract surface cannot be checked until syntax is valid"]
+    report["semantic_contracts"] = {
+        "status": "pending" if not contract_surface_errors and structure_validation.get("status") == "passed" else "failed",
+        "required_public_functions": list(REQUIRED_LONG_CODE_API),
+        "independent_test_count": 9,
+        "surface_errors": contract_surface_errors,
+        "structure_errors": structure_validation.get("errors", []),
+    }
+    if contract_surface_errors:
+        report["errors"].extend(contract_surface_errors)
+    if structure_validation.get("status") != "passed":
+        report["errors"].extend(structure_validation.get("errors", []))
     if dependencies.get("status") != "passed":
         report["errors"].extend(dependencies.get("errors", []))
 
-    if not syntax_errors and dependencies.get("status") == "passed" and len(lines) > 5000 and ratio <= 0.35:
+    if (not syntax_errors and not contract_surface_errors
+            and structure_validation.get("status") == "passed"
+            and dependencies.get("status") == "passed"
+            and len(lines) > 5000 and ratio <= 0.35):
         execution = execute_long_code_sandbox(joined, timeout_seconds=300)
         report["execution_validation"] = execution
+        report["semantic_contracts"] = {"status": execution.get("status"), "independent_test_count": 9, "details": execution.get("stdout", "")[-6000:]}
         if execution.get("status") != "passed":
-            report["errors"].append("Generated long-code module failed constrained execution-backed validation.")
+            report["errors"].append("Generated long-code module failed independent semantic contract tests or constrained execution.")
     else:
         report["execution_validation"] = {
             "status": "not_run",
@@ -401,6 +624,8 @@ def long_code_test(model, tokenizer, max_chunks: int) -> dict[str, Any]:
         and not syntax_errors
         and dependencies.get("status") == "passed"
         and report["execution_validation"].get("status") == "passed"
+        and report["semantic_contracts"].get("status") == "passed"
+        and report["structure_validation"].get("status") == "passed"
         else "failed"
     )
     return report

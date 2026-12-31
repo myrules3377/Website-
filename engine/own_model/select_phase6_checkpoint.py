@@ -56,6 +56,21 @@ def _validation_loss(manifest: dict[str, Any]) -> float:
     return float(value)
 
 
+def _create_output_directory(output_dir: Path, artifact_root: Path) -> Path:
+    """Create a fresh output directory without deleting or overwriting existing data."""
+    if output_dir.is_symlink():
+        raise ValueError("Output directory cannot be a symlink.")
+    output = output_dir.resolve()
+    if output == artifact_root or artifact_root in output.parents:
+        raise ValueError("Output directory must be outside the source artifact tree.")
+    if output.exists():
+        raise FileExistsError(
+            f"Output path already exists; refusing to delete or overwrite it: {output}"
+        )
+    output.mkdir(parents=True, exist_ok=False)
+    return output
+
+
 def select_checkpoint(artifact_root: Path, output_dir: Path, report_path: Path) -> dict[str, Any]:
     root = artifact_root.resolve(strict=True)
     if not root.is_dir() or artifact_root.is_symlink():
@@ -65,7 +80,7 @@ def select_checkpoint(artifact_root: Path, output_dir: Path, report_path: Path) 
         model_dir = manifest_path.parent
         if model_dir.is_symlink():
             raise ValueError(f"Candidate model directory is a symlink: {model_dir}")
-        audit = audit_model_dir(model_dir)
+        audit = audit_model_dir(model_dir, require_training_lineage=True)
         if audit.get("status") != "passed":
             raise ValueError(f"Checkpoint audit failed for {model_dir}: {audit.get('errors', [])}")
         manifest = _read_manifest(model_dir)
@@ -112,22 +127,13 @@ def select_checkpoint(artifact_root: Path, output_dir: Path, report_path: Path) 
         )
     candidates.sort(key=lambda item: (item["validation_loss"], -item["training_steps"], item["checkpoint_sha256"]))
     selected = candidates[0]
-    if output_dir.is_symlink():
-        raise ValueError("Output directory cannot be a symlink.")
-    output = output_dir.resolve()
-    if output == root or root in output.parents:
-        raise ValueError("Output directory must be outside the source artifact tree.")
-    if output.exists():
-        if not output.is_dir():
-            raise ValueError("Output path exists and is not a regular directory.")
-        shutil.rmtree(output)
-    output.mkdir(parents=True)
+    output = _create_output_directory(output_dir, root)
     for name in BUNDLE_FILES:
         source = selected["model_dir"] / name
         if source.is_symlink() or not source.is_file():
             raise ValueError(f"Candidate is missing a safe regular bundle file: {name}")
         shutil.copy2(source, output / name)
-    selected_audit = audit_model_dir(output)
+    selected_audit = audit_model_dir(output, require_training_lineage=True)
     if selected_audit.get("status") != "passed":
         raise ValueError(f"Selected output bundle failed its second integrity audit: {selected_audit.get('errors', [])}")
     report = {

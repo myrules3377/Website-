@@ -1,0 +1,65 @@
+name: Generate and verify npm lockfile
+
+on:
+  push:
+    branches: ["fix/phase6-ten-findings"]
+    paths:
+      - "package.json"
+      - ".github/workflows/generate-lockfile.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: npm-lockfile-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  lockfile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout requested branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: true
+      - name: Restrict this bootstrap to the reviewed work branch
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          test "$REF_NAME" = "fix/phase6-ten-findings" || {
+            echo "Refusing to generate or commit a lockfile on an unexpected branch: $REF_NAME"
+            exit 1
+          }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Resolve the complete dependency graph and create package-lock.json
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Verify clean reproducible installation from the generated lockfile
+        run: |
+          test -s package-lock.json
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm ls --all
+      - name: Commit the verified lockfile to this branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          if git diff --cached --quiet; then
+            echo "LOCKFILE_UNCHANGED"
+          else
+            git commit -m "Generate verified npm package lockfile"
+            git push origin "HEAD:fix/phase6-ten-findings"
+          fi
+      - name: Upload lockfile evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-lockfile-verification
+          path: |
+            package-lock.json
+          if-no-files-found: warn
+          retention-days: 30

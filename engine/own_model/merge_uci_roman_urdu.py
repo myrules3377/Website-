@@ -47,11 +47,17 @@ def merge_files(inputs: list[Path], output: Path) -> dict:
         chosen = dict(copies[0])
         sources = sorted({item["source"] for item in copies if item.get("source")})
         urls = sorted({item["source_url"] for item in copies if item.get("source_url")})
+        evidence_urls = sorted({item["license_evidence_url"] for item in copies if item.get("license_evidence_url")})
         chosen["source"] = " | ".join(sources)
         chosen["attribution"] = " | ".join(sorted({
             item.get("attribution", item["source"]) for item in copies
         }))
         chosen["source_url"] = " | ".join(urls)
+        chosen["license_evidence_url"] = " | ".join(evidence_urls)
+        chosen["license_review_status"] = (
+            "approved" if all(item.get("license_review_status") == "approved" for item in copies)
+            else "pending_human_review"
+        )
         chosen["merged_source_count"] = len(sources)
         merged.append(chosen)
         label = next(iter(labels))
@@ -74,6 +80,11 @@ def merge_files(inputs: list[Path], output: Path) -> dict:
         "label_counts": dict(sorted(label_counts.items())),
         "source_counts": dict(sorted(source_counts.items())),
         "license": "CC-BY-4.0",
+        "license_review_status": (
+            "approved" if merged and all(
+                record.get("license_review_status") == "approved" for record in merged
+            ) else "pending_human_review"
+        ),
         "output_file": output.name,
         "output_sha256": hashlib.sha256(rendered.encode("utf-8")).hexdigest(),
         "note": "Cross-source duplicates removed; reviews with conflicting sentiment labels dropped. Attribution is preserved for every retained source.",

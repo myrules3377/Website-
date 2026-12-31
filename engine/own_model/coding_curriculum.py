@@ -14,7 +14,7 @@ from pathlib import Path
 SOURCE = "MY OWN VIP AI Code Studio original deterministic coding curriculum"
 LICENSE = "Project-original generated educational examples; authorized for this repository"
 
-def records():
+def _generated_records():
     names = ["value", "number", "amount", "score", "count", "total", "item", "input_value",
              "sample", "quantity", "result", "entry", "measure", "candidate", "current",
              "points", "index_value", "number_value", "source_value", "test_value"]
@@ -83,6 +83,7 @@ def records():
                     "text": prompt + "\n" + completion,
                     "source": SOURCE,
                     "license": LICENSE,
+                    "scale_eligible": False,
                     "language": language,
                     "category": "coding",
                 }
@@ -120,6 +121,7 @@ def records():
                     "text": prompt + completion,
                     "source": SOURCE,
                     "license": LICENSE,
+                    "scale_eligible": False,
                     "language": language,
                     "category": "coding",
                 }
@@ -389,6 +391,13 @@ def records():
                 "source": SOURCE, "license": LICENSE,
                 "language": "css", "category": "coding",
             }
+
+
+def records():
+    """Yield supplementary generated examples, excluded from corpus-scale counts."""
+    for row in _generated_records():
+        row["scale_eligible"] = False
+        yield row
 
 
 def main():

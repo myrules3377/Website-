@@ -11,6 +11,7 @@ import hashlib
 import json
 import re
 from collections import Counter, defaultdict
+from datetime import datetime
 from pathlib import Path
 
 SECRET_PATTERNS = [
@@ -20,6 +21,99 @@ SECRET_PATTERNS = [
     re.compile(r"\bsk-[A-Za-z0-9_-]{24,}\b"),
     re.compile(r"""(?i)(?:api[_-]?key|access[_-]?token|secret)\s*[:=]\s*['"][^'"]{12,}['"]"""),
 ]
+EMAIL_PATTERN = re.compile(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b")
+PHONE_CANDIDATE_PATTERN = re.compile(r"(?<!\w)\+?(?:\d[\s()./-]?){9,14}\d(?!\w)")
+IPV4_PATTERN = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}$")
+DATE_PATTERN = re.compile(r"^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}$")
+PROJECT_AUTHORED_SOURCES = {
+    "MY OWN AI CODE STUDIO original multilingual programming foundations curriculum, authored for this project":
+        "Project-original educational content; authorized for this repository",
+    "MY OWN AI CODE STUDIO original programming curriculum":
+        "Project-original educational content; authorized for this repository",
+    "MY OWN AI CODE STUDIO original 200-lesson coding problem-solving curriculum, authored for this project":
+        "Project-original educational content; authorized for this repository",
+    "MY OWN VIP AI Code Studio original coding instruction examples, authored for this project":
+        "Project-original educational content; authorized for this repository",
+    "Original project-authored educational curriculum for MY OWN VIP AI CODE STUDIO":
+        "Project-original educational content; authorized for this repository",
+    "MY OWN project-authored deterministic reasoning curriculum":
+        "Project-original synthetic educational examples; authorized for this repository",
+    "MY OWN VIP AI Code Studio original deterministic coding curriculum":
+        "Project-original generated educational examples; authorized for this repository",
+    "MY OWN VIP AI Code Studio original Phase 6 coding curriculum":
+        "Project-original synthetic educational examples; authorized for this repository",
+}
+
+
+def _contains_pii(text: str) -> bool:
+    """Detect email and plausible phone numbers while avoiding common IP/date false positives."""
+    if EMAIL_PATTERN.search(text):
+        return True
+    for match in PHONE_CANDIDATE_PATTERN.finditer(text):
+        candidate = match.group(0).strip()
+        digits = re.sub(r"\D", "", candidate)
+        if not 10 <= len(digits) <= 15:
+            continue
+        if IPV4_PATTERN.fullmatch(candidate) or DATE_PATTERN.fullmatch(candidate):
+            continue
+        if "." in candidate and not any(char in candidate for char in "+-() /"):
+            groups = candidate.split(".")
+            if len(groups) == 4 and all(group.isdigit() and 0 <= int(group) <= 255 for group in groups):
+                continue
+        return True
+    return False
+
+LICENSE_REGISTRY_PATH = Path(__file__).with_name("license_registry.json")
+LICENSE_REGISTRY = json.loads(LICENSE_REGISTRY_PATH.read_text(encoding="utf-8"))["sources"]
+
+
+def _has_valid_review_metadata(entry: dict) -> bool:
+    """Require reviewer identity, notes, and an ISO-8601 timestamp with timezone."""
+    if not all(
+        isinstance(entry.get(field), str) and entry[field].strip()
+        for field in ("reviewed_by", "reviewed_at", "review_notes")
+    ):
+        return False
+    try:
+        reviewed_at = datetime.fromisoformat(entry["reviewed_at"].replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return reviewed_at.tzinfo is not None and reviewed_at.utcoffset() is not None
+
+
+def _has_complete_provenance(item: dict, source: str, license_name: str) -> bool:
+    """Check external records against the repository-controlled human-review registry."""
+    expected_internal_license = PROJECT_AUTHORED_SOURCES.get(source)
+    if expected_internal_license is not None:
+        return license_name == expected_internal_license
+    if item.get("license_review_status") != "approved":
+        return False
+    source_names = {value.strip() for value in source.split("|") if value.strip()}
+    source_urls = {value.strip() for value in str(item.get("source_url", "")).split("|") if value.strip()}
+    evidence_urls = {value.strip() for value in str(item.get("license_evidence_url", "")).split("|") if value.strip()}
+    attributions = {value.strip() for value in str(item.get("attribution", "")).split("|") if value.strip()}
+    if not source_names:
+        return False
+    expected_urls, expected_evidence, expected_attributions = set(), set(), set()
+    for source_name in source_names:
+        entry = LICENSE_REGISTRY.get(source_name)
+        if not isinstance(entry, dict) or entry.get("review_status") != "approved":
+            return False
+        if not _has_valid_review_metadata(entry):
+            return False
+        if entry.get("license") != license_name:
+            return False
+        expected_urls.add(entry.get("source_url"))
+        expected_evidence.add(entry.get("license_evidence_url"))
+        expected_attributions.add(entry.get("attribution"))
+    return (
+        source_urls == expected_urls
+        and evidence_urls == expected_evidence
+        and attributions == expected_attributions
+        and all(isinstance(value, str) and value.startswith("https://")
+                for value in source_urls | evidence_urls)
+    )
+
 
 
 def _normalize(text: str) -> str:
@@ -52,11 +146,66 @@ def _language_family(text: str, category: str, declared: object = None) -> str:
     return "english-or-other"
 
 
+def audit_scale_eligible_splits(split_records: dict[str, list[dict]]) -> dict:
+    """Count unique eligible records and detect cross-split leakage.
+
+    Supplementary records marked scale_eligible=False remain available for SFT,
+    but never inflate corpus-size or language-coverage thresholds.
+    """
+    required_splits = ("train", "validation", "test")
+    missing = [name for name in required_splits if name not in split_records]
+    if missing:
+        raise ValueError(f"Missing required dataset splits: {', '.join(missing)}")
+
+    raw_unique_counts: dict[str, int] = {}
+    eligible_unique_counts: dict[str, int] = {}
+    cross_split_overlaps: dict[str, int] = {}
+    language_counts: Counter[str] = Counter()
+    seen_across_splits: set[str] = set()
+
+    for split in required_splits:
+        raw_by_digest: dict[str, dict] = {}
+        eligible_by_digest: dict[str, dict] = {}
+        for index, item in enumerate(split_records[split]):
+            if not isinstance(item, dict) or not isinstance(item.get("text"), str) or not item["text"].strip():
+                raise ValueError(f"{split}[{index}] must contain non-empty text")
+            digest = hashlib.sha256(_normalize(item["text"]).encode("utf-8")).hexdigest()
+            raw_by_digest.setdefault(digest, item)
+            if item.get("scale_eligible") is not False:
+                eligible_by_digest.setdefault(digest, item)
+
+        raw_digests = set(raw_by_digest)
+        cross_split_overlaps[split] = len(seen_across_splits.intersection(raw_digests))
+        seen_across_splits.update(raw_digests)
+        raw_unique_counts[split] = len(raw_digests)
+        eligible_unique_counts[split] = len(eligible_by_digest)
+
+        for item in eligible_by_digest.values():
+            category = str(item.get("category") or _category(item["text"]))
+            declared_language = item.get("language")
+            if not isinstance(declared_language, str) or not declared_language.strip():
+                locale_map = {
+                    "roman-ur": "roman-urdu",
+                    "ur": "urdu-script",
+                    "code": "programming-code",
+                }
+                declared_language = locale_map.get(item.get("locale"))
+            language = _language_family(item["text"], category, declared_language)
+            language_counts[language] += 1
+
+    return {
+        "raw_unique_split_counts_including_templates": raw_unique_counts,
+        "scale_eligible_unique_split_counts": eligible_unique_counts,
+        "cross_split_overlap_counts": cross_split_overlaps,
+        "language_counts": dict(sorted(language_counts.items())),
+    }
+
+
 def prepare_records(records: list[dict]) -> tuple[dict[str, list[dict]], dict]:
     splits = {"train": [], "validation": [], "test": []}
     seen: set[str] = set()
     report = {
-        "accepted": 0, "duplicates": 0, "rejected": 0, "secret_flagged": 0,
+        "accepted": 0, "duplicates": 0, "rejected": 0, "secret_flagged": 0, "pii_flagged": 0, "provenance_rejected": 0, "license_review_pending": 0,
         "split_counts": {}, "category_counts": {}, "category_split_counts": {},
         "license_counts": {}, "source_counts": {}, "language_counts": {},
         "language_split_counts": {}, "warnings": [],
@@ -83,6 +232,22 @@ def prepare_records(records: list[dict]) -> tuple[dict[str, list[dict]], dict]:
             report["secret_flagged"] += 1
             report["rejected"] += 1
             continue
+        if _contains_pii(text):
+            report["pii_flagged"] += 1
+            report["rejected"] += 1
+            continue
+        if not _has_complete_provenance(item, source.strip(), license_name.strip()):
+            report["provenance_rejected"] += 1
+            if source.strip() not in PROJECT_AUTHORED_SOURCES:
+                names = [value.strip() for value in source.split("|") if value.strip()]
+                registry_pending = any(
+                    LICENSE_REGISTRY.get(name, {}).get("review_status") != "approved"
+                    for name in names
+                )
+                if item.get("license_review_status") != "approved" or registry_pending:
+                    report["license_review_pending"] += 1
+            report["rejected"] += 1
+            continue
 
         digest = hashlib.sha256(_normalize(text).encode("utf-8")).hexdigest()
         if digest in seen:
@@ -98,8 +263,10 @@ def prepare_records(records: list[dict]) -> tuple[dict[str, list[dict]], dict]:
             "text": text.strip(), "source": clean_source, "license": clean_license,
             "content_sha256": digest, "category": category, "language": language,
         }
-        # Preserve the provenance needed for CC BY attribution and data audits.
-        for metadata_field in ("source_url", "attribution", "original_record_sha256", "prompt", "expected_answer", "locale"):
+        # Preserve provenance and the explicit exclusion of generated templates from corpus-scale counts.
+        if item.get("scale_eligible") is False:
+            prepared_record["scale_eligible"] = False
+        for metadata_field in ("source_url", "license_evidence_url", "license_review_status", "attribution", "original_record_sha256", "source_record_id", "source_revision", "prompt", "expected_answer", "locale"):
             metadata_value = item.get(metadata_field)
             if isinstance(metadata_value, str) and metadata_value.strip():
                 prepared_record[metadata_field] = metadata_value.strip()[:5000]
@@ -142,7 +309,13 @@ def prepare_records(records: list[dict]) -> tuple[dict[str, list[dict]], dict]:
         report["warnings"].append("At least one split is empty; add more unique records before training/evaluation.")
     if report["rejected"]:
         report["warnings"].append("Rejected records require review before training.")
-    report["policy_note"] = "Source and licence metadata are user-supplied and are not independent proof of licence or ownership."
+    if report["provenance_rejected"]:
+        report["warnings"].append("External records without HTTPS source/evidence URLs, creator attribution, and explicit human licence approval were rejected.")
+    if report["license_review_pending"]:
+        report["warnings"].append("External licence review is pending; these records are blocked from training.")
+    if report["pii_flagged"]:
+        report["warnings"].append("Records containing email-like or phone-like personal data were rejected.")
+    report["policy_note"] = "External records are checked against the repository-controlled licence registry; a human reviewer must approve each source there. Metadata alone never certifies legal permission."
     report["quality_note"] = "Review per-category split coverage and provenance; tiny corpora may not populate every split."
     return splits, report
 
