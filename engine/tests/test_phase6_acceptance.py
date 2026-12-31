@@ -24,6 +24,27 @@ def test_substantive_lines_excludes_blank_comment_and_delimiter_only_lines():
     assert substantive_lines(source) == ["def add(a, b):", "return a + b"]
 
 
+def test_substantive_lines_rejects_noop_and_constant_filler():
+    source = (
+        "def a():\\n    pass\\n"
+        "def b():\\n    ...\\n"
+        "def c():\\n    return None\\n"
+        "placeholder_1 = 1\\n"
+        "def useful(value):\\n    return value + 1\\n"
+    )
+    assert substantive_lines(source) == [
+        "def a():", "def b():", "def c():", "def useful(value):", "return value + 1"
+    ]
+
+
+def test_line_signature_detects_renamed_repeated_filler():
+    signatures = {
+        acceptance._line_signature("return alpha + beta"),
+        acceptance._line_signature("return left + right"),
+    }
+    assert len(signatures) == 1
+
+
 def test_python_syntax_validation_reports_invalid_source():
     assert validate_python_source("def add(a, b):\n    return a + b\n", "ok.py") == []
     errors = validate_python_source("def add(:\n    pass\n", "bad.py")
