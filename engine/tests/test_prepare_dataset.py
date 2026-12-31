@@ -4,8 +4,8 @@ from own_model.prepare_dataset import evaluate_quality_gate, prepare_file, prepa
 
 
 def test_prepare_records_deduplicates_and_uses_disjoint_stable_splits():
-    records = [{"text": f"Category: python\nLesson: sample {i}", "source": "Original classroom examples", "license": "CC0"} for i in range(300)]
-    records += [{"text": "Category: python\nLesson: sample 1", "source": "Original classroom examples", "license": "CC0"}]
+    records = [{"text": f"Category: python\nLesson: sample {i}", "source": "MY OWN project-authored test curriculum", "license": "CC0-1.0"} for i in range(300)]
+    records += [{"text": "Category: python\nLesson: sample 1", "source": "MY OWN project-authored test curriculum", "license": "CC0-1.0"}]
     first, report = prepare_records(records)
     second, second_report = prepare_records(records)
     assert report["accepted"] == 300
@@ -17,14 +17,14 @@ def test_prepare_records_deduplicates_and_uses_disjoint_stable_splits():
     assert all(report["split_counts"][name] > 0 for name in ("train", "validation", "test"))
     assert report["category_counts"] == {"python": 300}
     assert sum(report["category_split_counts"]["python"].values()) == 300
-    assert report["license_counts"] == {"CC0": 300}
+    assert report["license_counts"] == {"CC0-1.0": 300}
 
 
 def test_prepare_records_rejects_missing_provenance_and_secret_like_text():
     splits, report = prepare_records([
         {"text": "no provenance", "source": "", "license": "MIT"},
         {"text": "token = 'ghp_abcdefghijklmnopqrstuvwxyz123456'", "source": "test", "license": "MIT"},
-        {"text": "valid safe text", "source": "authored test", "license": "CC0"},
+        {"text": "valid safe text", "source": "MY OWN project-authored test curriculum", "license": "CC0-1.0"},
     ])
     assert report["rejected"] == 2
     assert report["secret_flagged"] == 1
@@ -32,9 +32,39 @@ def test_prepare_records_rejects_missing_provenance_and_secret_like_text():
     assert "Rejected records require review before training." in report["warnings"]
 
 
+def test_prepare_records_requires_external_evidence_and_rejects_pii():
+    splits, report = prepare_records([
+        {
+            "text": "external dataset sample",
+            "source": "External Dataset",
+            "license": "CC-BY-4.0",
+            "source_url": "https://example.org/dataset",
+            "attribution": "Dataset authors",
+        },
+        {
+            "text": "Contact jane@example.org for details",
+            "source": "MY OWN project-authored test curriculum",
+            "license": "CC0-1.0",
+        },
+        {
+            "text": "verified external example",
+            "source": "External Dataset",
+            "license": "CC-BY-4.0",
+            "source_url": "https://example.org/dataset",
+            "license_evidence_url": "https://example.org/licence",
+            "attribution": "Dataset authors",
+        },
+    ])
+    assert report["provenance_rejected"] == 1
+    assert report["pii_flagged"] == 1
+    assert report["accepted"] == 1
+    accepted = next(row for rows in splits.values() for row in rows)
+    assert accepted["license_evidence_url"] == "https://example.org/licence"
+
+
 def test_prepare_file_writes_splits_and_auditable_report(tmp_path):
     source = tmp_path / "input.jsonl"
-    source.write_text("".join(json.dumps({"text": f"Category: javascript\ncode example {i}", "source": "authored", "license": "CC0"}) + "\n" for i in range(300)), encoding="utf-8")
+    source.write_text("".join(json.dumps({"text": f"Category: javascript\ncode example {i}", "source": "MY OWN project-authored test curriculum", "license": "CC0-1.0"}) + "\n" for i in range(300)), encoding="utf-8")
     report = prepare_file(source, tmp_path / "out")
     assert report["accepted"] == 300
     assert report["input_records"] == 300
@@ -50,9 +80,9 @@ def test_prepare_file_writes_splits_and_auditable_report(tmp_path):
 
 def test_prepare_records_reports_language_balance_and_corpus_scale():
     records = [
-        {"text": "یہ ایک اردو سبق ہے۔", "source": "author", "license": "CC0"},
-        {"text": "Mujhe Python sikhao, yeh asaan hai.", "source": "author", "license": "CC0"},
-        {"text": "Category: python\\nprint('hello')", "source": "author", "license": "CC0"},
+        {"text": "یہ ایک اردو سبق ہے۔", "source": "MY OWN project-authored test curriculum", "license": "CC0-1.0"},
+        {"text": "Mujhe Python sikhao, yeh asaan hai.", "source": "MY OWN project-authored test curriculum", "license": "CC0-1.0"},
+        {"text": "Category: python\\nprint('hello')", "source": "MY OWN project-authored test curriculum", "license": "CC0-1.0"},
     ]
     _, report = prepare_records(records)
     assert report["language_counts"]["urdu-script"] == 1
@@ -64,7 +94,7 @@ def test_prepare_records_reports_language_balance_and_corpus_scale():
 
 def test_dataset_quality_gate_enforces_minimum_records_and_language_coverage():
     records = [
-        {"text": f"Category: python\\nprint('example {i}')", "source": "author", "license": "CC0"}
+        {"text": f"Category: python\\nprint('example {i}')", "source": "MY OWN project-authored test curriculum", "license": "CC0-1.0"}
         for i in range(300)
     ]
     _, report = prepare_records(records)
