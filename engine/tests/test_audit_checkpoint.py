@@ -114,6 +114,25 @@ def test_checkpoint_audit_rejects_non_object_manifest_without_crashing(tmp_path)
     assert any("JSON objects" in error for error in report["errors"])
 
 
+def test_checkpoint_audit_rejects_boolean_layer_count_and_dropout(tmp_path):
+    bundle = _write_bundle(tmp_path / "boolean-layer", include_lineage=False)
+    manifest_path = bundle / "model-manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["model_config"]["layers"] = True
+    manifest["model_config"]["dropout"] = False
+    checkpoint_path = bundle / "checkpoint.pt"
+    checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
+    checkpoint["config"]["layers"] = True
+    checkpoint["config"]["dropout"] = False
+    torch.save(checkpoint, checkpoint_path)
+    manifest["checkpoint"]["sha256"] = hashlib.sha256(checkpoint_path.read_bytes()).hexdigest()
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    report = audit_model_dir(bundle)
+    assert report["status"] == "failed"
+    assert report["checks"]["architecture_dimensions_valid"] is False
+    assert report["checks"]["dropout_config_valid"] is False
+
+
 def test_checkpoint_audit_rejects_boolean_architecture_dimensions(tmp_path):
     bundle = _write_bundle(tmp_path / "boolean-dim", include_lineage=False)
     manifest_path = bundle / "model-manifest.json"
