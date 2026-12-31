@@ -193,3 +193,16 @@ def test_external_review_requires_timezone_aware_human_timestamp(monkeypatch):
     approved_entry["reviewed_at"] = "not-a-timestamp"
     assert not dataset._has_complete_provenance(record, "Timestamp Test Dataset", "CC-BY-4.0")
 
+def test_prepare_records_preserves_synthetic_scale_ineligibility():
+    source = "MY OWN VIP AI Code Studio original Phase 6 coding curriculum"
+    license_name = "Project-original synthetic educational examples; authorized for this repository"
+    splits, report = prepare_records([{
+        "text": "Category: phase6-multi-file\\nCreate a generated template example.",
+        "source": source,
+        "license": license_name,
+        "scale_eligible": False,
+    }])
+    assert report["accepted"] == 1
+    accepted = next(row for rows in splits.values() for row in rows)
+    assert accepted["scale_eligible"] is False
+
