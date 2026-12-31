@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import re
 from pathlib import Path
 from typing import Any
@@ -327,14 +328,16 @@ def audit_model_dir(model_dir: Path, *, require_training_lineage: bool = False) 
 
     vocab = config.get("vocab_size")
     width = config.get("width")
+    layers = config.get("layers")
     heads = config.get("heads")
     kv_heads = config.get("kv_heads", heads)
     context = config.get("context_length")
+    dropout = config.get("dropout", 0.0)
     architecture = config.get("architecture")
     dimensions_valid = (
         all(
             isinstance(value, int) and not isinstance(value, bool) and value > 0
-            for value in (vocab, width, heads, kv_heads, context)
+            for value in (vocab, width, layers, heads, kv_heads, context)
         )
         and width % heads == 0
         and heads % kv_heads == 0
@@ -342,6 +345,13 @@ def audit_model_dir(model_dir: Path, *, require_training_lineage: bool = False) 
     checks["architecture_dimensions_valid"] = dimensions_valid
     if not dimensions_valid:
         errors.append("Model dimensions are invalid or attention head divisibility constraints fail.")
+    dropout_valid = (
+        isinstance(dropout, (int, float)) and not isinstance(dropout, bool)
+        and math.isfinite(float(dropout)) and 0.0 <= float(dropout) < 1.0
+    )
+    checks["dropout_config_valid"] = dropout_valid
+    if not dropout_valid:
+        errors.append("Model dropout must be a finite numeric value in [0, 1).")
 
     embedding = state.get("token_embedding.weight")
     checks["embedding_shape_matches_config"] = (
