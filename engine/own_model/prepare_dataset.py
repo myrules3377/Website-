@@ -182,7 +182,15 @@ def audit_scale_eligible_splits(split_records: dict[str, list[dict]]) -> dict:
 
         for item in eligible_by_digest.values():
             category = str(item.get("category") or _category(item["text"]))
-            language = _language_family(item["text"], category, item.get("language"))
+            declared_language = item.get("language")
+            if not isinstance(declared_language, str) or not declared_language.strip():
+                locale_map = {
+                    "roman-ur": "roman-urdu",
+                    "ur": "urdu-script",
+                    "code": "programming-code",
+                }
+                declared_language = locale_map.get(item.get("locale"))
+            language = _language_family(item["text"], category, declared_language)
             language_counts[language] += 1
 
     return {
