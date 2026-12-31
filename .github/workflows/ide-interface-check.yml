@@ -12,7 +12,6 @@ on:
     paths:
       - "src/**"
       - "package.json"
-      - "package-lock.json"
       - "index.html"
       - ".github/workflows/ide-interface-check.yml"
   workflow_dispatch:
