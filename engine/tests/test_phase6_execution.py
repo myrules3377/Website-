@@ -23,6 +23,7 @@ class Phase6ExecutionTests(unittest.TestCase):
         script = (
             "import sys; "
             "sys.stdout.write('x' * 200000); "
+            "sys.stdout.write('FAILED (failures=1)'); "
             "sys.stderr.write('y' * 200000)"
         )
         result = run_bounded_subprocess(
@@ -36,6 +37,7 @@ class Phase6ExecutionTests(unittest.TestCase):
         self.assertEqual(len(result["stderr"].encode("utf-8")), 2048)
         self.assertTrue(result["output_truncated"]["stdout"])
         self.assertTrue(result["output_truncated"]["stderr"])
+        self.assertIn("FAILED (failures=1)", result["stdout"])
 
     def test_docker_cidfile_is_unique_and_cleanup_force_removes_container(self):
         cidfile = create_docker_cidfile()
