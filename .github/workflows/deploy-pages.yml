@@ -1,19 +1,7 @@
-name: Deploy Studio website
+name: Deploy Studio website after Phase 6 acceptance
 on:
-  push:
-    branches: [main]
-    paths-ignore:
-      - "engine/own_model/curriculum/**"
-      - "engine/own_model/benchmarks/coding_5.jsonl"
-      - "engine/own_model/coding_curriculum.py"
-      - "engine/tests/test_coding_curriculum.py"
-      - "engine/own_model/train.py"
-      - "engine/own_model/prepare_dataset.py"
-      - "engine/own_model/benchmark.py"
-      - ".github/workflows/curriculum-training.yml"
-      - ".github/workflows/deploy-pages.yml"
   workflow_run:
-    workflows: ["Curriculum Model Training Experiment"]
+    workflows: ["Studio CI + Phase 6 Verification"]
     types: [completed]
     branches: [main]
   workflow_dispatch:
@@ -24,105 +12,74 @@ permissions:
   id-token: write
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   build:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
-      - name: Checkout the exact source commit used for training
+      - name: Checkout the exact source commit verified by Phase 6 CI
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
-      - name: Setup Node
-        uses: actions/setup-node@v4
+          ref: \${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+      - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Setup Python for own-model package export
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Install CPU PyTorch for verified own-model export
-        run: python -m pip install "torch==2.2.2+cpu" --extra-index-url https://download.pytorch.org/whl/cpu
-      - name: Download the successful curriculum-training artifact
+      - name: Download the exact model package selected by mandatory Phase 6 CI
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "${{ github.event_name }}" == "workflow_run" ]]; then
-            run_id="${{ github.event.workflow_run.id }}"
+          if [[ "\${{ github.event_name }}" == "workflow_run" ]]; then
+            run_id="\${{ github.event.workflow_run.id }}"
           else
-            run_id="$(gh run list --workflow curriculum-training.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
+            run_id="$(gh run list --workflow ci.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
           fi
           test -n "$run_id"
-          echo "Using successful curriculum training run: $run_id"
-          gh run download "$run_id" --name multilingual-curriculum-training-experiment --dir /tmp/trained-models
-      - name: Select best checkpoint from the single model lineage and export built-in browser model
-        working-directory: engine
-        shell: bash
+          echo "Using successful Phase 6 CI run: $run_id"
+          gh run download "$run_id" --name phase6-single-owned-model --dir /tmp/phase6-model
+          test -s /tmp/phase6-model/browser-model-package/own-model-phase6.zip
+      - name: Bundle verified own-model for offline browser inference
         run: |
           set -euo pipefail
-          selected_model_dir="$(python - <<'PY'
-          import json
-          from pathlib import Path
-          candidates = []
-          for manifest_path in sorted(Path('/tmp/trained-models').rglob('model-manifest.json')):
-              model_dir = manifest_path.parent
-              benchmark_path = model_dir / 'benchmark.json'
-              if not benchmark_path.is_file():
-                  continue
-              benchmark = json.loads(benchmark_path.read_text(encoding='utf-8'))
-              assert benchmark.get('task_count') == 5 and benchmark.get('passed') == 5, (
-                  f'{model_dir.name} did not pass all five held-out coding tasks'
-              )
-              manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
-              loss = manifest.get('validation', {}).get('average_completion_cross_entropy')
-              assert isinstance(loss, (int, float)), f'{model_dir.name} has no completion validation loss'
-              candidates.append((float(loss), str(model_dir)))
-          assert len(candidates) == 2, f'Expected two snapshots from one model lineage; found {len(candidates)}'
-          by_name = {Path(folder).name: json.loads((Path(folder) / 'model-manifest.json').read_text(encoding='utf-8')) for _, folder in candidates}
-          first = by_name.get('curriculum-model-pass-1')
-          second = by_name.get('curriculum-model-pass-2')
-          assert first and second, 'Expected checkpoint 1 and checkpoint 2 from the single model run'
-          first_training = first.get('training', {})
-          first_hash = first.get('checkpoint', {}).get('sha256')
-          first_steps = first_training.get('total_steps')
-          second_training = second.get('training', {})
-          assert first_training.get('resumed_from_checkpoint_sha256') is None, 'Checkpoint 1 must be the root of the single model lineage'
-          assert second_training.get('resumed_from_checkpoint_sha256') == first_hash, 'Checkpoint 2 is not a continuation of checkpoint 1'
-          assert second_training.get('resumed_from_step') == first_steps, 'Checkpoint 2 resumed from an unexpected optimizer step'
-          assert second_training.get('total_steps', 0) > first_steps, 'Checkpoint 2 does not advance the same model training trajectory'
-          assert second.get('training_data', {}).get('sha256') == first.get('training_data', {}).get('sha256'), 'Training data changed between model snapshots'
-          assert second.get('validation_data', {}).get('sha256') == first.get('validation_data', {}).get('sha256'), 'Validation data changed between model snapshots'
-          assert second.get('tokenizer_sha256') == first.get('tokenizer_sha256'), 'Tokenizer changed between model snapshots'
-          assert second.get('model_config') == first.get('model_config'), 'Model architecture changed between snapshots'
-          print(min(candidates)[1])
-          PY
-          )"
-          mkdir -p ../public/models
-          python -m own_model.export_browser --model-dir "$selected_model_dir" --output ../public/models/own-model.zip
+          mkdir -p public/models
+          cp /tmp/phase6-model/browser-model-package/own-model-phase6.zip public/models/own-model.zip
           python - <<'PY'
-          import json, zipfile
+          import hashlib, json, zipfile
           from pathlib import Path
-          package = Path('../public/models/own-model.zip')
-          assert package.is_file() and package.stat().st_size > 0
+          package = Path("public/models/own-model.zip")
           with zipfile.ZipFile(package) as archive:
-              names = set(archive.namelist())
-              assert {'model-manifest.json', 'weights.bin'} <= names
-              manifest = json.loads(archive.read('model-manifest.json'))
-              assert manifest.get('format') == 'my-own-vip-browser-model'
-              assert manifest.get('weights_bytes', 0) > 0
-              print('BUILT_IN_MODEL_PACKAGE_VERIFIED', manifest['architecture'], manifest['parameter_count_unique'])
+              manifest = json.loads(archive.read("model-manifest.json"))
+              weights = archive.read(manifest["weights_file"])
+          assert hashlib.sha256(weights).hexdigest() == manifest["weights_sha256"]
+          print("VERIFIED_OFFLINE_MODEL", manifest["architecture"], manifest["parameter_count_unique"])
           PY
-      - name: Install dependencies
+      - name: Install frontend dependencies
         run: npm install
-      - name: Verify frontend
+      - name: Verify frontend and bundled-model runtime
         run: |
           npm run typecheck
           npm test
-      - name: Build website
+      - name: Build website with selected model package
         run: npm run build
+      - name: Verify built Pages artifact includes model package
+        run: |
+          python - <<'PY'
+          import hashlib, json, zipfile
+          from pathlib import Path
+          package = Path("dist/models/own-model.zip")
+          assert package.is_file() and package.stat().st_size > 0
+          with zipfile.ZipFile(package) as archive:
+              manifest = json.loads(archive.read("model-manifest.json"))
+              weights = archive.read(manifest["weights_file"])
+          assert hashlib.sha256(weights).hexdigest() == manifest["weights_sha256"]
+          print("PAGES_OFFLINE_MODEL_PACKAGE=PASS")
+          PY
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
       - name: Upload Pages artifact
@@ -132,10 +89,10 @@ jobs:
   deploy:
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: \${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     needs: build
     steps:
-      - name: Deploy to GitHub Pages
+      - name: Deploy Pages only after Phase 6 CI passes
         id: deployment
         uses: actions/deploy-pages@v4
