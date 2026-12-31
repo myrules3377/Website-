@@ -52,7 +52,7 @@ def test_merge_report_reflects_approved_status_only_when_all_records_are_approve
     source = tmp_path / "approved.jsonl"
     record = _record("review", "hash-approved", "positive", "UCI 458")
     record["license_review_status"] = "approved"
-    source.write_text(json.dumps(record) + "\\n", encoding="utf-8")
+    source.write_text(json.dumps(record) + "\n", encoding="utf-8")
 
     report = merge_files([source], tmp_path / "approved-merged.jsonl")
     assert report["license_review_status"] == "approved"
