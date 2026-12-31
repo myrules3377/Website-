@@ -19,7 +19,7 @@ from typing import Any
 
 from .audit_checkpoint import audit_model_dir
 from .inference import generate_text, load_owned_model
-from .phase6_execution import PYTHON_SANDBOX_IMAGE, execute_long_code_sandbox, run_bounded_subprocess, validate_python_dependencies
+from .phase6_execution import PYTHON_SANDBOX_IMAGE, cleanup_docker_container, create_docker_cidfile, execute_long_code_sandbox, run_bounded_subprocess, validate_python_dependencies
 
 
 def sha256(data: bytes) -> str:
@@ -169,8 +169,9 @@ class GeneratedProjectContract(unittest.TestCase):
 """
         (root / "test_contract.py").write_text(contract_tests, encoding="utf-8")
         root.chmod(0o755)  # Allow the unprivileged container UID to traverse the read-only bind mount.
+        cidfile = create_docker_cidfile()
         command = [
-            "docker", "run", "--rm",
+            "docker", "run", "--rm", "--cidfile", str(cidfile),
             "--network", "none",
             "--read-only",
             "--user", "65534:65534",
@@ -198,6 +199,8 @@ class GeneratedProjectContract(unittest.TestCase):
             }
         except (OSError, subprocess.TimeoutExpired) as exc:
             return {"status": "failed", "error": f"{type(exc).__name__}: {exc}", "command": command}
+        finally:
+            cleanup_docker_container(cidfile)
 
 
 def multi_file_test(model, tokenizer) -> dict[str, Any]:
