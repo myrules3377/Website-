@@ -78,6 +78,11 @@ jobs:
           print("single-model-metadata=PASS", "training_steps=", steps, "validation_loss=", loss)
           PY
           python -m own_model.audit_checkpoint --model-dir /tmp/phase6-selected-model
+      - name: Validate Phase 6 real-checkpoint evaluator syntax and CLI
+        working-directory: engine
+        run: |
+          python -m py_compile own_model/phase6_acceptance.py
+          python -m own_model.phase6_acceptance --help
       - name: Backend verification pass 1 — complete pytest suite
         working-directory: engine
         run: PYTHONPATH=. pytest -q tests
