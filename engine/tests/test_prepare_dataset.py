@@ -52,10 +52,12 @@ def test_prepare_records_requires_external_evidence_and_rejects_pii():
             "license": "CC-BY-4.0",
             "source_url": "https://example.org/dataset",
             "license_evidence_url": "https://example.org/licence",
+            "license_review_status": "approved",
             "attribution": "Dataset authors",
         },
     ])
-    assert report["provenance_rejected"] == 1
+    assert report["provenance_rejected"] == 2
+    assert report["license_review_pending"] == 1
     assert report["pii_flagged"] == 1
     assert report["accepted"] == 1
     accepted = next(row for rows in splits.values() for row in rows)
