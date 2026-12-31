@@ -70,7 +70,7 @@ import generated_long_code as target
 
 class RequiredDeveloperToolkitContracts(unittest.TestCase):
     def test_normalize_whitespace(self):
-        self.assertEqual(target.normalize_whitespace("  alpha\\t beta\\n gamma  "), "alpha beta gamma")
+        self.assertEqual(target.normalize_whitespace("  alpha\t beta\n gamma  "), "alpha beta gamma")
         self.assertEqual(target.normalize_whitespace(""), "")
     def test_slugify(self):
         self.assertEqual(target.slugify("Hello, World!"), "hello-world")
@@ -86,7 +86,7 @@ class RequiredDeveloperToolkitContracts(unittest.TestCase):
         self.assertEqual(target.deep_merge_dicts({"a": {"x": 1, "y": 2}}, {"a": {"y": 9, "z": 3}}), {"a": {"x": 1, "y": 9, "z": 3}})
         self.assertEqual(target.deep_merge_dicts({"a": 1}, {"a": 2}), {"a": 2})
     def test_parse_key_value_lines(self):
-        self.assertEqual(target.parse_key_value_lines("# comment\\na = one\\nb=two=three\\n\\na=last"), {"a": "last", "b": "two=three"})
+        self.assertEqual(target.parse_key_value_lines("# comment\na = one\nb=two=three\n\na=last"), {"a": "last", "b": "two=three"})
     def test_is_palindrome(self):
         self.assertTrue(target.is_palindrome("A man, a plan, a canal: Panama!"))
         self.assertFalse(target.is_palindrome("developer toolkit"))
