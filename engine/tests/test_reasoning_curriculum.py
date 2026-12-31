@@ -21,7 +21,7 @@ def test_reasoning_corpus_is_deterministic_balanced_and_has_disjoint_splits(tmp_
     assert hashes[0].isdisjoint(hashes[1])
     assert hashes[0].isdisjoint(hashes[2])
     assert hashes[1].isdisjoint(hashes[2])
-    assert all(row["source"] and row["license"] == "CC0-1.0" for row in train + validation + test)
+    assert all(row["source"] and row["license"] == "Project-original synthetic educational examples; authorized for this repository" for row in train + validation + test)
     assert {row["category"] for row in train + validation + test} == {
         "multi-step-arithmetic-en", "multi-step-arithmetic-roman-urdu",
         "multi-step-arithmetic-urdu", "transitive-deduction",
