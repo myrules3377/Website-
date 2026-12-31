@@ -8,7 +8,7 @@ const hasSelectedModelPackage = existsSync(modelPackagePath);
 describe.skipIf(!hasSelectedModelPackage)("actual selected offline browser model package", () => {
   it("loads the selected model and generates tokens without a network API", async () => {
     const bytes = new Uint8Array(readFileSync(modelPackagePath));
-    const blob = new Blob([bytes]) as Blob & { name: string };
+    const blob = new Blob([bytes as unknown as BlobPart]) as Blob & { name: string };
     Object.defineProperty(blob, "name", { value: "own-model.zip" });
 
     const model = await loadBrowserModel(blob);
