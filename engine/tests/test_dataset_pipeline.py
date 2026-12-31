@@ -3,8 +3,8 @@ from own_model.prepare_dataset import prepare_records
 
 def test_prepare_dataset_requires_provenance_and_deduplicates():
     records = [
-        {"text": "print('Hello')", "source": "created by me", "license": "LicenseRef-UserCreated"},
-        {"text": "  PRINT('hello')  ", "source": "duplicate", "license": "MIT"},
+        {"text": "print('Hello')", "source": "MY OWN project-authored dataset test", "license": "CC0-1.0"},
+        {"text": "  PRINT('hello')  ", "source": "MY OWN project-authored dataset test", "license": "CC0-1.0"},
         {"text": "missing provenance"},
     ]
     splits, report = prepare_records(records)
