@@ -56,6 +56,21 @@ def _validation_loss(manifest: dict[str, Any]) -> float:
     return float(value)
 
 
+def _create_output_directory(output_dir: Path, artifact_root: Path) -> Path:
+    """Create a fresh output directory without deleting or overwriting existing data."""
+    if output_dir.is_symlink():
+        raise ValueError("Output directory cannot be a symlink.")
+    output = output_dir.resolve()
+    if output == artifact_root or artifact_root in output.parents:
+        raise ValueError("Output directory must be outside the source artifact tree.")
+    if output.exists():
+        raise FileExistsError(
+            f"Output path already exists; refusing to delete or overwrite it: {output}"
+        )
+    output.mkdir(parents=True, exist_ok=False)
+    return output
+
+
 def select_checkpoint(artifact_root: Path, output_dir: Path, report_path: Path) -> dict[str, Any]:
     root = artifact_root.resolve(strict=True)
     if not root.is_dir() or artifact_root.is_symlink():
@@ -112,16 +127,7 @@ def select_checkpoint(artifact_root: Path, output_dir: Path, report_path: Path) 
         )
     candidates.sort(key=lambda item: (item["validation_loss"], -item["training_steps"], item["checkpoint_sha256"]))
     selected = candidates[0]
-    if output_dir.is_symlink():
-        raise ValueError("Output directory cannot be a symlink.")
-    output = output_dir.resolve()
-    if output == root or root in output.parents:
-        raise ValueError("Output directory must be outside the source artifact tree.")
-    if output.exists():
-        raise FileExistsError(
-            f"Output path already exists; refusing to delete or overwrite it: {output}"
-        )
-    output.mkdir(parents=True, exist_ok=False)
+    output = _create_output_directory(output_dir, root)
     for name in BUNDLE_FILES:
         source = selected["model_dir"] / name
         if source.is_symlink() or not source.is_file():
