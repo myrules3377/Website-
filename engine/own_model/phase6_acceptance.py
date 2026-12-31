@@ -52,7 +52,7 @@ def parse_json_object(text: str) -> dict[str, Any]:
 
 
 def inject_add_defect(source: str) -> str:
-    """Inject a deterministic semantic defect into the generated add(a, b) function."""
+    """Inject a deterministic semantic defect into every return path of add(a, b)."""
     tree = ast.parse(source)
     function = next(
         (node for node in tree.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == "add"),
@@ -63,16 +63,28 @@ def inject_add_defect(source: str) -> str:
     argument_names = [item.arg for item in function.args.args]
     if argument_names[:2] != ["a", "b"]:
         raise ValueError("add must accept parameters a and b")
-    return_node = next((node for node in ast.walk(function) if isinstance(node, ast.Return)), None)
-    if return_node is None:
-        raise ValueError("add must contain a return statement for controlled defect injection")
-    lines = source.splitlines()
-    start = return_node.lineno - 1
-    end = (return_node.end_lineno or return_node.lineno)
-    indent = re.match(r"^\s*", lines[start]).group(0)
-    lines[start:end] = [indent + "return a - b"]
-    return "\n".join(lines) + ("\n" if source.endswith("\n") else "")
 
+    returns = []
+    def collect_returns(node):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+            return
+        if isinstance(node, ast.Return):
+            returns.append(node)
+        for child in ast.iter_child_nodes(node):
+            collect_returns(child)
+
+    for statement in function.body:
+        collect_returns(statement)
+    if not returns:
+        raise ValueError("add must contain a return statement for controlled defect injection")
+
+    lines = source.splitlines()
+    for return_node in sorted(returns, key=lambda item: item.lineno, reverse=True):
+        start = return_node.lineno - 1
+        end = return_node.end_lineno or return_node.lineno
+        indent = re.match(r"^\s*", lines[start]).group(0)
+        lines[start:end] = [indent + "return a - b"]
+    return "\n".join(lines) + ("\n" if source.endswith("\n") else "")
 
 def validate_python_source(source: str, filename: str) -> list[str]:
     errors: list[str] = []
