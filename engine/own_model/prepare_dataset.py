@@ -67,6 +67,8 @@ def _has_complete_provenance(item: dict, source: str, license_name: str) -> bool
     expected_internal_license = PROJECT_AUTHORED_SOURCES.get(source)
     if expected_internal_license is not None:
         return license_name == expected_internal_license
+    if item.get("license_review_status") != "approved":
+        return False
     source_names = {value.strip() for value in source.split("|") if value.strip()}
     source_urls = {value.strip() for value in str(item.get("source_url", "")).split("|") if value.strip()}
     evidence_urls = {value.strip() for value in str(item.get("license_evidence_url", "")).split("|") if value.strip()}
@@ -162,7 +164,11 @@ def prepare_records(records: list[dict]) -> tuple[dict[str, list[dict]], dict]:
             report["provenance_rejected"] += 1
             if source.strip() not in PROJECT_AUTHORED_SOURCES:
                 names = [value.strip() for value in source.split("|") if value.strip()]
-                if any(LICENSE_REGISTRY.get(name, {}).get("review_status") != "approved" for name in names):
+                registry_pending = any(
+                    LICENSE_REGISTRY.get(name, {}).get("review_status") != "approved"
+                    for name in names
+                )
+                if item.get("license_review_status") != "approved" or registry_pending:
                     report["license_review_pending"] += 1
             report["rejected"] += 1
             continue
