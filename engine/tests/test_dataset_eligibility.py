@@ -19,6 +19,7 @@ class DatasetEligibilityGateTests(unittest.TestCase):
         self.output = self.root / "out"
         self.repo_names = [f"owner/repo-{i}" for i in range(120)]
         self.audit.write_text(json.dumps({
+            "dataset": "unit-test-fixture",
             "shards_expected": 1,
             "shards_downloaded_and_processed": 1,
             "malformed_records": 0,
