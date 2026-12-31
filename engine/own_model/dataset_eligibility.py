@@ -112,7 +112,15 @@ def _simhash(text: str) -> int:
 def _language(text: str, meta: dict) -> str:
     declared = meta.get("language")
     if isinstance(declared, str) and declared.strip():
-        return declared.strip().casefold()
+        value = declared.strip().casefold()
+        if value in {"urdu", "urdu-script", "ur"}:
+            return "urdu-script"
+        if value in {"roman-urdu", "roman urdu", "ur-latn"}:
+            return "roman-urdu"
+        if value in {"english", "english-or-other", "en", "other"}:
+            return "english-or-other"
+        if value in {"code", "programming-code", "programming"}:
+            return "programming-code"
     if any("\u0600" <= char <= "\u077f" for char in text):
         return "urdu-script"
     words = set(re.findall(r"[a-z]+", text.casefold()))
@@ -120,9 +128,38 @@ def _language(text: str, meta: dict) -> str:
              "kya", "nahi", "yeh", "agar", "kaise", "karo", "karna"}
     if len(words & hints) >= 2:
         return "roman-urdu"
-    if meta.get("repo_language"):
+    # Repository language describes the repository, not this individual file.
+    filename = str(meta.get("file_name", "")).casefold()
+    extension = Path(filename).suffix
+    code_extensions = {
+        ".py", ".pyi", ".js", ".jsx", ".ts", ".tsx", ".java", ".kt", ".kts",
+        ".c", ".h", ".cc", ".cpp", ".hpp", ".cs", ".go", ".rs", ".rb",
+        ".php", ".swift", ".m", ".mm", ".dart", ".lua", ".scala", ".sh",
+        ".bash", ".ps1", ".sql", ".html", ".css", ".scss", ".vue", ".svelte",
+        ".gradle", ".xml", ".json", ".yaml", ".yml", ".toml", ".make",
+    }
+    mime = str(meta.get("mime_type", "")).casefold()
+    if extension in code_extensions or mime.startswith(("text/x-", "application/x-")):
         return "programming-code"
     return "english-or-other"
+
+
+def _split_for_repo(repo: str) -> str:
+    """Keep every record from one repository in exactly one split."""
+    bucket = int(hashlib.sha256(repo.encode("utf-8")).hexdigest()[:8], 16) % 100
+    return "train" if bucket < 80 else "validation" if bucket < 90 else "test"
+
+
+def _has_licence_evidence(item: dict) -> bool:
+    digest = item.get("license_file_sha256")
+    url = item.get("html_url")
+    return (
+        item.get("license_file_saved") is True
+        and isinstance(digest, str)
+        and re.fullmatch(r"[0-9a-f]{64}", digest) is not None
+        and isinstance(url, str)
+        and url.startswith("https://")
+    )
 
 
 def run_gate(records_path: Path, licence_index_path: Path, audit_report_path: Path,
@@ -146,6 +183,8 @@ def run_gate(records_path: Path, licence_index_path: Path, audit_report_path: Pa
             licence_failures[str(item.get("status", "missing_status"))] += 1
         elif item.get("spdx_id") not in ALLOWED_SPDX:
             licence_failures["licence_not_allowlisted"] += 1
+        elif not _has_licence_evidence(item):
+            licence_failures["licence_file_evidence_missing_or_invalid"] += 1
         elif not _review_is_valid(item):
             licence_failures["human_review_missing_or_invalid"] += 1
 
@@ -184,6 +223,7 @@ def run_gate(records_path: Path, licence_index_path: Path, audit_report_path: Pa
             lic = licence_by_repo[repo]
             if (lic.get("status") != "LICENSE_FOUND"
                     or lic.get("spdx_id") not in ALLOWED_SPDX
+                    or not _has_licence_evidence(lic)
                     or not _review_is_valid(lic)):
                 counts["licence_rejected"] += 1
                 continue
@@ -207,8 +247,7 @@ def run_gate(records_path: Path, licence_index_path: Path, audit_report_path: Pa
             exact_seen.add(digest)
             language = _language(text, meta)
             language_counts[language] += 1
-            bucket = int(digest[:8], 16) % 100
-            split = "train" if bucket < 80 else "validation" if bucket < 90 else "test"
+            split = _split_for_repo(repo)
             clean = {
                 "text": text.strip(),
                 "source": f"GitHub repository {repo}",
@@ -253,7 +292,7 @@ def run_gate(records_path: Path, licence_index_path: Path, audit_report_path: Pa
                                            "exact_duplicates": counts["exact_duplicates"],
                                            "near_duplicates": counts["near_duplicates"]},
         "5_deterministic_splits": {"passed": split_integrity, "counts": dict(split_counts),
-                                   "method": "stable SHA-256 bucket 80/10/10"},
+                                   "method": "stable repository-grouped SHA-256 bucket 80/10/10"},
         "6_scale_and_language_coverage": {"passed": not scale_failures, "unique_eligible_records": total,
                                           "minimum_records": min_records,
                                           "language_counts": dict(language_counts),
