@@ -26,11 +26,11 @@ def test_substantive_lines_excludes_blank_comment_and_delimiter_only_lines():
 
 def test_substantive_lines_rejects_noop_and_constant_filler():
     source = (
-        "def a():\\n    pass\\n"
-        "def b():\\n    ...\\n"
-        "def c():\\n    return None\\n"
-        "placeholder_1 = 1\\n"
-        "def useful(value):\\n    return value + 1\\n"
+        "def a():\n    pass\n"
+        "def b():\n    ...\n"
+        "def c():\n    return None\n"
+        "placeholder_1 = 1\n"
+        "def useful(value):\n    return value + 1\n"
     )
     assert substantive_lines(source) == [
         "def a():", "def b():", "def c():", "def useful(value):", "return value + 1"
