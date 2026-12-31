@@ -356,6 +356,85 @@ def validate_long_code_contract_surface(source: str) -> list[str]:
     return errors
 
 
+MIN_LONG_CODE_TOP_LEVEL_DECLARATIONS = 32
+
+
+def validate_long_code_structure(source: str, *, minimum_declarations: int = MIN_LONG_CODE_TOP_LEVEL_DECLARATIONS) -> dict[str, Any]:
+    """Require a substantial set of distinct, implemented module-level declarations."""
+    try:
+        tree = ast.parse(source, filename="generated_long_code.py")
+    except SyntaxError as exc:
+        return {
+            "status": "failed",
+            "top_level_declaration_count": 0,
+            "declarations": [],
+            "errors": [f"Python syntax error at line {exc.lineno}: {exc.msg}"],
+        }
+    declarations = [
+        node for node in tree.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+    ]
+    names = [node.name for node in declarations]
+    duplicate_names = sorted({
+        name for name in names if names.count(name) > 1
+    })
+    errors = []
+    if len(declarations) < minimum_declarations:
+        errors.append(
+            f"module defines {len(declarations)} top-level functions/classes; "
+            f"at least {minimum_declarations} distinct declarations are required"
+        )
+    if duplicate_names:
+        errors.append("duplicate top-level declaration names: " + ", ".join(duplicate_names))
+    trivial_declarations = []
+    source_lines = source.splitlines()
+    for node in declarations:
+        body_statements = list(node.body)
+        if body_statements:
+            first = body_statements[0]
+            if (
+                isinstance(first, ast.Expr)
+                and isinstance(first.value, ast.Constant)
+                and isinstance(first.value.value, str)
+            ):
+                body_statements = body_statements[1:]
+        meaningful = []
+        for statement in body_statements:
+            if isinstance(statement, ast.Pass):
+                continue
+            if isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Constant) and statement.value.value is Ellipsis:
+                continue
+            if isinstance(statement, ast.Return) and (
+                statement.value is None
+                or (isinstance(statement.value, ast.Constant)
+                    and (statement.value.value is None or isinstance(statement.value.value, bool)))
+            ):
+                continue
+            if isinstance(statement, ast.Assign) and isinstance(statement.value, ast.Constant):
+                continue
+            if isinstance(statement, ast.Raise) and isinstance(statement.exc, ast.Name) and statement.exc.id == "NotImplementedError":
+                continue
+            meaningful.append(statement)
+        if not meaningful:
+            trivial_declarations.append(node.name)
+    if trivial_declarations:
+        errors.append(
+            "top-level declarations contain only no-op/placeholder bodies: "
+            + ", ".join(sorted(trivial_declarations))
+        )
+    return {
+        "status": "passed" if not errors else "failed",
+        "minimum_top_level_declarations": minimum_declarations,
+        "top_level_declaration_count": len(declarations),
+        "function_count": sum(isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) for node in declarations),
+        "class_count": sum(isinstance(node, ast.ClassDef) for node in declarations),
+        "duplicate_names": duplicate_names,
+        "trivial_declarations": sorted(trivial_declarations),
+        "declarations": names,
+        "errors": errors,
+    }
+
+
 def long_code_test(model, tokenizer, max_chunks: int) -> dict[str, Any]:
     report: dict[str, Any] = {
         "test": "long_code_generation_over_5000_substantive_lines",
@@ -367,6 +446,7 @@ def long_code_test(model, tokenizer, max_chunks: int) -> dict[str, Any]:
         "files": [],
         "errors": [],
         "dependency_validation": {"status": "not_run"},
+        "structure_validation": {"status": "not_run"},
         "execution_validation": {"status": "not_run"},
     }
     source_parts: list[str] = []
@@ -483,14 +563,33 @@ def long_code_test(model, tokenizer, max_chunks: int) -> dict[str, Any]:
         {"generated_long_code.py": joined} if joined else {}
     )
     report["dependency_validation"] = dependencies
+    structure_validation = (
+        validate_long_code_structure(joined)
+        if not syntax_errors else {
+            "status": "failed",
+            "errors": ["declaration structure cannot be checked until syntax is valid"],
+        }
+    )
+    report["structure_validation"] = structure_validation
     contract_surface_errors = validate_long_code_contract_surface(joined) if not syntax_errors else ["contract surface cannot be checked until syntax is valid"]
-    report["semantic_contracts"] = {"status": "pending" if not contract_surface_errors else "failed", "required_public_functions": list(REQUIRED_LONG_CODE_API), "independent_test_count": 9, "surface_errors": contract_surface_errors}
+    report["semantic_contracts"] = {
+        "status": "pending" if not contract_surface_errors and structure_validation.get("status") == "passed" else "failed",
+        "required_public_functions": list(REQUIRED_LONG_CODE_API),
+        "independent_test_count": 9,
+        "surface_errors": contract_surface_errors,
+        "structure_errors": structure_validation.get("errors", []),
+    }
     if contract_surface_errors:
         report["errors"].extend(contract_surface_errors)
+    if structure_validation.get("status") != "passed":
+        report["errors"].extend(structure_validation.get("errors", []))
     if dependencies.get("status") != "passed":
         report["errors"].extend(dependencies.get("errors", []))
 
-    if not syntax_errors and not contract_surface_errors and dependencies.get("status") == "passed" and len(lines) > 5000 and ratio <= 0.35:
+    if (not syntax_errors and not contract_surface_errors
+            and structure_validation.get("status") == "passed"
+            and dependencies.get("status") == "passed"
+            and len(lines) > 5000 and ratio <= 0.35):
         execution = execute_long_code_sandbox(joined, timeout_seconds=300)
         report["execution_validation"] = execution
         report["semantic_contracts"] = {"status": execution.get("status"), "independent_test_count": 9, "details": execution.get("stdout", "")[-6000:]}
@@ -510,6 +609,7 @@ def long_code_test(model, tokenizer, max_chunks: int) -> dict[str, Any]:
         and dependencies.get("status") == "passed"
         and report["execution_validation"].get("status") == "passed"
         and report["semantic_contracts"].get("status") == "passed"
+        and report["structure_validation"].get("status") == "passed"
         else "failed"
     )
     return report
