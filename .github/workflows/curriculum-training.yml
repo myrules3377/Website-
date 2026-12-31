@@ -35,8 +35,18 @@ jobs:
         run: |
           python - <<'PY'
           import json
+          from datetime import datetime
           from pathlib import Path
           registry = json.loads(Path("engine/own_model/license_registry.json").read_text(encoding="utf-8"))
+
+          def valid_review_timestamp(value):
+              if not isinstance(value, str) or not value.strip():
+                  return False
+              try:
+                  parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+              except ValueError:
+                  return False
+              return parsed.tzinfo is not None and parsed.utcoffset() is not None
           sources = registry.get("sources", {})
           failures = []
           checked = []
@@ -44,10 +54,9 @@ jobs:
               valid = (
                   isinstance(entry, dict)
                   and entry.get("review_status") == "approved"
-                  and all(
-                      isinstance(entry.get(field), str) and entry[field].strip()
-                      for field in ("reviewed_by", "reviewed_at", "review_notes")
-                  )
+                  and isinstance(entry.get("reviewed_by"), str) and bool(entry["reviewed_by"].strip())
+                  and valid_review_timestamp(entry.get("reviewed_at"))
+                  and isinstance(entry.get("review_notes"), str) and bool(entry["review_notes"].strip())
                   and isinstance(entry.get("license"), str) and bool(entry["license"].strip())
                   and isinstance(entry.get("source_url"), str) and entry["source_url"].startswith("https://")
                   and isinstance(entry.get("license_evidence_url"), str) and entry["license_evidence_url"].startswith("https://")
