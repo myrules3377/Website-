@@ -228,7 +228,11 @@ def long_code_test(model, tokenizer, max_chunks: int) -> dict[str, Any]:
             "Prior generated function-name suffix range is below; do not repeat it: "
             f"0 through {index * 256 + 255}.\n"
         )
-        result = completion(model, tokenizer, prompt, tokens=256)
+        try:
+            result = completion(model, tokenizer, prompt, tokens=256)
+        except Exception as exc:
+            report["errors"].append(f"model inference failed at chunk {index + 1}: {type(exc).__name__}: {exc}")
+            break
         source = result["text"].strip()
         report["chunks"].append({
             "index": index + 1,
