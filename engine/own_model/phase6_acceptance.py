@@ -87,8 +87,8 @@ def multi_file_test(model, tokenizer) -> dict[str, Any]:
         "Create a tiny Python calculator project with exactly two files: "
         "calculator.py and test_calculator.py. calculator.py must define add(a, b) "
         "and subtract(a, b). test_calculator.py must contain unittest tests for both. "
-        "Return ONLY JSON: {\\"files\\":[{\\"path\\":\\"calculator.py\\",\\"content\\":\\"...\\"},"
-        "{\\"path\\":\\"test_calculator.py\\",\\"content\\":\\"...\\"}]}. "
+        "Return ONLY JSON: {\"files\":[{\"path\":\"calculator.py\",\"content\":\"...\"},"
+        "{\"path\":\"test_calculator.py\",\"content\":\"...\"}]}. "
         "Escape newlines as JSON string escapes. No markdown."
     )
     try:
@@ -118,8 +118,8 @@ def multi_file_test(model, tokenizer) -> dict[str, Any]:
         broken = project["calculator.py"].replace("return a + b", "return a - b", 1)
         repair_prompt = (
             "Repair this two-file Python calculator project. The add function has a deliberate defect. "
-            "Return ONLY JSON with schema {\\"files\\":[{\\"path\\":\\"calculator.py\\",\\"content\\":\\"...\\"},"
-            "{\\"path\\":\\"test_calculator.py\\",\\"content\\":\\"...\\"}]}. "
+            "Return ONLY JSON with schema {\"files\":[{\"path\":\"calculator.py\",\"content\":\"...\"},"
+            "{\"path\":\"test_calculator.py\",\"content\":\"...\"}]}. "
             "Preserve the two filenames and ensure add returns the sum. "
             "Broken calculator.py:\n" + broken + "\nTest file:\n" + project["test_calculator.py"]
         )
