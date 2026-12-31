@@ -213,4 +213,3 @@ def test_checkpoint_audit_rejects_symlinked_model_directory(tmp_path):
     report = audit_model_dir(link)
     assert report["status"] == "failed"
     assert any("symbolic link" in error for error in report["errors"])
-\n
