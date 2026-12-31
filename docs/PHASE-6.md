@@ -40,6 +40,13 @@ Phase 5's five-task and four-task semantic acceptance gates must remain unchange
 - GitHub-hosted CI can validate the browser and CPU workflow, but cannot prove performance on the user's Android device.
 - GitHub Pages is static hosting. All inference must remain in the supported browser runtime.
 
+## Latest acceptance harness work
+
+- Added `engine/own_model/phase6_acceptance.py` to run both Phase 6 tasks against one integrity-audited, selected checkpoint. It records checkpoint identity, model token counts, timings, generated file hashes, substantive-line counts, duplicate-line ratio, syntax findings, and separate machine-readable reports.
+- The evaluator does not use mocked model outputs or deterministic fallback content. Its first version is deliberately not a passing acceptance gate: the multi-file path currently performs JSON/file/syntax and deliberate-defect repair checks, but does not execute generated tests in an isolated sandbox; the long-code path is capped at a configurable chunk count and does not yet verify dependencies or execute tests.
+- CI now checks evaluator Python syntax and CLI availability. This is evaluator tooling validation only, not either Phase 6 acceptance test.
+- **Remaining blockers:** provision and test a no-network, non-root, resource-limited execution sandbox; run the actual evaluator against the selected checkpoint; extend long-code generation until the real model reaches more than 5,000 substantive lines; then record actual pass/fail evidence. The current checkpoint's prior one-token smoke output remains a serious capability warning.
+
 ## Acceptance evidence required
 
 - One machine-readable checkpoint-selection report, one inference report, and machine-readable reports for each of the two Phase 6 tests.
