@@ -141,7 +141,7 @@ def test_prepare_records_reports_language_balance_and_corpus_scale():
     records = [
         {"text": "یہ ایک اردو سبق ہے۔", "source": "MY OWN VIP AI Code Studio original coding instruction examples, authored for this project", "license": "Project-original educational content; authorized for this repository"},
         {"text": "Mujhe Python sikhao, yeh asaan hai.", "source": "MY OWN VIP AI Code Studio original coding instruction examples, authored for this project", "license": "Project-original educational content; authorized for this repository"},
-        {"text": "Category: python\nprint('hello')", "source": "MY OWN VIP AI Code Studio original coding instruction examples, authored for this project", "license": "Project-original educational content; authorized for this repository"},
+        {"text": "Category: python\\nprint('hello')", "source": "MY OWN VIP AI Code Studio original coding instruction examples, authored for this project", "license": "Project-original educational content; authorized for this repository"},
     ]
     _, report = prepare_records(records)
     assert report["language_counts"]["urdu-script"] == 1
@@ -153,7 +153,7 @@ def test_prepare_records_reports_language_balance_and_corpus_scale():
 
 def test_dataset_quality_gate_enforces_minimum_records_and_language_coverage():
     records = [
-        {"text": f"Category: python\nprint('example {i}')", "source": "MY OWN VIP AI Code Studio original coding instruction examples, authored for this project", "license": "Project-original educational content; authorized for this repository"}
+        {"text": f"Category: python\\nprint('example {i}')", "source": "MY OWN VIP AI Code Studio original coding instruction examples, authored for this project", "license": "Project-original educational content; authorized for this repository"}
         for i in range(300)
     ]
     _, report = prepare_records(records)
