@@ -1,0 +1,173 @@
+name: Wave 2 Self-Healing and Data Gates
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "engine/own_model/wave2/**"
+      - ".github/workflows/wave2_self_heal.yml"
+      - "data/wave2/**"
+
+permissions:
+  contents: read
+concurrency:
+  group: wave2-self-heal-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static-and-unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install bounded dependencies with retry
+        run: |
+          for attempt in 1 2 3; do
+            python -m pip install --retries 5 --timeout 30 pytest && break
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            sleep $((attempt * 10))
+          done
+      - name: Compile and unit tests
+        env:
+          PYTHONPATH: engine
+        run: |
+          python -m compileall -q engine/own_model/wave2
+          python -m unittest own_model.wave2.test_wave2 -v
+          python -m unittest own_model.wave2.test_corpus_gate -v
+          python -m unittest own_model.wave2.test_collect_codesearchnet -v
+      - name: No stub markers
+        run: |
+          if grep -RInE 'TODO|FIXME|^[[:space:]]*pass([[:space:]]|$)|^[[:space:]]*\.\.\.[[:space:]]*$' engine/own_model/wave2 --include='*.py' --exclude='sandbox_eval.py'; then
+            echo "Stub/placeholder marker found"; exit 1
+          fi
+      - name: Root-cause tokenizer audit
+        env:
+          PYTHONPATH: engine
+        run: |
+          mkdir -p artifacts
+          python -m own_model.wave2.coding_root_cause --output artifacts/coding-root-cause.json
+      - name: Docker sandbox smoke test
+        run: |
+          docker version
+          printf '%s' '{"test_candidate.py":"import unittest\ndef add(a,b): return a+b\nclass TestCandidate(unittest.TestCase):\n def test_add(self): self.assertEqual(add(2,3),5)\n"}' > /tmp/candidate.json
+          python engine/own_model/wave2/sandbox_eval.py --files-json /tmp/candidate.json --output artifacts/sandbox.json
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wave2-diagnostics
+          path: artifacts/
+          if-no-files-found: ignore
+
+  corpus-hard-gates:
+    needs: bootstrap-corpus
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download verified candidate corpus
+        uses: actions/download-artifact@v4
+        with:
+          name: codesearchnet-mit-bootstrap-120k
+          path: data/wave2/bootstrap
+      - name: Verify candidate corpus integrity and record counts
+        run: |
+          python - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          root = Path("data/wave2/bootstrap")
+          report = json.loads((root / "collection-report.json").read_text())
+          expected = {"train": 100000, "validation": 10000, "test": 10000}
+          assert report["collected"] == expected, report
+          hashes = {}
+          for split, count in expected.items():
+              rows = [json.loads(line) for line in (root / f"{split}.jsonl").read_text().splitlines() if line.strip()]
+              assert len(rows) == count, f"{split}: {len(rows)} != {count}"
+              current = {row["content_sha256"] for row in rows}
+              assert len(current) == count, f"duplicate hashes in {split}"
+              language_counts = {lang: sum(row.get("language") == lang for row in rows) for lang in ("python", "go", "java", "ruby")}
+              per_language = count // 4
+              expected_languages = {lang: per_language for lang in ("python", "go", "java", "ruby")}
+              assert language_counts == expected_languages, f"{split} language balance mismatch: {language_counts}"
+              assert all(row["rights_review"]["status"] == "pending_manual_review" for row in rows)
+              hashes[split] = current
+          assert not hashes["train"] & hashes["validation"]
+          assert not hashes["train"] & hashes["test"]
+          assert not hashes["validation"] & hashes["test"]
+          print("CANDIDATE_CORPUS_OK: 100000 train + 10000 validation + 10000 test")
+          print("PRODUCTION_TRAINING_BLOCKED: human rights/privacy review is still pending")
+          PY
+      - name: Prepare audit output directory
+        run: mkdir -p artifacts
+      - name: Run contamination checks on candidate evaluation splits
+        env:
+          PYTHONPATH: engine
+        run: |
+          python -m own_model.wave2.contamination --train data/wave2/bootstrap/train.jsonl --eval data/wave2/bootstrap/validation.jsonl --output artifacts/validation-contamination.json
+          python -m own_model.wave2.contamination --train data/wave2/bootstrap/train.jsonl --eval data/wave2/bootstrap/test.jsonl --output artifacts/test-contamination.json
+      - name: Enforce full 25-source production gate when approved corpus is present
+        env:
+          PYTHONPATH: engine
+        run: |
+          mkdir -p artifacts
+          if [ -f data/wave2/train.jsonl ] && [ -f data/wave2/validation.jsonl ] && [ -f data/wave2/test.jsonl ]; then
+            python -m own_model.wave2.corpus_gate --data-dir data/wave2 --quotas engine/own_model/wave2/source_quotas.json --minimum 100000 --report artifacts/production-corpus-gate.json
+          else
+            echo "BLOCKED: approved 25-source production corpus is not present. Candidate bootstrap is not promoted." | tee artifacts/production-gate-status.txt
+            echo "### Production training gate: BLOCKED" >> "$GITHUB_STEP_SUMMARY"
+            echo "The 120k MIT candidate corpus passed integrity checks, but all records still require human rights/privacy review and the 25-source quota corpus is not yet present. No training/checkpoint promotion is permitted." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload corpus audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: corpus-audit
+          path: artifacts/
+          if-no-files-found: ignore
+
+  bootstrap-corpus:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install pinned dataset reader
+        run: python -m pip install "datasets==3.3.2" "pyarrow==19.0.1"
+      - name: Collect 100k MIT candidate records plus independent evaluation splits
+        env:
+          PYTHONPATH: engine
+        run: |
+          python -m own_model.wave2.collect_codesearchnet --output data/wave2/bootstrap
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path("data/wave2/bootstrap")
+          report = json.loads((root / "collection-report.json").read_text())
+          assert report["collected"] == {"train": 100000, "validation": 10000, "test": 10000}, report
+          hashes = {}
+          for split in ("train", "validation", "test"):
+              rows = [json.loads(line) for line in (root / f"{split}.jsonl").read_text().splitlines() if line.strip()]
+              assert len(rows) == len({r["content_sha256"] for r in rows}), f"duplicates in {split}"
+              hashes[split] = {r["content_sha256"] for r in rows}
+              assert all(r["rights_review"]["status"] == "pending_manual_review" for r in rows)
+          assert not (hashes["train"] & hashes["validation"])
+          assert not (hashes["train"] & hashes["test"])
+          assert not (hashes["validation"] & hashes["test"])
+          print("BOOTSTRAP_COLLECTION_VERIFIED: 100000 train + 10000 validation + 10000 test")
+          print("Training remains blocked pending human rights/privacy review.")
+          PY
+      - name: Upload bootstrap corpus artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: codesearchnet-mit-bootstrap-120k
+          path: data/wave2/bootstrap/
+          if-no-files-found: error
+          retention-days: 30

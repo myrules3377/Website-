@@ -1,0 +1,155 @@
+{
+  "policy": "Adapter catalogue only. Download/clone only where terms and exact content licence permit; do not scrape restricted platforms.",
+  "sources": [
+    {
+      "id": 1,
+      "name": "SWE-bench / SWE-smith",
+      "acquisition": "dataset-card-and-pinned-release",
+      "license_gate": "Per-record/source licence required; verify benchmark terms; exclude test split."
+    },
+    {
+      "id": 2,
+      "name": "GH Archive",
+      "acquisition": "official-hourly-archives",
+      "license_gate": "Event metadata only; repository content has independent licence."
+    },
+    {
+      "id": 3,
+      "name": "Software Heritage",
+      "acquisition": "API-origin-and-snapshot",
+      "license_gate": "Preserve origin and per-file licence; unknown files rejected."
+    },
+    {
+      "id": 4,
+      "name": "Hugging Face code/reasoning datasets",
+      "acquisition": "Hub API at immutable revision",
+      "license_gate": "Dataset card and each config/split licence must permit training."
+    },
+    {
+      "id": 5,
+      "name": "Commit-diff corpora",
+      "acquisition": "pinned dataset revision",
+      "license_gate": "Both before/after trees and patch licence required; scrub secrets."
+    },
+    {
+      "id": 6,
+      "name": "Stack Exchange dump",
+      "acquisition": "official archive.org dump",
+      "license_gate": "CC BY-SA attribution/share-alike obligations preserved."
+    },
+    {
+      "id": 7,
+      "name": "Mozilla Bugzilla",
+      "acquisition": "public REST API",
+      "license_gate": "Check Mozilla terms; user data and private attachments excluded."
+    },
+    {
+      "id": 8,
+      "name": "LLVM/Clang",
+      "acquisition": "official docs/git at commit",
+      "license_gate": "Per-repository and file notices."
+    },
+    {
+      "id": 9,
+      "name": "Rustc Error Index",
+      "acquisition": "official versioned docs",
+      "license_gate": "Verify docs licence; record Rust version."
+    },
+    {
+      "id": 10,
+      "name": "Android Issue Tracker",
+      "acquisition": "public issue API only if terms permit",
+      "license_gate": "No private issues or personal data."
+    },
+    {
+      "id": 11,
+      "name": "Kotlin",
+      "acquisition": "official docs/git",
+      "license_gate": "Check docs/source licence and version."
+    },
+    {
+      "id": 12,
+      "name": "Flutter",
+      "acquisition": "official public GitHub issues/docs",
+      "license_gate": "Per-repo licence; issue comments require terms review."
+    },
+    {
+      "id": 13,
+      "name": "Chromium",
+      "acquisition": "pinned googlesource commit",
+      "license_gate": "File-level licence and third-party notices."
+    },
+    {
+      "id": 14,
+      "name": "Linux Kernel Lore/LKML",
+      "acquisition": "public mailing list archive",
+      "license_gate": "Copyright/privacy review; use summaries where reuse unclear."
+    },
+    {
+      "id": 15,
+      "name": "Debian BTS",
+      "acquisition": "public bug tracker API",
+      "license_gate": "Check terms; remove email addresses and personal data."
+    },
+    {
+      "id": 16,
+      "name": "OSV.dev",
+      "acquisition": "official OSV API",
+      "license_gate": "Prefer advisory metadata; validate source advisory licence."
+    },
+    {
+      "id": 17,
+      "name": "GitHub Advisory Database",
+      "acquisition": "official advisory database",
+      "license_gate": "Use allowed API/export and retain GHSA/CVE attribution."
+    },
+    {
+      "id": 18,
+      "name": "Package ecosystem advisories",
+      "acquisition": "official ecosystem feeds",
+      "license_gate": "Each ecosystem feed has its own licence."
+    },
+    {
+      "id": 19,
+      "name": "Codeforces",
+      "acquisition": "official API / explicitly licensed corpora",
+      "license_gate": "Do not bulk-copy problem statements/editorials absent permission."
+    },
+    {
+      "id": 20,
+      "name": "AtCoder",
+      "acquisition": "official pages / explicitly licensed corpora",
+      "license_gate": "No scraping or redistribution without permission."
+    },
+    {
+      "id": 21,
+      "name": "arXiv CS",
+      "acquisition": "OAI-PMH/API metadata",
+      "license_gate": "Full text only where the paper licence permits."
+    },
+    {
+      "id": 22,
+      "name": "PostgreSQL",
+      "acquisition": "official docs/source at release",
+      "license_gate": "Preserve PostgreSQL licence and third-party notices."
+    },
+    {
+      "id": 23,
+      "name": "Kubernetes",
+      "acquisition": "official docs/git at release",
+      "license_gate": "Verify docs and code licence; version-tag API examples."
+    },
+    {
+      "id": 24,
+      "name": "MDN Browser Compat Data",
+      "acquisition": "official GitHub repository at commit",
+      "license_gate": "Check current repository licence and preserve attribution."
+    },
+    {
+      "id": 25,
+      "name": "Incident postmortems/crash guides",
+      "acquisition": "publisher-provided feeds/manual ingestion",
+      "license_gate": "Per-document permission/licence required; anonymize incident data."
+    }
+  ]
+}
