@@ -146,6 +146,53 @@ def _language_family(text: str, category: str, declared: object = None) -> str:
     return "english-or-other"
 
 
+def audit_scale_eligible_splits(split_records: dict[str, list[dict]]) -> dict:
+    """Count unique eligible records and detect cross-split leakage.
+
+    Supplementary records marked scale_eligible=False remain available for SFT,
+    but never inflate corpus-size or language-coverage thresholds.
+    """
+    required_splits = ("train", "validation", "test")
+    missing = [name for name in required_splits if name not in split_records]
+    if missing:
+        raise ValueError(f"Missing required dataset splits: {', '.join(missing)}")
+
+    raw_unique_counts: dict[str, int] = {}
+    eligible_unique_counts: dict[str, int] = {}
+    cross_split_overlaps: dict[str, int] = {}
+    language_counts: Counter[str] = Counter()
+    seen_across_splits: set[str] = set()
+
+    for split in required_splits:
+        raw_by_digest: dict[str, dict] = {}
+        eligible_by_digest: dict[str, dict] = {}
+        for index, item in enumerate(split_records[split]):
+            if not isinstance(item, dict) or not isinstance(item.get("text"), str) or not item["text"].strip():
+                raise ValueError(f"{split}[{index}] must contain non-empty text")
+            digest = hashlib.sha256(_normalize(item["text"]).encode("utf-8")).hexdigest()
+            raw_by_digest.setdefault(digest, item)
+            if item.get("scale_eligible") is not False:
+                eligible_by_digest.setdefault(digest, item)
+
+        raw_digests = set(raw_by_digest)
+        cross_split_overlaps[split] = len(seen_across_splits.intersection(raw_digests))
+        seen_across_splits.update(raw_digests)
+        raw_unique_counts[split] = len(raw_digests)
+        eligible_unique_counts[split] = len(eligible_by_digest)
+
+        for item in eligible_by_digest.values():
+            category = str(item.get("category") or _category(item["text"]))
+            language = _language_family(item["text"], category, item.get("language"))
+            language_counts[language] += 1
+
+    return {
+        "raw_unique_split_counts_including_templates": raw_unique_counts,
+        "scale_eligible_unique_split_counts": eligible_unique_counts,
+        "cross_split_overlap_counts": cross_split_overlaps,
+        "language_counts": dict(sorted(language_counts.items())),
+    }
+
+
 def prepare_records(records: list[dict]) -> tuple[dict[str, list[dict]], dict]:
     splits = {"train": [], "validation": [], "test": []}
     seen: set[str] = set()
