@@ -40,6 +40,7 @@ def _make(category: str, locale: str, question: str, explanation: str, answer: s
         "locale": locale,
         "source": SOURCE,
         "license": LICENSE,
+        "scale_eligible": False,
     }
 
 
