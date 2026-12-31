@@ -105,6 +105,7 @@ jobs:
         run: |
           cat engine/own_model/curriculum/multilingual_foundations.jsonl \
               engine/own_model/curriculum/ethical_cybersecurity.jsonl \
+              engine/own_model/curriculum/app_engineering.jsonl \
               artifacts/uci/combined-roman-urdu.jsonl > /tmp/combined-curriculum.jsonl
           python - <<'PY'
           import json
