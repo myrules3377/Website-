@@ -80,6 +80,7 @@ def merge_files(inputs: list[Path], output: Path) -> dict:
         "label_counts": dict(sorted(label_counts.items())),
         "source_counts": dict(sorted(source_counts.items())),
         "license": "CC-BY-4.0",
+        "license_review_status": "pending_human_review",
         "output_file": output.name,
         "output_sha256": hashlib.sha256(rendered.encode("utf-8")).hexdigest(),
         "note": "Cross-source duplicates removed; reviews with conflicting sentiment labels dropped. Attribution is preserved for every retained source.",
