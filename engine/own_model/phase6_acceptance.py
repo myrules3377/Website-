@@ -361,7 +361,7 @@ MIN_LONG_CODE_TOP_LEVEL_DECLARATIONS = 32
 
 
 def validate_long_code_structure(source: str, *, minimum_declarations: int = MIN_LONG_CODE_TOP_LEVEL_DECLARATIONS) -> dict[str, Any]:
-    """Require a substantial set of distinct, implemented module-level declarations."""
+    """Require distinct module-level APIs and reject nested placeholder bodies."""
     try:
         tree = ast.parse(source, filename="generated_long_code.py")
     except SyntaxError as exc:
@@ -371,36 +371,37 @@ def validate_long_code_structure(source: str, *, minimum_declarations: int = MIN
             "declarations": [],
             "errors": [f"Python syntax error at line {exc.lineno}: {exc.msg}"],
         }
-    declarations = [
+
+    top_level = [
         node for node in tree.body
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
     ]
-    names = [node.name for node in declarations]
-    duplicate_names = sorted({
-        name for name in names if names.count(name) > 1
-    })
+    names = [node.name for node in top_level]
+    duplicate_names = sorted({name for name in names if names.count(name) > 1})
     errors = []
-    if len(declarations) < minimum_declarations:
+    if len(top_level) < minimum_declarations:
         errors.append(
-            f"module defines {len(declarations)} top-level functions/classes; "
+            f"module defines {len(top_level)} top-level functions/classes; "
             f"at least {minimum_declarations} distinct declarations are required"
         )
     if duplicate_names:
         errors.append("duplicate top-level declaration names: " + ", ".join(duplicate_names))
+
     trivial_declarations = []
-    source_lines = source.splitlines()
-    for node in declarations:
-        body_statements = list(node.body)
-        if body_statements:
-            first = body_statements[0]
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            continue
+        body = list(node.body)
+        if body:
+            first = body[0]
             if (
                 isinstance(first, ast.Expr)
                 and isinstance(first.value, ast.Constant)
                 and isinstance(first.value.value, str)
             ):
-                body_statements = body_statements[1:]
+                body = body[1:]
         meaningful = []
-        for statement in body_statements:
+        for statement in body:
             if isinstance(statement, ast.Pass):
                 continue
             if isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Constant) and statement.value.value is Ellipsis:
@@ -413,28 +414,38 @@ def validate_long_code_structure(source: str, *, minimum_declarations: int = MIN
                 continue
             if isinstance(statement, ast.Assign) and isinstance(statement.value, ast.Constant):
                 continue
+            if isinstance(statement, ast.AnnAssign) and (
+                statement.value is None or isinstance(statement.value, ast.Constant)
+            ):
+                continue
             if isinstance(statement, ast.Raise) and isinstance(statement.exc, ast.Name) and statement.exc.id == "NotImplementedError":
                 continue
             meaningful.append(statement)
         if not meaningful:
-            trivial_declarations.append(node.name)
+            trivial_declarations.append({
+                "name": node.name,
+                "kind": type(node).__name__,
+                "line": node.lineno,
+            })
     if trivial_declarations:
         errors.append(
-            "top-level declarations contain only no-op/placeholder bodies: "
-            + ", ".join(sorted(trivial_declarations))
+            "top-level or nested declarations contain only no-op/placeholder bodies: "
+            + ", ".join(
+                f"{item['name']}@{item['line']}" for item in trivial_declarations
+            )
         )
+
     return {
         "status": "passed" if not errors else "failed",
         "minimum_top_level_declarations": minimum_declarations,
-        "top_level_declaration_count": len(declarations),
-        "function_count": sum(isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) for node in declarations),
-        "class_count": sum(isinstance(node, ast.ClassDef) for node in declarations),
+        "top_level_declaration_count": len(top_level),
+        "function_count": sum(isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) for node in top_level),
+        "class_count": sum(isinstance(node, ast.ClassDef) for node in top_level),
         "duplicate_names": duplicate_names,
-        "trivial_declarations": sorted(trivial_declarations),
+        "trivial_declarations": trivial_declarations,
         "declarations": names,
         "errors": errors,
     }
-
 
 def long_code_test(model, tokenizer, max_chunks: int) -> dict[str, Any]:
     report: dict[str, Any] = {
