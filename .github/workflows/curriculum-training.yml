@@ -355,6 +355,7 @@ jobs:
           assert manifest["model_config"]["width"] == 192
           assert manifest["model_config"]["layers"] == 4
           assert manifest["model_config"]["heads"] == 6
+          assert manifest["model_config"]["heads"] == 6
           result = generate_text(model, tokenizer, "Python: x = 10", max_new_tokens=16, temperature=0.8)
           assert result.startswith("Python: x = 10")
           print("SINGLE_MODEL_CHECKPOINT_1", manifest["checkpoint"]["sha256"])
@@ -378,9 +379,9 @@ jobs:
             --resume-from artifacts/curriculum-model-pass-1/checkpoint.pt \
             --output artifacts/curriculum-model-pass-2 \
             --steps 20000 --batch-size 2 --gradient-accumulation-steps 2 --context 256 \
-            --width 128 --layers 4 --heads 4 --kv-heads 2 \
+            --width 192 --layers 4 --heads 6 --kv-heads 2 \
             --normalization rms_norm --feed-forward-type swiglu \
-            --tokenizer-type bpe --tokenizer-merges 500 \
+            --tokenizer-type bpe --tokenizer-merges 1000 \
             --position-encoding rope \
             --learning-rate 0.0003 --seed 42 --device cpu \
             --dataset-source "Same prepared curriculum and tokenizer as checkpoint 1; resumed single-model training lineage."
