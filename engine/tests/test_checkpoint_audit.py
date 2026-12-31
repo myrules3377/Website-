@@ -46,11 +46,16 @@ class CheckpointAuditTests(unittest.TestCase):
         torch.save(checkpoint, model_dir / "checkpoint.pt")
         manifest = {
             "model_name": "Audit fixture",
+            "architecture": config.get("architecture"),
             "model_config": config,
+            "tokenizer": tokenizer,
             "tokenizer_sha256": tokenizer_hash,
             "training_origin": "random_initialization",
             "training_data": {"sha256": "a" * 64},
-            "checkpoint": {"sha256": sha256_file(model_dir / "checkpoint.pt")},
+            "checkpoint": {
+                "file": "checkpoint.pt",
+                "sha256": sha256_file(model_dir / "checkpoint.pt"),
+            },
         }
         (model_dir / "model-manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
         return model_dir
