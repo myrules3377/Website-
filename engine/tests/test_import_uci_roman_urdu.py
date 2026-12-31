@@ -33,3 +33,12 @@ def test_uci_importer_masks_phone_patterns_and_keeps_provenance_pending(tmp_path
     rows = [json.loads(line) for line in output.read_text(encoding="utf-8").splitlines()]
     assert report["license_review_status"] == "pending_human_review"
     assert any("<PHONE>" in row["text"] for row in rows)
+
+def test_review_timestamp_must_include_timezone():
+    from own_model.import_uci_roman_urdu import _valid_review_timestamp
+
+    assert _valid_review_timestamp("2026-12-31T12:30:00Z")
+    assert _valid_review_timestamp("2026-12-31T12:30:00+05:00")
+    assert not _valid_review_timestamp("2026-12-31T12:30:00")
+    assert not _valid_review_timestamp("not-a-timestamp")
+
