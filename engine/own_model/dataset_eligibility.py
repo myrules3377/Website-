@@ -167,7 +167,8 @@ def _has_licence_evidence(item: dict, licence_dir: Path | None) -> bool:
     ):
         return False
     safe_name = re.sub(r"[^A-Za-z0-9_.-]+", "_", repo)
-    licence_path = licence_dir / (safe_name + ".LICENSE")
+    repo_suffix = hashlib.sha256(repo.encode("utf-8")).hexdigest()[:16]
+    licence_path = licence_dir / (safe_name + "-" + repo_suffix + ".LICENSE")
     if licence_path.is_symlink() or not licence_path.is_file():
         return False
     digest_actual = hashlib.sha256(licence_path.read_bytes()).hexdigest()
