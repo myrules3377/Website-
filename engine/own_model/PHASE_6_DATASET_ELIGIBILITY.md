@@ -12,7 +12,7 @@ python -m pip install zstandard
 python engine/own_model/dataset_eligibility.py \
   --records /path/to/directory-containing-pinned-jsonl-zst-shards \
   --licence-index /path/to/repository-licence-index.jsonl \
-  --audit-report /path/to/full-dataset-report.json \
+  --licence-dir /path/to/saved-license-files \\\n  --audit-report /path/to/full-dataset-report.json \
   --output /path/to/eligibility-output
 ```
 
