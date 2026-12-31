@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import re
 import tempfile
@@ -29,17 +30,39 @@ PHONE = re.compile(r"(?<!\w)\+?(?:\d[\s()./-]?){9,14}\d(?!\w)")
 
 
 def _read_jsonl(path: Path) -> Iterable[dict]:
-    with path.open("r", encoding="utf-8") as stream:
-        for line_no, line in enumerate(stream, 1):
-            if not line.strip():
-                continue
+    """Stream plain JSONL or all pinned .jsonl.zst shards in a directory."""
+    sources = sorted(path.glob("*.jsonl.zst")) if path.is_dir() else [path]
+    if not sources:
+        raise ValueError(f"No JSONL source files found at {path}")
+    for source in sources:
+        if source.name.endswith(".zst"):
             try:
-                item = json.loads(line)
-            except json.JSONDecodeError as exc:
-                raise ValueError(f"{path}:{line_no}: malformed JSONL") from exc
-            if not isinstance(item, dict):
-                raise ValueError(f"{path}:{line_no}: each JSONL row must be an object")
-            yield item
+                import zstandard
+            except ImportError as exc:
+                raise RuntimeError("Install zstandard to read compressed dataset shards") from exc
+            with source.open("rb") as raw:
+                reader = zstandard.ZstdDecompressor().stream_reader(raw)
+                stream = io.TextIOWrapper(reader, encoding="utf-8", errors="strict")
+                try:
+                    yield from _decode_jsonl_lines(stream, source)
+                finally:
+                    stream.close()
+        else:
+            with source.open("r", encoding="utf-8") as stream:
+                yield from _decode_jsonl_lines(stream, source)
+
+
+def _decode_jsonl_lines(stream, source: Path) -> Iterable[dict]:
+    for line_no, line in enumerate(stream, 1):
+        if not line.strip():
+            continue
+        try:
+            item = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"{source}:{line_no}: malformed JSONL") from exc
+        if not isinstance(item, dict):
+            raise ValueError(f"{source}:{line_no}: each JSONL row must be an object")
+        yield item
 
 
 def _review_is_valid(item: dict) -> bool:
