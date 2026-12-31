@@ -47,6 +47,9 @@ class DatasetEligibilityGateTests(unittest.TestCase):
                 "english-or-other",
             )
             rows.append({"text": text, "meta": {"repo_name": "owner/repo", "language": language}})
+        rows.append(dict(rows[0]))
+        rows.append({"text": rows[0]["text"].replace("lesson", "tutorial"),
+                     "meta": {"repo_name": "owner/repo", "language": "english-or-other"}})
         self._write_records(rows)
 
     def tearDown(self):
@@ -65,6 +68,8 @@ class DatasetEligibilityGateTests(unittest.TestCase):
         self.assertEqual(report["decision"], "ELIGIBLE_FOR_SEPARATE_HUMAN_TRAINING_APPROVAL")
         self.assertEqual(len(report["gates"]), 6)
         self.assertTrue(all(gate["passed"] for gate in report["gates"].values()))
+        self.assertEqual(report["counts"]["exact_duplicates"], 1)
+        self.assertEqual(report["counts"]["near_duplicates"], 1)
         for split in ("train", "validation", "test"):
             self.assertTrue((self.output / f"{split}.jsonl").is_file())
 
