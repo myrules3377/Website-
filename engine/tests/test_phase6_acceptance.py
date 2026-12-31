@@ -49,8 +49,8 @@ def test_long_code_contract_surface_rejects_missing_and_duplicate_functions():
 
 def test_multi_file_requires_initial_generation_execution_before_repair(monkeypatch):
     files = {
-        "calculator.py": "def add(a, b):\\n    return a + b\\n\\ndef subtract(a, b):\\n    return a - b\\n",
-        "test_calculator.py": "import unittest\\nfrom calculator import add, subtract\\nclass CalculatorTests(unittest.TestCase):\\n    def test_add(self): self.assertEqual(add(2, 3), 5)\\n    def test_subtract(self): self.assertEqual(subtract(2, 3), -1)\\n",
+        "calculator.py": "def add(a, b):\n    return a + b\n\ndef subtract(a, b):\n    return a - b\n",
+        "test_calculator.py": "import unittest\nfrom calculator import add, subtract\nclass CalculatorTests(unittest.TestCase):\n    def test_add(self): self.assertEqual(add(2, 3), 5)\n    def test_subtract(self): self.assertEqual(subtract(2, 3), -1)\n",
     }
     events = []
     completions = iter((
