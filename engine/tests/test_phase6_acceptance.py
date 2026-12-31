@@ -40,3 +40,15 @@ def test_inject_add_defect_rejects_missing_or_incompatible_add_function():
         inject_add_defect("def subtract(a, b):\n    return a - b\n")
     with pytest.raises(ValueError):
         inject_add_defect("def add(left, right):\n    return left + right\n")
+
+
+def test_inject_add_defect_changes_all_return_branches():
+    source = (
+        "def add(a, b):\n"
+        "    if a > 0:\n"
+        "        return a + b\n"
+        "    return b + a\n"
+    )
+    broken = inject_add_defect(source)
+    assert broken.count("return a - b") == 2
+    assert validate_python_source(broken, "calculator.py") == []
