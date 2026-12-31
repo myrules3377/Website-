@@ -65,7 +65,7 @@ def select_checkpoint(artifact_root: Path, output_dir: Path, report_path: Path) 
         model_dir = manifest_path.parent
         if model_dir.is_symlink():
             raise ValueError(f"Candidate model directory is a symlink: {model_dir}")
-        audit = audit_model_dir(model_dir)
+        audit = audit_model_dir(model_dir, require_training_lineage=True)
         if audit.get("status") != "passed":
             raise ValueError(f"Checkpoint audit failed for {model_dir}: {audit.get('errors', [])}")
         manifest = _read_manifest(model_dir)
@@ -127,7 +127,7 @@ def select_checkpoint(artifact_root: Path, output_dir: Path, report_path: Path) 
         if source.is_symlink() or not source.is_file():
             raise ValueError(f"Candidate is missing a safe regular bundle file: {name}")
         shutil.copy2(source, output / name)
-    selected_audit = audit_model_dir(output)
+    selected_audit = audit_model_dir(output, require_training_lineage=True)
     if selected_audit.get("status") != "passed":
         raise ValueError(f"Selected output bundle failed its second integrity audit: {selected_audit.get('errors', [])}")
     report = {
