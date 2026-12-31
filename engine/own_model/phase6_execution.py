@@ -87,11 +87,15 @@ def run_bounded_subprocess(
                     selector.unregister(key.fileobj)
                     key.fileobj.close()
                     continue
-                room = max_output_bytes - len(retained[name])
-                if room > 0:
-                    retained[name].extend(chunk[:room])
-                if len(chunk) > max(room, 0):
+                if len(chunk) >= max_output_bytes:
+                    retained[name][:] = chunk[-max_output_bytes:]
                     truncated[name] = True
+                    continue
+                overflow = len(retained[name]) + len(chunk) - max_output_bytes
+                if overflow > 0:
+                    del retained[name][:overflow]
+                    truncated[name] = True
+                retained[name].extend(chunk)
             if timed_out and killed_at is not None and time.monotonic() - killed_at > 5:
                 for key in list(selector.get_map().values()):
                     selector.unregister(key.fileobj)
