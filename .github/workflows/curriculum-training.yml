@@ -56,6 +56,57 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - name: Require human-approved external dataset licences before downloads
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          registry = json.loads(Path("engine/own_model/license_registry.json").read_text(encoding="utf-8"))
+          sources = registry.get("sources", {})
+          failures = []
+          checked = []
+          for name, entry in sources.items():
+              valid = (
+                  isinstance(entry, dict)
+                  and entry.get("review_status") == "approved"
+                  and isinstance(entry.get("license"), str) and bool(entry["license"].strip())
+                  and isinstance(entry.get("source_url"), str) and entry["source_url"].startswith("https://")
+                  and isinstance(entry.get("license_evidence_url"), str) and entry["license_evidence_url"].startswith("https://")
+                  and isinstance(entry.get("attribution"), str) and bool(entry["attribution"].strip())
+              )
+              checked.append({
+                  "source": name,
+                  "license": entry.get("license") if isinstance(entry, dict) else None,
+                  "review_status": entry.get("review_status") if isinstance(entry, dict) else "invalid_registry_entry",
+                  "source_url": entry.get("source_url") if isinstance(entry, dict) else None,
+                  "license_evidence_url": entry.get("license_evidence_url") if isinstance(entry, dict) else None,
+                  "approved": valid,
+              })
+              if not valid:
+                  failures.append(name)
+          report = {
+              "schema_version": 1,
+              "training_allowed": not failures,
+              "reviewed_external_source_count": len(sources),
+              "pending_or_invalid_source_count": len(failures),
+              "sources": checked,
+              "failures": failures,
+          }
+          output = Path("artifacts/license-review-preflight.json")
+          output.parent.mkdir(parents=True, exist_ok=True)
+          output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+          print("LICENSE_REVIEW_PREFLIGHT", json.dumps(report, ensure_ascii=False))
+          if failures:
+              raise SystemExit("External dataset downloads/training are blocked until human licence review approves: " + "; ".join(failures))
+          PY
+      - name: Upload external licence review preflight
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase6-external-license-review
+          path: artifacts/license-review-preflight.json
+          if-no-files-found: warn
+          retention-days: 30
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
