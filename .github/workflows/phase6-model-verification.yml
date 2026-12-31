@@ -138,52 +138,6 @@ jobs:
 
   offline-browser-integration:
     name: Verify selected model is bundled for offline browser use
-    needs: [model-audit, frontend]
-    if: always() && needs.model-audit.result != 'cancelled' && needs.frontend.result == 'success'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - name: Download selected model package artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: phase6-single-owned-model
-          path: /tmp/phase6-model
-      - name: Bundle the selected model into the website
-        run: |
-          set -euo pipefail
-          test -s /tmp/phase6-model/browser-model-package/own-model-phase6.zip
-          mkdir -p public/models
-          cp /tmp/phase6-model/browser-model-package/own-model-phase6.zip public/models/own-model.zip
-      - name: Build website with the actual selected model package
-        run: |
-          npm install
-          npm run typecheck
-          npm test
-          npm run build
-      - name: Verify offline model package is present and integrity-consistent in dist
-        run: |
-          python - <<'PY'
-          import hashlib, json, zipfile
-          from pathlib import Path
-          package = Path("dist/models/own-model.zip")
-          assert package.is_file() and package.stat().st_size > 0, "Built website is missing the own-model package"
-          with zipfile.ZipFile(package) as archive:
-              manifest = json.loads(archive.read("model-manifest.json"))
-              weights = archive.read(manifest["weights_file"])
-          assert hashlib.sha256(weights).hexdigest() == manifest["weights_sha256"], "Bundled model weights hash mismatch"
-          assert manifest["runtime"]["id"] == "my-own-browser-runtime-v1"
-          print("OFFLINE_BROWSER_MODEL_BUNDLE=PASS", manifest["architecture"], manifest["parameter_count_unique"])
-          PY
-
-  offline-browser-integration:
-    name: Verify selected model is bundled for offline browser use
     needs: [model-audit]
     if: needs.model-audit.result == 'success'
     runs-on: ubuntu-latest
