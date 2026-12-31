@@ -1,5 +1,6 @@
 import json
 
+import own_model.prepare_dataset as dataset
 from own_model.prepare_dataset import evaluate_quality_gate, prepare_file, prepare_records
 
 
@@ -32,7 +33,15 @@ def test_prepare_records_rejects_missing_provenance_and_secret_like_text():
     assert "Rejected records require review before training." in report["warnings"]
 
 
-def test_prepare_records_requires_external_evidence_and_rejects_pii():
+def test_prepare_records_requires_external_evidence_and_rejects_pii(monkeypatch):
+    approved_entry = {
+        "license": "CC-BY-4.0", "source_url": "https://example.org/dataset",
+        "license_evidence_url": "https://example.org/licence", "attribution": "Dataset authors",
+        "review_status": "approved",
+    }
+    pending_entry = {**approved_entry, "review_status": "pending_human_review"}
+    monkeypatch.setitem(dataset.LICENSE_REGISTRY, "External Dataset", approved_entry)
+    monkeypatch.setitem(dataset.LICENSE_REGISTRY, "Pending External", pending_entry)
     splits, report = prepare_records([
         {
             "text": "external dataset sample",
@@ -55,8 +64,17 @@ def test_prepare_records_requires_external_evidence_and_rejects_pii():
             "license_review_status": "approved",
             "attribution": "Dataset authors",
         },
+        {
+            "text": "pending external example",
+            "source": "Pending External",
+            "license": "CC-BY-4.0",
+            "source_url": "https://example.org/dataset",
+            "license_evidence_url": "https://example.org/licence",
+            "license_review_status": "approved",
+            "attribution": "Dataset authors",
+        },
     ])
-    assert report["provenance_rejected"] == 1
+    assert report["provenance_rejected"] == 3
     assert report["license_review_pending"] == 1
     assert report["pii_flagged"] == 1
     assert report["accepted"] == 1
