@@ -29,72 +29,73 @@ def _record(prompt: str, answer: str, kind: str) -> dict:
 def records() -> list[dict]:
     result: list[dict] = []
     for domain in DOMAINS:
-        store = f"{domain}_store.py"
-        report = f"{domain}_report.py"
-        add_name = f"add_{domain}_record"
-        get_name = f"get_{domain}_record"
-        count_name = f"count_{domain}_records"
-        store_source = (
-            "_records = {}\n\n"
-            f"def {add_name}(record_id, value):\n"
-            "    if not isinstance(record_id, str) or not record_id.strip():\n"
-            "        raise ValueError('record_id must be non-empty')\n"
-            "    _records[record_id] = value\n"
-            "    return value\n\n"
-            f"def {get_name}(record_id):\n"
-            "    return _records.get(record_id)\n"
-        )
-        report_source = (
-            f"from {domain}_store import _records\n\n"
-            f"def {count_name}():\n"
-            "    return len(_records)\n"
-        )
-        payload = {"files": [{"path": store, "content": store_source},
-                             {"path": report, "content": report_source}]}
-        prompt = (
-            f"Create a two-file Python {domain.replace('_', ' ')} project. "
-            "Return only one JSON object with a files array; each file has path and content. "
-            "Use related modules and valid Python imports.\n"
-        )
-        result.append(_record(prompt, json.dumps(payload, ensure_ascii=False, separators=(",", ":")), "multi-file"))
-
-        broken = (
-            f"def calculate_{domain}_total(values):\n"
-            "    total = 0\n"
-            "    for value in values:\n"
-            "        total -= value  # deliberate defect\n"
-            "    return total\n"
-        )
-        fixed = broken.replace("total -= value  # deliberate defect", "total += value")
-        prompt = (
-            "Repair the deliberate logic defect in this Python function. "
-            "Return only the complete corrected Python source; preserve its public function name.\n"
-            + broken
-        )
-        result.append(_record(prompt, fixed, "debugging"))
-
-        prefix = (
-            f"def normalize_{domain}_key(value):\n"
-            "    if not isinstance(value, str):\n"
-            "        raise TypeError('value must be text')\n"
-            "    return value.strip().casefold()\n\n"
-        )
-        continuation = (
-            f"def find_{domain}_records(records, query):\n"
-            "    normalized = str(query).strip().casefold()\n"
-            "    matches = []\n"
-            "    for record in records:\n"
-            "        if normalized in str(record).casefold():\n"
-            "            matches.append(record)\n"
-            "    return matches\n"
-        )
-        prompt = (
-            "Continue this Python module with one new, complete, useful function. "
-            "Do not repeat the existing function. Return Python source only.\n"
-            + prefix
-        )
-        result.append(_record(prompt, continuation, "continuation"))
-
+        for variant in range(4):
+            store = f"{domain}_{variant}_store.py"
+            report = f"{domain}_{variant}_report.py"
+            add_name = f"add_{domain}_record_{variant}"
+            get_name = f"get_{domain}_record_{variant}"
+            count_name = f"count_{domain}_records_{variant}"
+            store_source = (
+                "_records = {}\n\n"
+                f"def {add_name}(record_id, value):\n"
+                "    if not isinstance(record_id, str) or not record_id.strip():\n"
+                "        raise ValueError('record_id must be non-empty')\n"
+                "    _records[record_id] = value\n"
+                "    return value\n\n"
+                f"def {get_name}(record_id):\n"
+                "    return _records.get(record_id)\n"
+            )
+            report_source = (
+                f"from {domain}_store import _records\n\n"
+                f"def {count_name}():\n"
+                "    return len(_records)\n"
+            )
+            payload = {"files": [{"path": store, "content": store_source},
+                                 {"path": report, "content": report_source}]}
+            prompt = (
+                f"Create a two-file Python {domain.replace('_', ' ')} project, variation {variant + 1}. "
+                "Return only one JSON object with a files array; each file has path and content. "
+                "Use related modules and valid Python imports.\n"
+            )
+            result.append(_record(prompt, json.dumps(payload, ensure_ascii=False, separators=(",", ":")), "multi-file"))
+    
+            broken = (
+                f"def calculate_{domain}_total_{variant}(values):\n"
+                "    total = 0\n"
+                "    for value in values:\n"
+                "        total -= value  # deliberate defect\n"
+                "    return total\n"
+            )
+            fixed = broken.replace("total -= value  # deliberate defect", "total += value")
+            prompt = (
+                "Repair the deliberate logic defect in this Python function. "
+                "Return only the complete corrected Python source; preserve its public function name.\n"
+                + broken
+            )
+            result.append(_record(prompt, fixed, "debugging"))
+    
+            prefix = (
+                f"def normalize_{domain}_key_{variant}(value):\n"
+                "    if not isinstance(value, str):\n"
+                "        raise TypeError('value must be text')\n"
+                "    return value.strip().casefold()\n\n"
+            )
+            continuation = (
+                f"def find_{domain}_records_{variant}(records, query):\n"
+                "    normalized = str(query).strip().casefold()\n"
+                "    matches = []\n"
+                "    for record in records:\n"
+                "        if normalized in str(record).casefold():\n"
+                "            matches.append(record)\n"
+                "    return matches\n"
+            )
+            prompt = (
+                "Continue this Python module with one new, complete, useful function. "
+                "Do not repeat the existing function. Return Python source only.\n"
+                + prefix
+            )
+            result.append(_record(prompt, continuation, "continuation"))
+    
     unique = {}
     for item in result:
         digest = hashlib.sha256(item["text"].encode("utf-8")).hexdigest()
