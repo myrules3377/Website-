@@ -54,7 +54,7 @@ jobs:
           print("VERIFIED_OFFLINE_MODEL", manifest["architecture"], manifest["parameter_count_unique"])
           PY
       - name: Install frontend dependencies
-        run: npm install
+        run: npm ci
       - name: Enforce zero npm dependency advisories before deployment
         run: npm audit --audit-level=low
       - name: Verify frontend and bundled-model runtime
