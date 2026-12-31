@@ -31,22 +31,36 @@ PROJECT_AUTHORED_SOURCE_PREFIXES = (
     "Original project-authored educational curriculum for MY OWN VIP AI CODE STUDIO",
     "MY OWN project-authored ",
 )
+LICENSE_REGISTRY_PATH = Path(__file__).with_name("license_registry.json")
+LICENSE_REGISTRY = json.loads(LICENSE_REGISTRY_PATH.read_text(encoding="utf-8"))["sources"]
 
 
 def _has_complete_provenance(item: dict, source: str, license_name: str) -> bool:
-    """Require project-authored source identity or auditable external source/licence links."""
+    """Check external records against the repository-controlled human-review registry."""
     if source.startswith(PROJECT_AUTHORED_SOURCE_PREFIXES):
         return license_name.startswith(("Project-original", "CC0-1.0"))
-    source_url = item.get("source_url")
-    evidence_url = item.get("license_evidence_url")
-    attribution = item.get("attribution")
+    source_names = {value.strip() for value in source.split("|") if value.strip()}
+    source_urls = {value.strip() for value in str(item.get("source_url", "")).split("|") if value.strip()}
+    evidence_urls = {value.strip() for value in str(item.get("license_evidence_url", "")).split("|") if value.strip()}
+    attributions = {value.strip() for value in str(item.get("attribution", "")).split("|") if value.strip()}
+    if not source_names:
+        return False
+    expected_urls, expected_evidence, expected_attributions = set(), set(), set()
+    for source_name in source_names:
+        entry = LICENSE_REGISTRY.get(source_name)
+        if not isinstance(entry, dict) or entry.get("review_status") != "approved":
+            return False
+        if entry.get("license") != license_name:
+            return False
+        expected_urls.add(entry.get("source_url"))
+        expected_evidence.add(entry.get("license_evidence_url"))
+        expected_attributions.add(entry.get("attribution"))
     return (
-        item.get("license_review_status") == "approved"
-        and all(
-            isinstance(value, str) and value.startswith("https://")
-            for value in (source_url, evidence_url)
-        )
-        and isinstance(attribution, str) and bool(attribution.strip())
+        source_urls == expected_urls
+        and evidence_urls == expected_evidence
+        and attributions == expected_attributions
+        and all(isinstance(value, str) and value.startswith("https://")
+                for value in source_urls | evidence_urls)
     )
 
 
@@ -118,8 +132,10 @@ def prepare_records(records: list[dict]) -> tuple[dict[str, list[dict]], dict]:
             continue
         if not _has_complete_provenance(item, source.strip(), license_name.strip()):
             report["provenance_rejected"] += 1
-            if item.get("license_review_status") != "approved" and not source.strip().startswith(PROJECT_AUTHORED_SOURCE_PREFIXES):
-                report["license_review_pending"] += 1
+            if not source.strip().startswith(PROJECT_AUTHORED_SOURCE_PREFIXES):
+                names = [value.strip() for value in source.split("|") if value.strip()]
+                if any(LICENSE_REGISTRY.get(name, {}).get("review_status") != "approved" for name in names):
+                    report["license_review_pending"] += 1
             report["rejected"] += 1
             continue
 
@@ -187,7 +203,7 @@ def prepare_records(records: list[dict]) -> tuple[dict[str, list[dict]], dict]:
         report["warnings"].append("External licence review is pending; these records are blocked from training.")
     if report["pii_flagged"]:
         report["warnings"].append("Records containing email-like or phone-like personal data were rejected.")
-    report["policy_note"] = "External records require explicit human licence approval plus source/evidence URLs and attribution; metadata alone never certifies legal permission."
+    report["policy_note"] = "External records are checked against the repository-controlled licence registry; a human reviewer must approve each source there. Metadata alone never certifies legal permission."
     report["quality_note"] = "Review per-category split coverage and provenance; tiny corpora may not populate every split."
     return splits, report
 
