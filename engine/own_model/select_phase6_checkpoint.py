@@ -84,8 +84,26 @@ def select_checkpoint(artifact_root: Path, output_dir: Path, report_path: Path) 
         })
     if not candidates:
         raise ValueError("No model-manifest.json candidates found.")
+    if len(candidates) != 2:
+        raise ValueError(f"Expected exactly two snapshots from one sequentially trained model; found {len(candidates)}.")
     if any(item["training_steps"] <= 0 for item in candidates):
         raise ValueError("Every candidate must have positive recorded training steps.")
+    lineage = sorted(candidates, key=lambda item: item["training_steps"])
+    first, second = lineage
+    first_training = first["manifest"].get("training", {})
+    second_training = second["manifest"].get("training", {})
+    if int(first_training.get("resumed_from_step", -1)) != 0:
+        raise ValueError("First snapshot must be the initial training segment with resumed_from_step=0.")
+    if first_training.get("resumed_from_checkpoint_sha256") not in (None, ""):
+        raise ValueError("First snapshot must not claim a previous checkpoint parent.")
+    if int(second_training.get("resumed_from_step", -1)) != first["training_steps"]:
+        raise ValueError("Second snapshot does not resume from the first snapshot's recorded training step.")
+    if second_training.get("resumed_from_checkpoint_sha256") != first["checkpoint_sha256"]:
+        raise ValueError("Second snapshot checkpoint parent hash does not match the first snapshot.")
+    if second_training.get("rng_state_restored") is not True:
+        raise ValueError("Second snapshot did not restore the first snapshot's saved RNG state.")
+    if second["training_steps"] <= first["training_steps"]:
+        raise ValueError("Sequential model training must advance the cumulative optimizer step count.")
     signatures = {item["signature"] for item in candidates}
     if len(signatures) != 1:
         raise ValueError(
@@ -133,7 +151,8 @@ def select_checkpoint(artifact_root: Path, output_dir: Path, report_path: Path) 
             for item in candidates
         ],
         "selected_bundle_audit": selected_audit,
-        "scope_note": "Exactly one selected checkpoint is used for Phase 6. Selection does not certify coding quality or prove that candidates share optimizer-state lineage.",
+        "lineage": {"status": "verified_sequential_single_model", "first_checkpoint_sha256": first["checkpoint_sha256"], "second_parent_sha256": second_training.get("resumed_from_checkpoint_sha256"), "first_total_steps": first["training_steps"], "second_total_steps": second["training_steps"], "rng_state_restored": True},
+        "scope_note": "Exactly one selected checkpoint is used for both Phase 6 tests. Candidate snapshots are proven to share one sequential optimizer/RNG lineage; selection does not certify coding quality.",
     }
     report_path.parent.mkdir(parents=True, exist_ok=True)
     report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
