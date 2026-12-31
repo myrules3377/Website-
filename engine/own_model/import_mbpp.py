@@ -34,6 +34,10 @@ def _license_review_status() -> str:
         and entry.get("source_url") == DATASET_URL
         and entry.get("license_evidence_url") == LICENSE_EVIDENCE_URL
         and entry.get("attribution") == ATTRIBUTION
+        and all(
+            isinstance(entry.get(field), str) and entry[field].strip()
+            for field in ("reviewed_by", "reviewed_at", "review_notes")
+        )
     )
     return "approved" if expected and entry.get("review_status") == "approved" else "pending_human_review"
 
