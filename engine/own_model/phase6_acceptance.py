@@ -10,6 +10,8 @@ import ast
 import hashlib
 import json
 import re
+import subprocess
+import tempfile
 import time
 from pathlib import Path
 from typing import Any
@@ -67,6 +69,48 @@ def substantive_lines(source: str) -> list[str]:
             continue
         result.append(stripped)
     return result
+
+
+
+def execute_python_tests_sandbox(files: dict[str, str]) -> dict[str, Any]:
+    """Run generated unittest code in a constrained, no-network Docker container."""
+    with tempfile.TemporaryDirectory(prefix="phase6-project-") as temporary:
+        root = Path(temporary).resolve()
+        for name, source in files.items():
+            if name not in {"calculator.py", "test_calculator.py"}:
+                raise ValueError(f"sandbox rejected unexpected file: {name}")
+            (root / name).write_text(source, encoding="utf-8")
+        command = [
+            "docker", "run", "--rm",
+            "--network", "none",
+            "--read-only",
+            "--user", "65534:65534",
+            "--cap-drop", "ALL",
+            "--security-opt", "no-new-privileges",
+            "--pids-limit", "64",
+            "--memory", "256m",
+            "--cpus", "1",
+            "--tmpfs", "/tmp:rw,noexec,nosuid,size=16m",
+            "--mount", f"type=bind,src={root},dst=/workspace,readonly",
+            "python:3.11-slim",
+            "python", "-I", "-S", "-B", "-m", "unittest",
+            "discover", "-s", "/workspace", "-p", "test_calculator.py",
+        ]
+        try:
+            result = subprocess.run(command, capture_output=True, text=True, timeout=150, check=False)
+            return {
+                "status": "passed" if result.returncode == 0 else "failed",
+                "return_code": result.returncode,
+                "stdout": result.stdout[-12000:],
+                "stderr": result.stderr[-12000:],
+                "command": command,
+                "network": "none",
+                "user": "65534:65534",
+                "read_only_project_mount": True,
+                "resource_limits": {"memory": "256m", "cpus": 1, "pids": 64},
+            }
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            return {"status": "failed", "error": f"{type(exc).__name__}: {exc}", "command": command}
 
 
 def multi_file_test(model, tokenizer) -> dict[str, Any]:
@@ -140,13 +184,23 @@ def multi_file_test(model, tokenizer) -> dict[str, Any]:
         syntax_errors = [error for path, source in fixed.items() for error in validate_python_source(source, path)]
         if syntax_errors:
             raise ValueError("; ".join(syntax_errors))
+        test_source = fixed["test_calculator.py"]
+        if not re.search(r"assertEqual\\s*\\(\\s*add\\s*\\(\\s*2\\s*,\\s*3\\s*\\)\\s*,\\s*5\\s*\\)", test_source):
+            raise ValueError("generated tests do not assert add(2, 3) == 5")
+        if not re.search(r"assertEqual\\s*\\(\\s*subtract\\s*\\(\\s*2\\s*,\\s*3\\s*\\)\\s*,\\s*-1\\s*\\)", test_source):
+            raise ValueError("generated tests do not assert subtract(2, 3) == -1")
+        if not re.search(r"from\\s+calculator\\s+import\\s+add\\s*,\\s*subtract", test_source):
+            raise ValueError("generated tests do not import both calculator functions")
+        execution = execute_python_tests_sandbox(fixed)
+        report["execution_validation"] = execution
         report["files"] = [
             {"path": path, "bytes": len(source.encode()), "sha256": sha256(source.encode()),
              "substantive_lines": len(substantive_lines(source))}
             for path, source in sorted(fixed.items())
         ]
-        report["status"] = "partial"
-        report["errors"].append("Model generation and repair checks passed, but execution-backed tests were not run.")
+        report["status"] = "passed" if execution.get("status") == "passed" else "failed"
+        if report["status"] != "passed":
+            report["errors"].append("Generated project failed isolated execution-backed tests.")
     except Exception as exc:
         report["errors"].append(f"{type(exc).__name__}: {exc}")
     return report
