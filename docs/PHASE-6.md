@@ -50,7 +50,8 @@ Phase 5's five-task and four-task semantic acceptance gates must remain unchange
 
 ## Latest remediation work on `phase-6/acceptance-hardening-and-model-retrain`
 
-- Added a project-authored Phase 6 SFT curriculum with 36 distinct examples covering structured multi-file JSON output, debugging, and code continuation. Its report explicitly records that held-out acceptance tasks are excluded; it is not represented as a large external dataset.
+- Added a project-authored Phase 6 SFT curriculum with 144 distinct examples covering structured multi-file JSON output, debugging, and code continuation. Its report explicitly records that held-out acceptance tasks are excluded; it is not represented as a large external dataset.
+- Added a pinned MBPP importer for only the official training task IDs 601–974 (expected 374 examples), under CC BY 4.0 with attribution and source/output SHA-256 reporting. Official validation, test, and prompting IDs are excluded from training. The actual accepted count must be confirmed by the next workflow report.
 - Increased the next sequential training recipe from width 128 / 4 heads / 500 BPE merges to width 192 / 6 heads / 1,000 BPE merges, preserving four layers, the single-model sequential checkpoint lineage, 20,000 + 20,000 optimizer steps, and the existing Phase 5 gates. This is a capacity increase, not a guarantee of capability.
 - Added a dependency resolver that permits Python standard-library and generated-project-local imports only, plus a Docker execution harness with no network, non-root identity, read-only source mount, dropped capabilities, and resource limits.
 - Replaced the non-gating 8-chunk diagnostic with mandatory CI acceptance gates using up to 512 bounded chunks. The long-code report now requires more than 5,000 substantive lines, valid syntax, resolved dependencies, and a successful sandboxed `main()` execution.
