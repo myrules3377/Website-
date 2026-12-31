@@ -189,12 +189,36 @@ jobs:
           print("Accepted:", report["accepted"])
           print("Split counts:", counts)
           print("Licence review pending:", report.get("license_review_pending", 0))
-          assert report.get("license_review_pending", 0) == 0, "External datasets are blocked until their licence records receive explicit human approval."
-          assert report["accepted"] >= 2500, "Licensed Roman Urdu and project curricula were not ingested"
-          assert counts["train"] >= 20, "Not enough training records"
-          assert counts["test"] >= 2, "Held-out test split is empty or too small"
-          assert report["rejected"] == 0, "Curriculum contains rejected records"
+          failures = []
+          if report.get("license_review_pending", 0) != 0:
+              failures.append("External datasets are blocked until their licence records receive explicit human approval.")
+          if report["accepted"] < 2500:
+              failures.append(f"Licensed Roman Urdu and project curricula were not ingested: {report['accepted']} accepted")
+          if counts["train"] < 20:
+              failures.append(f"Not enough training records: {counts['train']}")
+          if counts["test"] < 2:
+              failures.append(f"Held-out test split is too small: {counts['test']}")
+          if report["rejected"] != 0:
+              failures.append(f"Rejected records require review: {report['rejected']}")
+          report["training_preflight"] = {"passed": not failures, "failures": failures}
+          Path("artifacts/curriculum/dataset-report.json").write_text(
+              json.dumps(report, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8"
+          )
+          print("DATASET_PREFLIGHT", json.dumps(report["training_preflight"]))
+          if failures:
+              raise SystemExit("\\n".join(failures))
           PY
+      - name: Upload early dataset and licence preflight report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase6-dataset-preflight
+          path: |
+            artifacts/curriculum/dataset-report.json
+            artifacts/uci/*-report.json
+            artifacts/mbpp-import-report.json
+          if-no-files-found: warn
+          retention-days: 30
       - name: Generate deterministic multi-language coding curriculum
         run: |
           PYTHONPATH=engine python -m own_model.coding_curriculum --output-dir artifacts/coding-curriculum
@@ -279,45 +303,93 @@ jobs:
           all_counts['test'] += len(coding_test)
           print('CODING_CURRICULUM_OVERSAMPLING', len(coding_train), 'unique examples x8 =', weighted_count,
                 'validation=', len(coding_validation), 'test=', len(coding_test))
-          import os, hashlib
+          import os, hashlib, json
+          from collections import Counter
           unique_counts = {}
           cross_split_seen = set()
+          cross_split_overlaps = {}
+          language_counts = Counter()
           for split in ('train', 'validation', 'test'):
               rows = [json.loads(line) for line in (combined / f'{split}.jsonl').read_text(encoding='utf-8').splitlines() if line.strip()]
-              split_hashes = {hashlib.sha256(' '.join(row['text'].split()).casefold().encode('utf-8')).hexdigest() for row in rows}
+              split_hash_map = {}
+              for row in rows:
+                  digest = hashlib.sha256(' '.join(row['text'].split()).casefold().encode('utf-8')).hexdigest()
+                  split_hash_map.setdefault(digest, row)
+              split_hashes = set(split_hash_map)
               overlap = cross_split_seen.intersection(split_hashes)
-              assert not overlap, f'Cross-split leakage detected in {split}: {len(overlap)} duplicate records'
+              cross_split_overlaps[split] = len(overlap)
               cross_split_seen.update(split_hashes)
               unique_counts[split] = len(split_hashes)
+              for row in split_hash_map.values():
+                  locale = row.get('locale')
+                  language = row.get('language')
+                  text_value = row.get('text', '')
+                  if language == 'roman-urdu' or locale == 'roman-ur':
+                      language_counts['roman-urdu'] += 1
+                  elif language == 'programming-code' or locale == 'code':
+                      language_counts['programming-code'] += 1
+                  elif language == 'urdu-script' or locale == 'ur' or any(
+                      0x0600 <= ord(char) <= 0x077F for char in text_value
+                  ):
+                      language_counts['urdu-script'] += 1
+
           minimum_total = max(1_000_000, int(os.environ['PHASE6_MIN_UNIQUE_RECORDS']))
           minimum_train = max(800_000, int(os.environ['PHASE6_MIN_TRAIN_RECORDS']))
           minimum_validation = max(100_000, int(os.environ['PHASE6_MIN_VALIDATION_RECORDS']))
           minimum_test = max(100_000, int(os.environ['PHASE6_MIN_TEST_RECORDS']))
-          print('REASONING_CURRICULUM_READY', all_counts)
-          print('UNIQUE_RECORD_COUNTS', unique_counts)
-          print('MINIMUM_UNIQUE_RECORD_GATES', {
-              'total': minimum_total, 'train': minimum_train,
-              'validation': minimum_validation, 'test': minimum_test
-          })
-          print('BALANCED_LANGUAGE_COVERAGE', language_counts)
-          assert sum(unique_counts.values()) >= minimum_total, f'Need at least {minimum_total} unique records; found {sum(unique_counts.values())}'
-          assert unique_counts['train'] >= minimum_train, f'Unique training records below threshold: {unique_counts}'
-          assert unique_counts['validation'] >= minimum_validation, f'Unique validation records below threshold: {unique_counts}'
-          assert unique_counts['test'] >= minimum_test, f'Unique held-out test records below threshold: {unique_counts}'
-          assert language_counts['roman-urdu'] >= 1000, f'Roman Urdu coverage too small: {language_counts}'
-          assert language_counts['urdu-script'] >= 100, f'Urdu-script coverage too small: {language_counts}'
-          assert language_counts['programming-code'] >= 100, f'Code coverage too small: {language_counts}'
-          (combined / 'combined-report.json').write_text(json.dumps({
-              'split_counts': all_counts, 'unique_split_counts': unique_counts,
+          gate_failures = []
+          total_unique = sum(unique_counts.values())
+          if any(cross_split_overlaps.values()):
+              gate_failures.append(f"Cross-split leakage detected: {cross_split_overlaps}")
+          if total_unique < minimum_total:
+              gate_failures.append(f"Need at least {minimum_total} unique records; found {total_unique}")
+          if unique_counts['train'] < minimum_train:
+              gate_failures.append(f"Unique training records below threshold: {unique_counts['train']} < {minimum_train}")
+          if unique_counts['validation'] < minimum_validation:
+              gate_failures.append(f"Unique validation records below threshold: {unique_counts['validation']} < {minimum_validation}")
+          if unique_counts['test'] < minimum_test:
+              gate_failures.append(f"Unique held-out test records below threshold: {unique_counts['test']} < {minimum_test}")
+          if language_counts['roman-urdu'] < 1000:
+              gate_failures.append(f"Roman Urdu coverage too small: {language_counts['roman-urdu']} < 1000")
+          if language_counts['urdu-script'] < 100:
+              gate_failures.append(f"Urdu-script coverage too small: {language_counts['urdu-script']} < 100")
+          if language_counts['programming-code'] < 100:
+              gate_failures.append(f"Code coverage too small: {language_counts['programming-code']} < 100")
+
+          gate_report = {
+              'schema_version': 1,
+              'raw_split_counts_including_oversampling': all_counts,
+              'unique_split_counts': unique_counts,
+              'unique_total': total_unique,
+              'cross_split_overlap_counts': cross_split_overlaps,
               'minimum_unique_records': {
                   'total': minimum_total, 'train': minimum_train,
                   'validation': minimum_validation, 'test': minimum_test
               },
-              'reasoning_records': report['total'], 'language_counts': language_counts,
+              'reasoning_records': report['total'],
+              'language_counts_recomputed_from_final_unique_splits': dict(language_counts),
               'licensed_roman_urdu_sources': ['UCI-458 CC-BY-4.0', 'UCI-854 CC-BY-4.0'],
-              'training_allowed': True
-          }, indent=2))
+              'training_allowed': not gate_failures,
+              'failures': gate_failures
+          }
+          (combined / 'combined-report.json').write_text(
+              json.dumps(gate_report, ensure_ascii=False, indent=2) + '\\n',
+              encoding='utf-8',
+          )
+          print('PHASE6_DATASET_GATE_REPORT', json.dumps(gate_report, ensure_ascii=False))
+          if gate_failures:
+              raise SystemExit('\\n'.join(gate_failures))
           PY
+      - name: Upload final unique-record and language coverage gate report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase6-final-dataset-quality-report
+          path: |
+            artifacts/combined-curriculum/combined-report.json
+            artifacts/curriculum/dataset-report.json
+          if-no-files-found: warn
+          retention-days: 30
       - name: Benchmark deterministic reasoning tools on held-out examples
         run: |
           PYTHONPATH=engine python -m own_model.benchmark_reasoning_tools \
