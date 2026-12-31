@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/phase6-ten-findings
+      - phase6/dataset-eligibility-gates
     paths:
       - .github/workflows/cc0-full-audit.yml
   workflow_dispatch:
@@ -19,10 +20,10 @@ jobs:
   full-dataset-audit:
     name: Download all 15 shards and audit records (no training)
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 360
     env:
       DATASET_REVISION: e7b322c848d90759cc0c5db57dc2e0497357ed41
-      GH_TOKEN: ${{ github.token }}
+      GH_TOKEN: ${{ secrets.PHASE6_AUDIT_GITHUB_TOKEN || github.token }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -159,7 +160,41 @@ jobs:
                   status = "NO_LICENSE_FOUND" if exc.code == 404 else ("RATE_LIMITED" if exc.code == 403 else "HTTP_ERROR")
                   licence_rows.append({"repo_name": repo, "status": status, "http_status": exc.code})
                   if exc.code == 403:
-                      break
+                      retry_after = exc.headers.get("Retry-After")
+                      reset_at = exc.headers.get("X-RateLimit-Reset")
+                      if retry_after and retry_after.isdigit():
+                          wait_seconds = int(retry_after) + 2
+                      elif reset_at and reset_at.isdigit():
+                          wait_seconds = max(2, int(reset_at) - int(time.time()) + 2)
+                      else:
+                          wait_seconds = min(300, 15 * (1 + index % 20))
+                      if wait_seconds > 900:
+                          raise SystemExit("GitHub API rate limit reset exceeds safe wait window; rerun audit with PHASE6_AUDIT_GITHUB_TOKEN secret.")
+                      print(f"GitHub API rate limit reached; waiting {wait_seconds}s before retrying {repo}.")
+                      time.sleep(wait_seconds)
+                      try:
+                          with urllib.request.urlopen(request, timeout=20) as response:
+                              payload = json.loads(response.read().decode("utf-8"))
+                          lic = payload.get("license") or {}
+                          encoded = payload.get("content", "")
+                          body = base64.b64decode(encoded).decode("utf-8", errors="replace") if encoded else ""
+                          safe_name = re.sub(r"[^A-Za-z0-9_.-]+", "_", repo)
+                          repo_suffix = hashlib.sha256(repo.encode("utf-8")).hexdigest()[:16]
+                          license_file_sha256 = hashlib.sha256(body.encode("utf-8")).hexdigest() if body else None
+                          if body:
+                              (licence_dir / (safe_name + "-" + repo_suffix + ".LICENSE")).write_text(body, encoding="utf-8")
+                          licence_rows.append({
+                              "repo_name": repo, "status": "LICENSE_FOUND" if body else "LICENSE_METADATA_ONLY",
+                              "spdx_id": lic.get("spdx_id"), "license_name": lic.get("name"),
+                              "license_url": lic.get("url"), "html_url": payload.get("html_url"),
+                              "download_url": payload.get("download_url"), "path": payload.get("path"),
+                              "license_file_saved": bool(body), "license_file_sha256": license_file_sha256
+                          })
+                      except Exception as retry_exc:
+                          licence_rows.append({"repo_name": repo, "status": "RATE_LIMITED_OR_RETRY_FAILED",
+                                               "error_type": type(retry_exc).__name__})
+                  else:
+                      licence_rows.append({"repo_name": repo, "status": status, "http_status": exc.code})
               except Exception as exc:
                   licence_rows.append({"repo_name": repo, "status": "FETCH_ERROR", "error_type": type(exc).__name__})
               if index % 50 == 0:
