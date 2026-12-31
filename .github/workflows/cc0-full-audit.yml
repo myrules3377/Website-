@@ -233,7 +233,7 @@ jobs:
               "repository_level_licence_evidence_in_records": False,
               "training_eligible": False,
               "all_records_training_eligible": False,
-              "raw_shards_retained": False,
+              "raw_shards_retained": True,
               "training_started": False,
               "decision": "AUDIT_ONLY_PENDING_REPOSITORY_LEVEL_LICENCE_AND_PRIVACY_REVIEW"
           }
@@ -243,7 +243,7 @@ jobs:
           if rows == 0 or malformed:
               raise SystemExit("Full dataset audit failed structural validation")
           PY
-      - name: Upload aggregate audit report only
+      - name: Upload full audit evidence (shards, checksums, licences, and report)
         if: always()
         uses: actions/upload-artifact@v4
         with:
