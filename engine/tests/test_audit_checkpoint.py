@@ -6,12 +6,12 @@ import torch
 
 from own_model.audit_checkpoint import audit_model_dir
 from own_model.model import SmallCausalLM
-from own_model.tokenizer import ByteBPETokenizer
+from own_model.tokenizer import ByteBPETokenizer, ByteTokenizer
 
 
-def _write_bundle(root, *, include_lineage=True):
+def _write_bundle(root, *, include_lineage=True, utf8_byte_tokenizer=False):
     root.mkdir(parents=True, exist_ok=True)
-    tokenizer = ByteBPETokenizer(merges=[])
+    tokenizer = ByteTokenizer() if utf8_byte_tokenizer else ByteBPETokenizer(merges=[])
     tokenizer_data = tokenizer.to_dict()
     tokenizer_sha = hashlib.sha256(
         json.dumps(tokenizer_data, ensure_ascii=False, sort_keys=True).encode("utf-8")
@@ -137,3 +137,34 @@ def test_legacy_inference_bundle_remains_auditable_without_lineage_fields(tmp_pa
     assert report["status"] == "passed", report["errors"]
     strict = audit_model_dir(bundle, require_training_lineage=True)
     assert strict["status"] == "failed"
+
+def test_checkpoint_audit_accepts_runtime_supported_utf8_byte_tokenizer(tmp_path):
+    bundle = _write_bundle(
+        tmp_path / "utf8-byte",
+        include_lineage=False,
+        utf8_byte_tokenizer=True,
+    )
+    report = audit_model_dir(bundle)
+    assert report["status"] == "passed", report["errors"]
+    assert report["tokenizer_type"] == "utf8-byte-v1"
+    assert report["checks"]["tokenizer_structure_valid"] is True
+
+
+def test_checkpoint_audit_rejects_invalid_bpe_merge_table(tmp_path):
+    bundle = _write_bundle(tmp_path / "bad-bpe", include_lineage=False)
+    tokenizer_path = bundle / "tokenizer.json"
+    tokenizer = json.loads(tokenizer_path.read_text(encoding="utf-8"))
+    tokenizer["merges"] = [[999, 1000]]
+    tokenizer["vocab_size"] = 260
+    tokenizer_path.write_text(json.dumps(tokenizer), encoding="utf-8")
+    manifest_path = bundle / "model-manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["tokenizer"] = tokenizer
+    manifest["tokenizer_sha256"] = hashlib.sha256(
+        json.dumps(tokenizer, ensure_ascii=False, sort_keys=True).encode("utf-8")
+    ).hexdigest()
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    report = audit_model_dir(bundle)
+    assert report["status"] == "failed"
+    assert any("Tokenizer structure is invalid" in error for error in report["errors"])
+
