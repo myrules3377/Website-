@@ -47,11 +47,17 @@ def merge_files(inputs: list[Path], output: Path) -> dict:
         chosen = dict(copies[0])
         sources = sorted({item["source"] for item in copies if item.get("source")})
         urls = sorted({item["source_url"] for item in copies if item.get("source_url")})
+        evidence_urls = sorted({item["license_evidence_url"] for item in copies if item.get("license_evidence_url")})
         chosen["source"] = " | ".join(sources)
         chosen["attribution"] = " | ".join(sorted({
             item.get("attribution", item["source"]) for item in copies
         }))
         chosen["source_url"] = " | ".join(urls)
+        chosen["license_evidence_url"] = " | ".join(evidence_urls)
+        chosen["license_review_status"] = (
+            "approved" if all(item.get("license_review_status") == "approved" for item in copies)
+            else "pending_human_review"
+        )
         chosen["merged_source_count"] = len(sources)
         merged.append(chosen)
         label = next(iter(labels))
