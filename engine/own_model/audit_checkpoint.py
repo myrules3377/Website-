@@ -29,6 +29,13 @@ def tokenizer_fingerprint(tokenizer: dict[str, Any]) -> str:
 def audit_model_dir(model_dir: Path, *, require_training_lineage: bool = False) -> dict[str, Any]:
     import torch
 
+    requested_dir = Path(model_dir)
+    if requested_dir.is_symlink() or not requested_dir.is_dir():
+        return {
+            "status": "failed", "checks": {},
+            "errors": ["Model directory must be a regular directory and must not be a symbolic link."],
+        }
+    model_dir = requested_dir.resolve()
     manifest_path = model_dir / "model-manifest.json"
     tokenizer_path = model_dir / "tokenizer.json"
     checkpoint_path = model_dir / "checkpoint.pt"
