@@ -623,8 +623,8 @@ jobs:
   # branches are not relied upon for PR acceptance.
   phase6-real-checkpoint-verification:
     name: Phase 6 real-checkpoint acceptance
-    needs: [train-model]
-    if: needs.train-model.result == 'success'
+    needs: [train-model, coding-benchmark, multilingual-diagnostics]
+    if: needs.train-model.result == 'success' && needs.coding-benchmark.result == 'success' && needs.multilingual-diagnostics.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 330
     permissions:
