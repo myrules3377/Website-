@@ -11,7 +11,7 @@ class MBPPImportTests(unittest.TestCase):
             {"task_id": 974, "text": "return three", "code": "def g():\n    return 3", "test_list": ["assert g() == 3"]},
             {"task_id": 975, "text": "held out", "code": "def h(): return 4", "test_list": ["assert h() == 4"]},
         ]
-        records, skipped = convert_rows(rows)
+        records, skipped = convert_rows(rows, minimum_accepted=2)
         self.assertEqual([item["source_record_id"] for item in records], ["mbpp-601", "mbpp-974"])
         self.assertEqual(skipped["outside_official_train_split"], 2)
         self.assertTrue(all(item["license"] == "CC-BY-4.0" for item in records))
