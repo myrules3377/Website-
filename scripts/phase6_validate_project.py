@@ -30,7 +30,7 @@ def substantive_lines(text: str) -> list[str]:
             elif isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and node.value.value is Ellipsis:
                 ignored.add(node.lineno)
             elif isinstance(node, ast.Return) and (
-                node.value is None or isinstance(node.value, ast.Constant)
+                node.value is None or (isinstance(node.value, ast.Constant) and (node.value.value is None or isinstance(node.value.value, bool)))
             ):
                 ignored.add(node.lineno)
             elif isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant):
