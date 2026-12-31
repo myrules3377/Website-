@@ -145,7 +145,7 @@ def validate(root: Path) -> dict:
             local_refs.extend(re.findall(r"""url\(\s*['"]?([^'")]+)""", content, re.I))
         for ref in local_refs:
             ref = ref.strip()
-            if not ref or re.match(r"^(?:https?:|data:|mailto:|tel:|//|#|var\\()", ref, re.I):
+            if not ref or re.match(r"^(?:https?:|data:|mailto:|tel:|//|#|var\()", ref, re.I):
                 continue
             target_ref = ref.split("?", 1)[0].split("#", 1)[0]
             target = ((root / target_ref.lstrip("/")) if target_ref.startswith("/")
