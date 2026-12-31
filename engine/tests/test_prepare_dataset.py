@@ -111,7 +111,7 @@ def test_prepare_records_requires_external_evidence_and_rejects_pii(monkeypatch)
         },
     ])
     assert report["provenance_rejected"] == 3
-    assert report["license_review_pending"] == 2
+    assert report["license_review_pending"] == 3
     assert report["pii_flagged"] == 1
     assert report["accepted"] == 1
     accepted = next(row for rows in splits.values() for row in rows)
