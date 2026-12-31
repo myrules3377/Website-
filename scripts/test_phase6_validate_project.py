@@ -20,13 +20,13 @@ class ValidatorTests(unittest.TestCase):
 
     def test_noop_and_constant_filler_do_not_count_as_substantive(self):
         source = (
-            "def empty():\\n"
-            "    pass\\n"
-            "def placeholder():\\n"
-            "    return None\\n"
-            "unused = 123\\n"
-            "def useful(value):\\n"
-            "    return value + 1\\n"
+            "def empty():\n"
+            "    pass\n"
+            "def placeholder():\n"
+            "    return None\n"
+            "unused = 123\n"
+            "def useful(value):\n"
+            "    return value + 1\n"
         )
         self.assertEqual(
             VALIDATOR.substantive_lines(source),
@@ -36,7 +36,7 @@ class ValidatorTests(unittest.TestCase):
     def test_missing_javascript_module_reference_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            (root / "app.js").write_text('import "./missing.js";\\n', encoding="utf-8")
+            (root / "app.js").write_text('import "./missing.js";\n', encoding="utf-8")
             report = VALIDATOR.validate(root)
             self.assertFalse(report["passed"])
             self.assertTrue(any("required local reference not found" in e["message"] for e in report["errors"]))
@@ -44,7 +44,7 @@ class ValidatorTests(unittest.TestCase):
     def test_missing_css_url_reference_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            (root / "styles.css").write_text("body { background: url('./missing.png'); }\\n", encoding="utf-8")
+            (root / "styles.css").write_text("body { background: url('./missing.png'); }\n", encoding="utf-8")
             report = VALIDATOR.validate(root)
             self.assertFalse(report["passed"])
             self.assertTrue(any("required local reference not found" in e["message"] for e in report["errors"]))
@@ -52,7 +52,7 @@ class ValidatorTests(unittest.TestCase):
     def test_invalid_typescript_syntax_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            (root / "broken.ts").write_text("const answer: = 42;\\n", encoding="utf-8")
+            (root / "broken.ts").write_text("const answer: = 42;\n", encoding="utf-8")
             report = VALIDATOR.validate(root)
             self.assertFalse(report["passed"])
             self.assertTrue(any("TypeScript" in e["message"] or "Expression expected" in e["message"] for e in report["errors"]))
@@ -60,7 +60,7 @@ class ValidatorTests(unittest.TestCase):
     def test_invalid_css_syntax_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            (root / "broken.css").write_text("body { color: red;\\n", encoding="utf-8")
+            (root / "broken.css").write_text("body { color: red;\n", encoding="utf-8")
             report = VALIDATOR.validate(root)
             self.assertFalse(report["passed"])
             self.assertTrue(any("css" in e["message"].lower() or "unclosed" in e["message"].lower() for e in report["errors"]))
