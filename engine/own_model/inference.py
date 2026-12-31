@@ -35,7 +35,10 @@ def quantize_model_for_cpu(model: SmallCausalLM):
 
 
 def load_owned_model(model_dir: Path, device: str = "cpu", *, quantize: bool = False):
-    model_dir = model_dir.resolve()
+    requested_dir = Path(model_dir)
+    if requested_dir.is_symlink() or not requested_dir.is_dir():
+        raise ValueError("Model directory must be a regular directory and must not be a symbolic link")
+    model_dir = requested_dir.resolve()
     manifest_path = model_dir / "model-manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     if manifest.get("training_origin") != "random_initialization":
