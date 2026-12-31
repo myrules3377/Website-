@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from own_model.dataset_eligibility import _language, run_gate
+from own_model.dataset_eligibility import _language, _verify_shard_checksums, run_gate
 
 
 class DatasetEligibilityGateTests(unittest.TestCase):
@@ -160,6 +160,24 @@ class DatasetEligibilityGateTests(unittest.TestCase):
         self.assertFalse(report["gates"]["3_privacy_screening"]["passed"])
         self.assertFalse(report["gates"]["4_exact_and_near_deduplication"]["passed"])
         self.assertEqual(report["decision"], "BLOCKED")
+
+    def test_shard_manifest_rejects_modified_or_unlisted_shards(self):
+        shard_dir = self.root / "shards"
+        shard_dir.mkdir()
+        shard = shard_dir / "part-0.jsonl.zst"
+        shard.write_bytes(b"pinned shard bytes")
+        manifest = self.root / "shards.sha256"
+        digest = hashlib.sha256(shard.read_bytes()).hexdigest()
+        manifest.write_text(f"{digest}  /tmp/part-0.jsonl.zst\\n", encoding="utf-8")
+        audit = {
+            "shards_expected": 1,
+            "shards_manifest_sha256": hashlib.sha256(manifest.read_bytes()).hexdigest(),
+        }
+        self.assertTrue(_verify_shard_checksums(shard_dir, manifest, audit))
+        shard.write_bytes(b"tampered shard bytes")
+        self.assertFalse(_verify_shard_checksums(shard_dir, manifest, audit))
+        (shard_dir / "unexpected.jsonl.zst").write_bytes(b"extra")
+        self.assertFalse(_verify_shard_checksums(shard_dir, manifest, audit))
 
     def test_repository_language_does_not_misclassify_readme_as_code(self):
         meta = {"repo_language": "Python", "file_name": "README.md", "mime_type": "text/plain"}
