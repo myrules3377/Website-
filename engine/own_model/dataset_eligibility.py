@@ -148,6 +148,11 @@ def run_gate(records_path: Path, licence_index_path: Path, audit_report_path: Pa
             if not isinstance(text, str) or not text.strip() or not isinstance(meta, dict):
                 counts["invalid_shape"] += 1
                 continue
+            combined_text = text + " " + " ".join(str(value) for value in meta.values())
+            flag = _private_or_pii(combined_text)
+            if flag:
+                counts[f"privacy_rejected_{flag}"] += 1
+                continue
             repo = meta.get("repo_name")
             if not isinstance(repo, str) or repo not in licence_by_repo:
                 repo_missing += 1
@@ -158,11 +163,6 @@ def run_gate(records_path: Path, licence_index_path: Path, audit_report_path: Pa
                     or lic.get("spdx_id") not in ALLOWED_SPDX
                     or not _review_is_valid(lic)):
                 counts["licence_rejected"] += 1
-                continue
-            combined_text = text + " " + " ".join(str(value) for value in meta.values())
-            flag = _private_or_pii(combined_text)
-            if flag:
-                counts[f"privacy_rejected_{flag}"] += 1
                 continue
             normalized = _normalise(text)
             digest = hashlib.sha256(normalized.encode()).hexdigest()
