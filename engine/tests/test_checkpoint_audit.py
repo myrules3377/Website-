@@ -19,11 +19,11 @@ class CheckpointAuditTests(unittest.TestCase):
             "pad_id": 0,
             "bos_id": 1,
             "eos_id": 2,
-            "vocab_size": 8,
+            "vocab_size": 259,
             "merges": [],
         }
         model = SmallCausalLM(
-            vocab_size=8,
+            vocab_size=259,
             context_length=16,
             width=4,
             layers=1,
