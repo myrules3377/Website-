@@ -5,7 +5,8 @@ promote a checkpoint, or provide legal certification.
 
 ## Run
 
-Install the same streaming reader used by the audit workflow:
+Install the same streaming reader used by the audit workflow. The CLI requires
+ both the saved licence directory and the pinned shard checksum manifest:
 
 ```bash
 python -m pip install zstandard
