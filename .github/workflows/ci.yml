@@ -34,11 +34,14 @@ jobs:
   model-audit:
     name: Select and verify one canonical owned model
     runs-on: ubuntu-latest
+    timeout-minutes: 330
     permissions:
       contents: read
       actions: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -47,14 +50,30 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install pytest
           python -m pip install "torch==2.2.2+cpu" --extra-index-url https://download.pytorch.org/whl/cpu
-      - name: Download Run #59 checkpoint candidates
+      - name: Wait for current sequential training run
+        id: training-run
+        working-directory: engine
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CURRENT_SHA: ${{ github.sha }}
+          CURRENT_BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: python -m own_model.wait_for_training_run --timeout-minutes 310
+      - name: Download first snapshot from the sequential training run
         uses: actions/download-artifact@v4
         with:
-          name: multilingual-curriculum-training-experiment
-          path: /tmp/run59-model
+          name: model-pass-1
+          path: /tmp/run59-model/pass-1
           github-token: ${{ secrets.GITHUB_TOKEN }}
           repository: ${{ github.repository }}
-          run-id: 52709114657
+          run-id: ${{ steps.training-run.outputs.run_id }}
+      - name: Download second snapshot from the same sequential training run
+        uses: actions/download-artifact@v4
+        with:
+          name: model-pass-2
+          path: /tmp/run59-model/pass-2
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ steps.training-run.outputs.run_id }}
       - name: Select exactly one comparable canonical checkpoint
         working-directory: engine
         run: |
@@ -73,9 +92,11 @@ jobs:
           validation = manifest.get("validation", {})
           steps = training.get("total_steps")
           loss = validation.get("average_completion_cross_entropy")
+          selection = json.loads(Path("/tmp/phase6-checkpoint-selection.json").read_text(encoding="utf-8"))
+          assert selection.get("lineage", {}).get("status") == "verified_sequential_single_model", "Snapshots do not prove one sequential model lineage"
           assert isinstance(steps, int) and steps > 0, "Selected model has no recorded optimizer steps"
           assert isinstance(loss, (int, float)) and math.isfinite(float(loss)), "Selected model has no valid held-out validation loss"
-          print("single-model-metadata=PASS", "training_steps=", steps, "validation_loss=", loss)
+          print("single-model-metadata=PASS", "training_steps=", steps, "validation_loss=", loss, "lineage=verified")
           PY
           python -m own_model.audit_checkpoint --model-dir /tmp/phase6-selected-model
       - name: Validate Phase 6 real-checkpoint evaluator syntax and CLI
