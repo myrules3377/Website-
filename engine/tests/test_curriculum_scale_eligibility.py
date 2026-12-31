@@ -24,3 +24,13 @@ def test_repeated_coding_problem_solving_lessons_are_scale_ineligible():
     assert report["accepted"] == 200
     assert report["provenance_rejected"] == 0
     assert all(row.get("scale_eligible") is False for values in splits.values() for row in values)
+
+def test_every_checked_in_project_authored_curriculum_is_scale_ineligible():
+    root = Path(__file__).parents[1] / "own_model" / "curriculum"
+    for filename in ("multilingual_foundations.jsonl", "coding_instruction_pairs.jsonl", "ethical_cybersecurity.jsonl"):
+        rows = [json.loads(line) for line in (root / filename).read_text(encoding="utf-8").splitlines() if line.strip()]
+        assert rows, filename
+        assert all(row.get("scale_eligible") is False for row in rows), filename
+        if filename == "ethical_cybersecurity.jsonl":
+            assert all(row["license"] == "Project-original educational content; authorized for this repository" for row in rows)
+
