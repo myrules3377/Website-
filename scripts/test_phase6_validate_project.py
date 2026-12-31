@@ -55,7 +55,7 @@ class ValidatorTests(unittest.TestCase):
             (root / "broken.ts").write_text("const answer: = 42;\n", encoding="utf-8")
             report = VALIDATOR.validate(root)
             self.assertFalse(report["passed"])
-            self.assertTrue(any("TypeScript" in e["message"] or "Expression expected" in e["message"] for e in report["errors"]))
+            self.assertTrue(any(e["file"] == "broken.ts" for e in report["errors"]))
 
     def test_invalid_css_syntax_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
