@@ -222,10 +222,11 @@ def audit_model_dir(model_dir: Path, *, require_training_lineage: bool = False) 
             errors.append("Checkpoint parent SHA-256 must be null or a 64-character lowercase hexadecimal digest.")
         if resumed_from_step == 0 and manifest_parent is not None:
             errors.append("A first training segment cannot claim a parent checkpoint.")
-        if isinstance(resumed_from_step, int) and resumed_from_step > 0 and manifest_parent is None:
-            errors.append("A resumed training segment must identify its parent checkpoint hash.")
-        if resumed_from_step > 0 and training_meta.get("rng_state_restored") is not True:
-            errors.append("A resumed training segment must confirm RNG-state restoration.")
+        if isinstance(resumed_from_step, int) and not isinstance(resumed_from_step, bool) and resumed_from_step > 0:
+            if manifest_parent is None:
+                errors.append("A resumed training segment must identify its parent checkpoint hash.")
+            if training_meta.get("rng_state_restored") is not True:
+                errors.append("A resumed training segment must confirm RNG-state restoration.")
 
     optimizer_state = checkpoint.get("optimizer_state")
     checks["optimizer_state_present"] = isinstance(optimizer_state, dict)
