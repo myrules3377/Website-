@@ -20,6 +20,31 @@ SECRET_PATTERNS = [
     re.compile(r"\bsk-[A-Za-z0-9_-]{24,}\b"),
     re.compile(r"""(?i)(?:api[_-]?key|access[_-]?token|secret)\s*[:=]\s*['"][^'"]{12,}['"]"""),
 ]
+PII_PATTERNS = [
+    re.compile(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b"),
+    re.compile(r"(?<!\w)(?:\+?\d[\d .()/-]{7,}\d)(?!\w)"),
+]
+PROJECT_AUTHORED_SOURCE_PREFIXES = (
+    "MY OWN AI CODE STUDIO original",
+    "MY OWN VIP AI Code Studio original",
+    "MY OWN VIP AI CODE STUDIO original",
+    "Original project-authored educational curriculum for MY OWN VIP AI CODE STUDIO",
+    "MY OWN project-authored deterministic reasoning curriculum",
+)
+
+
+def _has_complete_provenance(item: dict, source: str, license_name: str) -> bool:
+    """Require project-authored source identity or auditable external source/licence links."""
+    if source.startswith(PROJECT_AUTHORED_SOURCE_PREFIXES):
+        return license_name.startswith(("Project-original", "CC0-1.0"))
+    source_url = item.get("source_url")
+    evidence_url = item.get("license_evidence_url")
+    attribution = item.get("attribution")
+    return all(
+        isinstance(value, str) and value.startswith("https://")
+        for value in (source_url, evidence_url)
+    ) and isinstance(attribution, str) and bool(attribution.strip())
+
 
 
 def _normalize(text: str) -> str:
@@ -56,7 +81,7 @@ def prepare_records(records: list[dict]) -> tuple[dict[str, list[dict]], dict]:
     splits = {"train": [], "validation": [], "test": []}
     seen: set[str] = set()
     report = {
-        "accepted": 0, "duplicates": 0, "rejected": 0, "secret_flagged": 0,
+        "accepted": 0, "duplicates": 0, "rejected": 0, "secret_flagged": 0, "pii_flagged": 0, "provenance_rejected": 0,
         "split_counts": {}, "category_counts": {}, "category_split_counts": {},
         "license_counts": {}, "source_counts": {}, "language_counts": {},
         "language_split_counts": {}, "warnings": [],
@@ -83,6 +108,14 @@ def prepare_records(records: list[dict]) -> tuple[dict[str, list[dict]], dict]:
             report["secret_flagged"] += 1
             report["rejected"] += 1
             continue
+        if any(pattern.search(text) for pattern in PII_PATTERNS):
+            report["pii_flagged"] += 1
+            report["rejected"] += 1
+            continue
+        if not _has_complete_provenance(item, source.strip(), license_name.strip()):
+            report["provenance_rejected"] += 1
+            report["rejected"] += 1
+            continue
 
         digest = hashlib.sha256(_normalize(text).encode("utf-8")).hexdigest()
         if digest in seen:
@@ -99,7 +132,7 @@ def prepare_records(records: list[dict]) -> tuple[dict[str, list[dict]], dict]:
             "content_sha256": digest, "category": category, "language": language,
         }
         # Preserve the provenance needed for CC BY attribution and data audits.
-        for metadata_field in ("source_url", "attribution", "original_record_sha256", "prompt", "expected_answer", "locale"):
+        for metadata_field in ("source_url", "license_evidence_url", "attribution", "original_record_sha256", "source_record_id", "source_revision", "prompt", "expected_answer", "locale"):
             metadata_value = item.get(metadata_field)
             if isinstance(metadata_value, str) and metadata_value.strip():
                 prepared_record[metadata_field] = metadata_value.strip()[:5000]
@@ -142,7 +175,11 @@ def prepare_records(records: list[dict]) -> tuple[dict[str, list[dict]], dict]:
         report["warnings"].append("At least one split is empty; add more unique records before training/evaluation.")
     if report["rejected"]:
         report["warnings"].append("Rejected records require review before training.")
-    report["policy_note"] = "Source and licence metadata are user-supplied and are not independent proof of licence or ownership."
+    if report["provenance_rejected"]:
+        report["warnings"].append("External records without HTTPS source/evidence URLs and creator attribution were rejected.")
+    if report["pii_flagged"]:
+        report["warnings"].append("Records containing email-like or phone-like personal data were rejected.")
+    report["policy_note"] = "Provenance URLs and attribution improve auditability but do not independently certify legal permission; human licence review is still required."
     report["quality_note"] = "Review per-category split coverage and provenance; tiny corpora may not populate every split."
     return splits, report
 
