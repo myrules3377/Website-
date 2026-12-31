@@ -150,21 +150,33 @@ def _split_for_repo(repo: str) -> str:
     return "train" if bucket < 80 else "validation" if bucket < 90 else "test"
 
 
-def _has_licence_evidence(item: dict) -> bool:
+def _has_licence_evidence(item: dict, licence_dir: Path | None) -> bool:
     digest = item.get("license_file_sha256")
     url = item.get("html_url")
-    return (
-        item.get("license_file_saved") is True
-        and isinstance(digest, str)
-        and re.fullmatch(r"[0-9a-f]{64}", digest) is not None
-        and isinstance(url, str)
-        and url.startswith("https://")
-    )
+    repo = item.get("repo_name")
+    if (
+        item.get("license_file_saved") is not True
+        or not isinstance(digest, str)
+        or re.fullmatch(r"[0-9a-f]{64}", digest) is None
+        or not isinstance(url, str)
+        or not url.startswith("https://")
+        or not isinstance(repo, str)
+        or licence_dir is None
+        or licence_dir.is_symlink()
+        or not licence_dir.is_dir()
+    ):
+        return False
+    safe_name = re.sub(r"[^A-Za-z0-9_.-]+", "_", repo)
+    licence_path = licence_dir / (safe_name + ".LICENSE")
+    if licence_path.is_symlink() or not licence_path.is_file():
+        return False
+    digest_actual = hashlib.sha256(licence_path.read_bytes()).hexdigest()
+    return digest_actual == digest
 
 
 def run_gate(records_path: Path, licence_index_path: Path, audit_report_path: Path,
              output_dir: Path, min_records: int = 1_000_000,
-             min_language_count: int = 100) -> dict:
+             min_language_count: int = 100, licence_dir: Path | None = None) -> dict:
     audit = json.loads(audit_report_path.read_text(encoding="utf-8"))
     expected_shards = int(audit.get("shards_expected", 0))
     processed_shards = int(audit.get("shards_downloaded_and_processed", 0))
@@ -183,7 +195,7 @@ def run_gate(records_path: Path, licence_index_path: Path, audit_report_path: Pa
             licence_failures[str(item.get("status", "missing_status"))] += 1
         elif item.get("spdx_id") not in ALLOWED_SPDX:
             licence_failures["licence_not_allowlisted"] += 1
-        elif not _has_licence_evidence(item):
+        elif not _has_licence_evidence(item, licence_dir):
             licence_failures["licence_file_evidence_missing_or_invalid"] += 1
         elif not _review_is_valid(item):
             licence_failures["human_review_missing_or_invalid"] += 1
@@ -223,7 +235,7 @@ def run_gate(records_path: Path, licence_index_path: Path, audit_report_path: Pa
             lic = licence_by_repo[repo]
             if (lic.get("status") != "LICENSE_FOUND"
                     or lic.get("spdx_id") not in ALLOWED_SPDX
-                    or not _has_licence_evidence(lic)
+                    or not _has_licence_evidence(lic, licence_dir)
                     or not _review_is_valid(lic)):
                 counts["licence_rejected"] += 1
                 continue
@@ -326,6 +338,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--records", required=True, type=Path)
     parser.add_argument("--licence-index", required=True, type=Path)
+    parser.add_argument("--licence-dir", required=True, type=Path,
+                        help="Directory containing the exact saved licence files named by the licence index.")
     parser.add_argument("--audit-report", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--min-records", type=int, default=1_000_000)
