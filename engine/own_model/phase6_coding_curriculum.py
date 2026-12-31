@@ -46,7 +46,7 @@ def records() -> list[dict]:
                 "    return _records.get(record_id)\n"
             )
             report_source = (
-                f"from {domain}_store import _records\n\n"
+                f"from {domain}_{variant}_store import _records\n\n"
                 f"def {count_name}():\n"
                 "    return len(_records)\n"
             )
