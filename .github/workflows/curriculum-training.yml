@@ -289,9 +289,14 @@ jobs:
                 'validation=', len(coding_validation), 'test=', len(coding_test))
           import os, hashlib
           unique_counts = {}
+          cross_split_seen = set()
           for split in ('train', 'validation', 'test'):
               rows = [json.loads(line) for line in (combined / f'{split}.jsonl').read_text(encoding='utf-8').splitlines() if line.strip()]
-              unique_counts[split] = len({hashlib.sha256(' '.join(row['text'].split()).casefold().encode('utf-8')).hexdigest() for row in rows})
+              split_hashes = {hashlib.sha256(' '.join(row['text'].split()).casefold().encode('utf-8')).hexdigest() for row in rows}
+              overlap = cross_split_seen.intersection(split_hashes)
+              assert not overlap, f'Cross-split leakage detected in {split}: {len(overlap)} duplicate records'
+              cross_split_seen.update(split_hashes)
+              unique_counts[split] = len(split_hashes)
           minimum_total = max(100_000, int(os.environ['PHASE6_MIN_UNIQUE_RECORDS']))
           minimum_train = max(80_000, int(os.environ['PHASE6_MIN_TRAIN_RECORDS']))
           minimum_validation = max(10_000, int(os.environ['PHASE6_MIN_VALIDATION_RECORDS']))
