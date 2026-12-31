@@ -20,7 +20,8 @@ export type GenerationResult = {
 };
 export type ChunkGenerator = (prompt: string, maxNewTokens: number) => Promise<string>;
 
-const MAX_CHUNKS = 512;
+const DEFAULT_MAX_CHUNKS = 512;
+const MAX_SUPPORTED_CHUNKS = 10000;
 const MAX_TOKENS_PER_CHUNK = 256;
 const TARGET_LONG_CODE_LINES = 5001;
 
@@ -69,19 +70,29 @@ function summarize(files: WorkflowFile[]): { lines: number; repeatedLineRatio: n
 
 function buildChunkPrompt(task: string, files: WorkflowFile[], targetLines: number, mode: "multi-file" | "long-code", repairFeedback: string): string {
   const summary = summarize(files);
-  const manifest = files.slice(-10).map(file => file.path + " (" + substantiveLines(file.content).length + " substantive lines)").join("\n");
-  const latest = files[files.length - 1];
-  const recentTail = latest ? latest.path + ":\n" + latest.content.slice(-500) : "(no file yet)";
+  // Full manifest prevents older files from disappearing from project context.
+  const manifest = files.map(file =>
+    file.path + " (" + substantiveLines(file.content).length + " substantive lines, " +
+    file.content.length + " chars)"
+  ).join("\n");
+  // Include several recent file tails so cross-file contracts remain visible.
+  const recentContext = files.slice(-4).map(file =>
+    file.path + " — recent source tail:\n" + file.content.slice(-900)
+  ).join("\n\n");
+  const projectMap = files.map(file => file.path).join(", ") || "(no files yet)";
   return [
     "Phase 6 project generation. Mode: " + mode,
+    "This is one continuous project session. Preserve all prior files and contracts.",
     "Target substantive lines: " + targetLines + ". Current: " + summary.lines + ". Remaining: " + Math.max(0, targetLines - summary.lines) + ".",
-    "Recent file manifest:\n" + (manifest || "(none)"),
-    "Latest source tail:\n" + recentTail,
-    repairFeedback ? "Validation feedback to fix:\n" + repairFeedback.slice(0, 600) : "",
-    "Original task: " + task.slice(0, 1200),
-    "Never use filler, TODOs, placeholders, or claim tests passed. Keep paths, imports and APIs consistent. Use action=create for a new file, append to continue an existing file, and replace to repair an existing file.",
+    "Complete project file manifest:\n" + (manifest || "(none)"),
+    "Known project paths: " + projectMap,
+    "Recent source context:\n" + (recentContext || "(no source yet)"),
+    repairFeedback ? "Validation feedback to fix:\n" + repairFeedback.slice(0, 2400) : "",
+    "Original task (authoritative; do not silently narrow scope): " + task,
+    "Maintain imports, exports, names, schemas, routes and APIs across all files. Never overwrite existing work unless validation feedback requires a targeted replace. Create new files for new modules. Append only when continuing the same file.",
+    "Never use filler, TODOs, placeholders, repeated declarations, or claim tests passed. Keep paths safe and relative. Do not mark done until every requested feature and required file is present and validation feedback is resolved.",
     'Return exactly one JSON object and no Markdown fences. Schema: {"path":"safe/relative/path.ext","action":"create"|"append"|"replace","content":"source text","done":false}.',
-    "Generate the next useful file or continuation chunk. Set done=true only when the requested work is complete."
+    "Generate the next smallest coherent implementation chunk. Set done=true only when the complete requested project is ready for validation."
   ].filter(Boolean).join("\n\n");
 }
 
@@ -110,9 +121,9 @@ export async function generateProjectInChunks(
   if (!Number.isInteger(maxNewTokens) || maxNewTokens < 1 || maxNewTokens > MAX_TOKENS_PER_CHUNK) {
     throw new Error("Per-chunk token limit must be between 1 and 256.");
   }
-  const maxChunks = options.maxChunks ?? MAX_CHUNKS;
-  if (!Number.isInteger(maxChunks) || maxChunks < 1 || maxChunks > MAX_CHUNKS) {
-    throw new Error("Chunk limit must be between 1 and 512.");
+  const maxChunks = options.maxChunks ?? DEFAULT_MAX_CHUNKS;
+  if (!Number.isSafeInteger(maxChunks) || maxChunks < 1 || maxChunks > MAX_SUPPORTED_CHUNKS) {
+    throw new Error("Chunk limit must be between 1 and " + MAX_SUPPORTED_CHUNKS + ".");
   }
   let files = (options.initialFiles ?? []).map(file => ({ ...file }));
   if (files.length) validateProjectFiles(files);
