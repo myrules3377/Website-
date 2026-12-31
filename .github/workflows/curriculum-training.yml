@@ -22,6 +22,7 @@ on:
     branches: [main]
     paths:
       - "engine/own_model/curriculum/**"
+      - "engine/own_model/phase6_coding_curriculum.py"
       - "engine/own_model/benchmarks/coding_5.jsonl"
       - "engine/own_model/coding_curriculum.py"
       - "engine/own_model/train.py"
