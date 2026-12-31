@@ -1,4 +1,4 @@
-name: Studio CI + Phase 6 Verification
+name: Studio Frontend + Project Validator CI
 on:
   push:
     branches: [main, "phase-2/**", "phase-3/**", "phase-4/**", "phase-5/**", "phase-6/**", "fix/**", "remove-local-http-engine"]
@@ -31,181 +31,28 @@ jobs:
           npm run typecheck
           npm test
           npm run build
-  model-audit:
-    name: Select and verify one canonical owned model
+  phase6-backend-tests:
+    name: Phase 6 backend regression tests
     runs-on: ubuntu-latest
-    timeout-minutes: 330
+    timeout-minutes: 35
     permissions:
       contents: read
-      actions: read
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Install CPU PyTorch and test runner
+      - name: Install backend test dependencies
         run: |
           python -m pip install --upgrade pip
           python -m pip install pytest
           python -m pip install "torch==2.2.2+cpu" --extra-index-url https://download.pytorch.org/whl/cpu
-      - name: Wait for current sequential training run
-        id: training-run
-        working-directory: engine
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CURRENT_SHA: ${{ github.sha }}
-          CURRENT_BRANCH: ${{ github.base_ref || github.head_ref || github.ref_name }}
-        run: python -m own_model.wait_for_training_run --timeout-minutes 310
-      - name: Download first snapshot from the sequential training run
-        uses: actions/download-artifact@v4
-        with:
-          name: model-pass-1
-          path: /tmp/run59-model/pass-1
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          repository: ${{ github.repository }}
-          run-id: ${{ steps.training-run.outputs.run_id }}
-      - name: Download second snapshot from the same sequential training run
-        uses: actions/download-artifact@v4
-        with:
-          name: model-pass-2
-          path: /tmp/run59-model/pass-2
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          repository: ${{ github.repository }}
-          run-id: ${{ steps.training-run.outputs.run_id }}
-      - name: Select exactly one comparable canonical checkpoint
-        working-directory: engine
-        run: |
-          python -m own_model.select_phase6_checkpoint \
-            --artifact-root /tmp/run59-model \
-            --output-dir /tmp/phase6-selected-model \
-            --report /tmp/phase6-checkpoint-selection.json
-      - name: Verify selected model training and validation metadata
-        working-directory: engine
-        run: |
-          python - <<'PY'
-          import json, math
-          from pathlib import Path
-          manifest = json.loads(Path("/tmp/phase6-selected-model/model-manifest.json").read_text(encoding="utf-8"))
-          training = manifest.get("training", {})
-          validation = manifest.get("validation", {})
-          steps = training.get("total_steps")
-          loss = validation.get("average_completion_cross_entropy")
-          selection = json.loads(Path("/tmp/phase6-checkpoint-selection.json").read_text(encoding="utf-8"))
-          assert selection.get("lineage", {}).get("status") == "verified_sequential_single_model", "Snapshots do not prove one sequential model lineage"
-          assert isinstance(steps, int) and steps > 0, "Selected model has no recorded optimizer steps"
-          assert isinstance(loss, (int, float)) and math.isfinite(float(loss)), "Selected model has no valid held-out validation loss"
-          print("single-model-metadata=PASS", "training_steps=", steps, "validation_loss=", loss, "lineage=verified")
-          PY
-          python -m own_model.audit_checkpoint --model-dir /tmp/phase6-selected-model
-      - name: Validate Phase 6 real-checkpoint evaluator syntax and CLI
-        working-directory: engine
-        run: |
-          python -m py_compile own_model/phase6_acceptance.py
-          python -m own_model.phase6_acceptance --help
-      - name: Backend verification pass 1 — complete pytest suite
+      - name: Backend verification pass 1 — full pytest suite
         working-directory: engine
         run: PYTHONPATH=. pytest -q tests
-      - name: Backend verification pass 2 — complete pytest suite
+      - name: Backend verification pass 2 — full pytest suite
         working-directory: engine
         run: PYTHONPATH=. pytest -q tests
-      - name: Export the single selected checkpoint for offline browser use
-        working-directory: engine
-        run: |
-          mkdir -p /tmp/browser-model-package
-          python -m own_model.export_browser --model-dir /tmp/phase6-selected-model --output /tmp/browser-model-package/own-model-phase6.zip
-      - name: Upload selected model and selection evidence
-        uses: actions/upload-artifact@v4
-        with:
-          name: phase6-single-owned-model
-          path: |
-            /tmp/browser-model-package/own-model-phase6.zip
-            /tmp/phase6-checkpoint-selection.json
-          if-no-files-found: error
-          retention-days: 30
-      - name: Run real inference against the single selected checkpoint
-        working-directory: engine
-        run: |
-          python -m own_model.inference_cli \
-            --model-dir /tmp/phase6-selected-model \
-            --prompt "Write a Python function that adds two numbers." \
-            --max-new-tokens 64 > /tmp/phase6-inference-smoke.json
-          python - <<'PY'
-          import json
-          from pathlib import Path
-          result = json.loads(Path("/tmp/phase6-inference-smoke.json").read_text(encoding="utf-8"))
-          assert result["status"] == "ok"
-          assert result["checkpoint_audit"] == "passed"
-          assert 0 <= result["generated_tokens"] <= result["max_new_tokens"]
-          print("single-owned-model-inference=PASS", result["architecture"], result["generated_tokens"])
-          PY
-
-      - name: Prepare constrained Python execution image
-        run: docker pull python:3.11-slim
-      - name: Run mandatory real-checkpoint Phase 6 acceptance gates
-        id: phase6-acceptance
-        working-directory: engine
-        timeout-minutes: 90
-        run: |
-          python -m own_model.phase6_acceptance \
-            --model-dir /tmp/phase6-selected-model \
-            --report-dir /tmp/phase6-acceptance-reports \
-            --long-code-max-chunks 512
-      - name: Upload mandatory Phase 6 acceptance reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: phase6-real-checkpoint-acceptance
-          path: /tmp/phase6-acceptance-reports/*.json
-          if-no-files-found: warn
-          retention-days: 30
-
-  offline-browser-integration:
-    name: Verify selected model is bundled for offline browser use
-    needs: [model-audit, frontend]
-    if: always() && needs.model-audit.result != 'cancelled' && needs.frontend.result == 'success'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - name: Download selected model package artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: phase6-single-owned-model
-          path: /tmp/phase6-model
-      - name: Bundle the selected model into the website
-        run: |
-          set -euo pipefail
-          test -s /tmp/phase6-model/browser-model-package/own-model-phase6.zip
-          mkdir -p public/models
-          cp /tmp/phase6-model/browser-model-package/own-model-phase6.zip public/models/own-model.zip
-      - name: Build website with the actual selected model package
-        run: |
-          npm install
-          npm run typecheck
-          npm test
-          npm run build
-      - name: Verify offline model package is present and integrity-consistent in dist
-        run: |
-          python - <<'PY'
-          import hashlib, json, zipfile
-          from pathlib import Path
-          package = Path("dist/models/own-model.zip")
-          assert package.is_file() and package.stat().st_size > 0, "Built website is missing the own-model package"
-          with zipfile.ZipFile(package) as archive:
-              manifest = json.loads(archive.read("model-manifest.json"))
-              weights = archive.read(manifest["weights_file"])
-          assert hashlib.sha256(weights).hexdigest() == manifest["weights_sha256"], "Bundled model weights hash mismatch"
-          assert manifest["runtime"]["id"] == "my-own-browser-runtime-v1"
-          print("OFFLINE_BROWSER_MODEL_BUNDLE=PASS", manifest["architecture"], manifest["parameter_count_unique"])
-          PY
 
   phase6-project-validator:
     name: Phase 6 safe project validation

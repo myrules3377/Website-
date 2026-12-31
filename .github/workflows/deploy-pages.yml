@@ -1,10 +1,9 @@
 name: Deploy Studio website after Phase 6 acceptance
 on:
   workflow_run:
-    workflows: ["Studio CI + Phase 6 Verification"]
+    workflows: ["Phase 6 Model Verification"]
     types: [completed]
     branches: [main]
-  workflow_dispatch:
 permissions:
   contents: read
   actions: read
@@ -15,14 +14,14 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    if: github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - name: Checkout the exact source commit verified by Phase 6 CI
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ github.event.workflow_run.head_sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -35,12 +34,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "${{ github.event_name }}" == "workflow_run" ]]; then
-            run_id="${{ github.event.workflow_run.id }}"
-          else
-            run_id="$(gh run list --workflow ci.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
-          fi
-          test -n "$run_id"
+          run_id="${{ github.event.workflow_run.id }}"
           echo "Using successful Phase 6 CI run: $run_id"
           gh run download "$run_id" --name phase6-single-owned-model --dir /tmp/phase6-model
           test -s /tmp/phase6-model/browser-model-package/own-model-phase6.zip

@@ -18,7 +18,7 @@ from typing import Any
 
 from .audit_checkpoint import audit_model_dir
 from .inference import generate_text, load_owned_model
-from .phase6_execution import execute_long_code_sandbox, validate_python_dependencies
+from .phase6_execution import PYTHON_SANDBOX_IMAGE, execute_long_code_sandbox, validate_python_dependencies
 
 
 def sha256(data: bytes) -> str:
@@ -142,7 +142,7 @@ class GeneratedProjectContract(unittest.TestCase):
             "--cpus", "1",
             "--tmpfs", "/tmp:rw,noexec,nosuid,size=16m",
             "--mount", f"type=bind,src={root},dst=/workspace,readonly",
-            "python:3.11-slim",
+            PYTHON_SANDBOX_IMAGE,
             "python", "-I", "-S", "-B", "-m", "unittest",
             "discover", "-s", "/workspace", "-p", "test_*.py",
         ]
@@ -169,6 +169,7 @@ def multi_file_test(model, tokenizer) -> dict[str, Any]:
         "status": "failed",
         "same_selected_checkpoint": True,
         "generation": {},
+        "generation_execution_validation": {"status": "not_run"},
         "repair": {},
         "files": [],
         "errors": [],
@@ -205,6 +206,13 @@ def multi_file_test(model, tokenizer) -> dict[str, Any]:
         syntax_errors = [error for path, source in project.items() for error in validate_python_source(source, path)]
         if syntax_errors:
             raise ValueError("; ".join(syntax_errors))
+
+        # Prove the original model-generated project works before injecting the deliberate defect.
+        # The sandbox adds independent add/subtract contracts, so model-authored tests cannot self-certify.
+        generation_execution = execute_python_tests_sandbox(project)
+        report["generation_execution_validation"] = generation_execution
+        if generation_execution.get("status") != "passed":
+            raise ValueError("initial model-generated project failed independent sandbox contracts; repair phase is not allowed")
 
         # Introduce a controlled semantic defect using the generated function's AST,
         # then ask the same selected checkpoint to repair the broken project.
@@ -263,6 +271,38 @@ def multi_file_test(model, tokenizer) -> dict[str, Any]:
     return report
 
 
+
+REQUIRED_LONG_CODE_API = (
+    "normalize_whitespace",
+    "slugify",
+    "chunk_text",
+    "safe_divide",
+    "deep_merge_dicts",
+    "parse_key_value_lines",
+    "is_palindrome",
+    "unique_preserve_order",
+)
+
+
+def validate_long_code_contract_surface(source: str) -> list[str]:
+    """Require every externally tested public API exactly once at module scope."""
+    tree = ast.parse(source, filename="generated_long_code.py")
+    counts = {
+        name: sum(
+            isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name
+            for node in tree.body
+        )
+        for name in REQUIRED_LONG_CODE_API
+    }
+    errors = []
+    for name, count in counts.items():
+        if count == 0:
+            errors.append(f"required public function {name!r} is missing")
+        elif count > 1:
+            errors.append(f"required public function {name!r} is defined {count} times; exactly once is required")
+    return errors
+
+
 def long_code_test(model, tokenizer, max_chunks: int) -> dict[str, Any]:
     report: dict[str, Any] = {
         "test": "long_code_generation_over_5000_substantive_lines",
@@ -285,8 +325,17 @@ def long_code_test(model, tokenizer, max_chunks: int) -> dict[str, Any]:
             "You are writing one real, useful, standard-library-only Python module for an offline developer toolkit. "
             "Continue the same module with new, complete top-level functions or classes. "
             "Every addition must be substantive, executable, and meaningfully different; no filler, repeated code, "
-            "comments-only lines, TODOs, placeholders, or markdown fences. Do not define main() yet; "
-            "a single self-check main() will be requested after the code reaches its line target. Return Python source only. "
+            "comments-only lines, TODOs, placeholders, or markdown fences. "
+            "The final module MUST implement each exact public function exactly once: "
+            "normalize_whitespace(text) collapses whitespace runs to one ASCII space; "
+            "slugify(text) lowercases ASCII letters, replaces each run of non-alphanumeric characters with one hyphen, and trims edge hyphens; "
+            "chunk_text(text, max_chars) returns consecutive lossless chunks no longer than max_chars, returns [] for empty text, and raises ValueError when max_chars is not positive; "
+            "safe_divide(a, b) returns a / b and returns None when b is zero; "
+            "deep_merge_dicts(left, right) recursively merges nested dictionaries with right-hand values taking precedence; "
+            "parse_key_value_lines(text) ignores blank and # comment lines, splits each remaining line at its first =, trims key/value, and lets the last duplicate key win; "
+            "is_palindrome(text) compares case-insensitive alphanumeric characters only; "
+            "unique_preserve_order(items) removes duplicates while preserving first occurrence order. "
+            "Do not define main() until the finalizer asks for it. Return Python source only. "
             f"Chunk {index + 1}/{max_chunks}. Do not repeat declarations or logic from this recent module tail:\n"
             + tail + "\n"
         )
@@ -380,14 +429,19 @@ def long_code_test(model, tokenizer, max_chunks: int) -> dict[str, Any]:
         {"generated_long_code.py": joined} if joined else {}
     )
     report["dependency_validation"] = dependencies
+    contract_surface_errors = validate_long_code_contract_surface(joined) if not syntax_errors else ["contract surface cannot be checked until syntax is valid"]
+    report["semantic_contracts"] = {"status": "pending" if not contract_surface_errors else "failed", "required_public_functions": list(REQUIRED_LONG_CODE_API), "independent_test_count": 9, "surface_errors": contract_surface_errors}
+    if contract_surface_errors:
+        report["errors"].extend(contract_surface_errors)
     if dependencies.get("status") != "passed":
         report["errors"].extend(dependencies.get("errors", []))
 
-    if not syntax_errors and dependencies.get("status") == "passed" and len(lines) > 5000 and ratio <= 0.35:
+    if not syntax_errors and not contract_surface_errors and dependencies.get("status") == "passed" and len(lines) > 5000 and ratio <= 0.35:
         execution = execute_long_code_sandbox(joined, timeout_seconds=300)
         report["execution_validation"] = execution
+        report["semantic_contracts"] = {"status": execution.get("status"), "independent_test_count": 9, "details": execution.get("stdout", "")[-6000:]}
         if execution.get("status") != "passed":
-            report["errors"].append("Generated long-code module failed constrained execution-backed validation.")
+            report["errors"].append("Generated long-code module failed independent semantic contract tests or constrained execution.")
     else:
         report["execution_validation"] = {
             "status": "not_run",
@@ -401,6 +455,7 @@ def long_code_test(model, tokenizer, max_chunks: int) -> dict[str, Any]:
         and not syntax_errors
         and dependencies.get("status") == "passed"
         and report["execution_validation"].get("status") == "passed"
+        and report["semantic_contracts"].get("status") == "passed"
         else "failed"
     )
     return report

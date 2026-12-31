@@ -1,9 +1,24 @@
 import unittest
 
-from own_model.phase6_execution import validate_python_dependencies
+from own_model.phase6_execution import PYTHON_SANDBOX_IMAGE, long_code_contract_harness, validate_python_dependencies
 
 
 class Phase6ExecutionTests(unittest.TestCase):
+    def test_long_code_harness_has_independent_behavioral_contracts(self):
+        harness = long_code_contract_harness()
+        required = (
+            "test_normalize_whitespace", "test_slugify", "test_chunk_text",
+            "test_safe_divide", "test_deep_merge_dicts", "test_parse_key_value_lines",
+            "test_is_palindrome", "test_unique_preserve_order", "test_main_is_json_serializable",
+        )
+        for name in required:
+            self.assertIn(name, harness)
+        self.assertIn("unittest.TextTestRunner", harness)
+        self.assertIn("generated_long_code", harness)
+
+    def test_sandbox_image_is_pinned_to_an_immutable_digest(self):
+        self.assertRegex(PYTHON_SANDBOX_IMAGE, r"^python:3\.11-slim@sha256:[0-9a-f]{64}$")
+
     def test_accepts_stdlib_and_local_modules(self):
         result = validate_python_dependencies({
             "pkg/__init__.py": "",

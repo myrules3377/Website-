@@ -1,16 +1,14 @@
-"""Wait for the newest compatible sequential curriculum-training run.
+"""Select the curriculum-training run for the exact source commit.
 
-The CI job must never download a hard-coded, stale model artifact. This helper
-selects a successful training workflow run on the same branch whose commit is
-an ancestor of the current verification commit, then writes its run ID to the
-GitHub Actions output file.
+Verification consumes artifacts only from a training run whose head SHA exactly
+matches the commit being verified. Ancestor/descendant matches are unsafe because
+they can pair a checkpoint trained from different source or dataset code.
 """
 from __future__ import annotations
 
 import argparse
 import json
 import os
-import subprocess
 import time
 import urllib.parse
 import urllib.request
@@ -18,7 +16,9 @@ from typing import Any
 
 
 def list_training_runs(repository: str, branch: str, token: str) -> list[dict[str, Any]]:
-    query = urllib.parse.urlencode({"branch": branch, "per_page": 20})
+    # SHA-256 commit identity is globally unique; do not hide a valid run behind
+    # a stale or differently-normalized branch filter from the caller.
+    query = urllib.parse.urlencode({"per_page": 100})
     url = (
         f"https://api.github.com/repos/{repository}/actions/workflows/"
         f"curriculum-training.yml/runs?{query}"
@@ -39,37 +39,13 @@ def list_training_runs(repository: str, branch: str, token: str) -> list[dict[st
     return runs
 
 
-def is_ancestor(candidate_sha: str, current_sha: str) -> bool:
-    if not candidate_sha or not current_sha:
-        return False
-    result = subprocess.run(
-        ["git", "merge-base", "--is-ancestor", candidate_sha, current_sha],
-        check=False,
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
-    return result.returncode == 0
-
-
-def commits_are_related(candidate_sha: str, current_sha: str) -> bool:
-    """Accept training commits on either side of the verification commit.
-
-    A training workflow may finish on a newer commit pushed to the same branch
-    after the verification workflow started. Requiring the training commit to
-    be an ancestor rejects that valid run and leaves CI polling until timeout.
-    Both commits must still be on the requested branch (enforced by the API
-    branch filter in list_training_runs).
-    """
-    return is_ancestor(candidate_sha, current_sha) or is_ancestor(current_sha, candidate_sha)
-
-
 def choose_compatible_run(runs: list[dict[str, Any]], current_sha: str) -> dict[str, Any] | None:
+    if not current_sha:
+        return None
     for run in runs:
-        if run.get("event") not in {"push", "pull_request"}:
+        if run.get("event") not in {"push", "workflow_dispatch"}:
             continue
-        head_sha = run.get("head_sha")
-        if isinstance(head_sha, str) and commits_are_related(head_sha, current_sha):
+        if run.get("head_sha") == current_sha:
             return run
     return None
 
@@ -98,14 +74,18 @@ def wait_for_run(
             if status == "completed":
                 if conclusion != "success":
                     raise RuntimeError(
-                        f"Matching curriculum training run {run_id} completed with conclusion={conclusion!r}."
+                        f"Exact-commit curriculum training run {run_id} completed with conclusion={conclusion!r}."
                     )
                 return run_id
         else:
-            print("No compatible curriculum training run found yet; waiting.", flush=True)
+            print(
+                f"No exact-commit curriculum training run found yet; waiting. "
+                f"branch={branch!r} head_sha={current_sha!r} visible_runs={len(runs)}.",
+                flush=True,
+            )
         time.sleep(poll_seconds)
     raise TimeoutError(
-        f"No successful sequential curriculum-training run appeared within {timeout_minutes} minutes."
+        f"No successful exact-commit curriculum-training run appeared within {timeout_minutes} minutes."
     )
 
 
@@ -118,14 +98,12 @@ def main() -> int:
     args = parser.parse_args()
     token = os.environ.get("GH_TOKEN")
     if not args.repository or not args.branch or not args.current_sha or not token:
-        parser.error("repository, branch, current SHA, and GH_TOKEN are required.")
+        parser.error("repository, branch, exact current SHA, and GH_TOKEN are required.")
     if not 1 <= args.timeout_minutes <= 320:
         parser.error("--timeout-minutes must be between 1 and 320.")
     try:
-        run_id = wait_for_run(
-            args.repository, args.branch, args.current_sha, token, args.timeout_minutes
-        )
-    except (OSError, ValueError, RuntimeError, TimeoutError, subprocess.SubprocessError) as exc:
+        run_id = wait_for_run(args.repository, args.branch, args.current_sha, token, args.timeout_minutes)
+    except (OSError, ValueError, RuntimeError, TimeoutError) as exc:
         parser.exit(1, f"training-run selection failed: {type(exc).__name__}: {exc}\n")
     output_path = os.environ.get("GITHUB_OUTPUT")
     if not output_path:
