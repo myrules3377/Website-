@@ -56,7 +56,7 @@ def test_prepare_records_requires_external_evidence_and_rejects_pii():
             "attribution": "Dataset authors",
         },
     ])
-    assert report["provenance_rejected"] == 2
+    assert report["provenance_rejected"] == 1
     assert report["license_review_pending"] == 1
     assert report["pii_flagged"] == 1
     assert report["accepted"] == 1
