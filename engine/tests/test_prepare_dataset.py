@@ -5,8 +5,8 @@ from own_model.prepare_dataset import evaluate_quality_gate, prepare_file, prepa
 
 
 def test_prepare_records_deduplicates_and_uses_disjoint_stable_splits():
-    records = [{"text": f"Category: python\nLesson: sample {i}", "source": "MY OWN project-authored test curriculum", "license": "CC0-1.0"} for i in range(300)]
-    records += [{"text": "Category: python\nLesson: sample 1", "source": "MY OWN project-authored test curriculum", "license": "CC0-1.0"}]
+    records = [{"text": f"Category: python\nLesson: sample {i}", "source": "MY OWN VIP AI Code Studio original coding instruction examples, authored for this project", "license": "Project-original educational content; authorized for this repository"} for i in range(300)]
+    records += [{"text": "Category: python\nLesson: sample 1", "source": "MY OWN VIP AI Code Studio original coding instruction examples, authored for this project", "license": "Project-original educational content; authorized for this repository"}]
     first, report = prepare_records(records)
     second, second_report = prepare_records(records)
     assert report["accepted"] == 300
@@ -25,12 +25,39 @@ def test_prepare_records_rejects_missing_provenance_and_secret_like_text():
     splits, report = prepare_records([
         {"text": "no provenance", "source": "", "license": "MIT"},
         {"text": "token = 'ghp_abcdefghijklmnopqrstuvwxyz123456'", "source": "test", "license": "MIT"},
-        {"text": "valid safe text", "source": "MY OWN project-authored test curriculum", "license": "CC0-1.0"},
+        {"text": "valid safe text", "source": "MY OWN VIP AI Code Studio original coding instruction examples, authored for this project", "license": "Project-original educational content; authorized for this repository"},
     ])
     assert report["rejected"] == 2
     assert report["secret_flagged"] == 1
     assert sum(map(len, splits.values())) == 1
     assert "Rejected records require review before training." in report["warnings"]
+
+
+def test_project_source_prefix_cannot_be_forged():
+    splits, report = prepare_records([{
+        "text": "not an approved project source",
+        "source": "MY OWN project-authored arbitrary source",
+        "license": "CC0-1.0",
+    }])
+    assert report["accepted"] == 0
+    assert report["provenance_rejected"] == 1
+    assert sum(map(len, splits.values())) == 0
+
+
+def test_pii_filter_detects_phone_but_keeps_ip_addresses_and_dates():
+    internal_source = "MY OWN VIP AI Code Studio original coding instruction examples, authored for this project"
+    internal_license = "Project-original educational content; authorized for this repository"
+    rows = [
+        {"text": "Call me at +92 300 1234567", "source": internal_source, "license": internal_license},
+        {"text": "Use IP 192.168.100.200 on 2026-12-31", "source": internal_source, "license": internal_license},
+        {"text": "Use version 3.11.18.2 in the example", "source": internal_source, "license": internal_license},
+    ]
+    splits, report = prepare_records(rows)
+    assert report["pii_flagged"] == 1
+    assert report["accepted"] == 2
+    accepted = [item["text"] for values in splits.values() for item in values]
+    assert any("192.168.100.200" in text for text in accepted)
+    assert any("3.11.18.2" in text for text in accepted)
 
 
 def test_prepare_records_requires_external_evidence_and_rejects_pii(monkeypatch):
@@ -52,8 +79,8 @@ def test_prepare_records_requires_external_evidence_and_rejects_pii(monkeypatch)
         },
         {
             "text": "Contact jane@example.org for details",
-            "source": "MY OWN project-authored test curriculum",
-            "license": "CC0-1.0",
+            "source": "MY OWN VIP AI Code Studio original coding instruction examples, authored for this project",
+            "license": "Project-original educational content; authorized for this repository",
         },
         {
             "text": "verified external example",
@@ -84,7 +111,7 @@ def test_prepare_records_requires_external_evidence_and_rejects_pii(monkeypatch)
 
 def test_prepare_file_writes_splits_and_auditable_report(tmp_path):
     source = tmp_path / "input.jsonl"
-    source.write_text("".join(json.dumps({"text": f"Category: javascript\ncode example {i}", "source": "MY OWN project-authored test curriculum", "license": "CC0-1.0"}) + "\n" for i in range(300)), encoding="utf-8")
+    source.write_text("".join(json.dumps({"text": f"Category: javascript\ncode example {i}", "source": "MY OWN VIP AI Code Studio original coding instruction examples, authored for this project", "license": "Project-original educational content; authorized for this repository"}) + "\n" for i in range(300)), encoding="utf-8")
     report = prepare_file(source, tmp_path / "out")
     assert report["accepted"] == 300
     assert report["input_records"] == 300
@@ -100,9 +127,9 @@ def test_prepare_file_writes_splits_and_auditable_report(tmp_path):
 
 def test_prepare_records_reports_language_balance_and_corpus_scale():
     records = [
-        {"text": "یہ ایک اردو سبق ہے۔", "source": "MY OWN project-authored test curriculum", "license": "CC0-1.0"},
-        {"text": "Mujhe Python sikhao, yeh asaan hai.", "source": "MY OWN project-authored test curriculum", "license": "CC0-1.0"},
-        {"text": "Category: python\\nprint('hello')", "source": "MY OWN project-authored test curriculum", "license": "CC0-1.0"},
+        {"text": "یہ ایک اردو سبق ہے۔", "source": "MY OWN VIP AI Code Studio original coding instruction examples, authored for this project", "license": "Project-original educational content; authorized for this repository"},
+        {"text": "Mujhe Python sikhao, yeh asaan hai.", "source": "MY OWN VIP AI Code Studio original coding instruction examples, authored for this project", "license": "Project-original educational content; authorized for this repository"},
+        {"text": "Category: python\\nprint('hello')", "source": "MY OWN VIP AI Code Studio original coding instruction examples, authored for this project", "license": "Project-original educational content; authorized for this repository"},
     ]
     _, report = prepare_records(records)
     assert report["language_counts"]["urdu-script"] == 1
@@ -114,7 +141,7 @@ def test_prepare_records_reports_language_balance_and_corpus_scale():
 
 def test_dataset_quality_gate_enforces_minimum_records_and_language_coverage():
     records = [
-        {"text": f"Category: python\\nprint('example {i}')", "source": "MY OWN project-authored test curriculum", "license": "CC0-1.0"}
+        {"text": f"Category: python\\nprint('example {i}')", "source": "MY OWN VIP AI Code Studio original coding instruction examples, authored for this project", "license": "Project-original educational content; authorized for this repository"}
         for i in range(300)
     ]
     _, report = prepare_records(records)
