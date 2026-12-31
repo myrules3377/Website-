@@ -35,7 +35,7 @@ class ValidatorTests(unittest.TestCase):
 
     def test_javascript_string_statement_is_not_counted_as_python_docstring(self):
         self.assertEqual(
-            VALIDATOR.substantive_lines('"use strict";\n'),
+            VALIDATOR.substantive_lines('"use strict";\n', ".js"),
             ['"use strict";'],
         )
 
