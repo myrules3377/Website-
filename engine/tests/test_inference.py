@@ -74,6 +74,18 @@ class OwnModelInferenceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 load_owned_model(link)
 
+    def test_legacy_manifest_uses_checkpoint_config_and_embedded_tokenizer(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self.make_bundle(Path(tmp))
+            manifest_path = folder / "model-manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest.pop("model_config")
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            (folder / "tokenizer.json").unlink()
+            model, tokenizer, loaded_manifest = load_owned_model(folder)
+            self.assertEqual(model.config["architecture"], loaded_manifest["architecture"])
+            self.assertEqual(tokenizer.vocab_size, model.config["vocab_size"])
+
     def test_malformed_manifest_object_is_rejected_clearly(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = self.make_bundle(Path(tmp))
