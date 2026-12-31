@@ -1,0 +1,270 @@
+"""Fail-closed Phase 6 dataset eligibility gate.
+
+Consumes normalized JSONL records with text + meta.repo_name and a repository
+licence index. It never trains a model. Clean splits are published only when
+all provenance, privacy, deduplication, split-integrity, and scale gates pass.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import tempfile
+from collections import Counter, defaultdict
+from datetime import datetime
+from pathlib import Path
+from typing import Iterable
+
+ALLOWED_SPDX = {"CC0-1.0", "Unlicense"}
+SECRET_PATTERNS = (
+    re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
+    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"),
+    re.compile(r"\bsk-[A-Za-z0-9_-]{24,}\b"),
+    re.compile(r"""(?i)(?:api[_-]?key|access[_-]?token|secret)\s*[:=]\s*['"][^'"]{12,}['"]"""),
+)
+EMAIL = re.compile(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b")
+PHONE = re.compile(r"(?<!\w)\+?(?:\d[\s()./-]?){9,14}\d(?!\w)")
+
+
+def _read_jsonl(path: Path) -> Iterable[dict]:
+    with path.open("r", encoding="utf-8") as stream:
+        for line_no, line in enumerate(stream, 1):
+            if not line.strip():
+                continue
+            try:
+                item = json.loads(line)
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"{path}:{line_no}: malformed JSONL") from exc
+            if not isinstance(item, dict):
+                raise ValueError(f"{path}:{line_no}: each JSONL row must be an object")
+            yield item
+
+
+def _review_is_valid(item: dict) -> bool:
+    if item.get("review_status") != "approved":
+        return False
+    if not all(isinstance(item.get(k), str) and item[k].strip()
+               for k in ("reviewed_by", "reviewed_at", "review_notes")):
+        return False
+    try:
+        stamp = datetime.fromisoformat(item["reviewed_at"].replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return stamp.tzinfo is not None and stamp.utcoffset() is not None
+
+
+def _private_or_pii(text: str) -> str | None:
+    if any(pattern.search(text) for pattern in SECRET_PATTERNS):
+        return "secret_pattern"
+    if EMAIL.search(text):
+        return "email"
+    for match in PHONE.finditer(text):
+        digits = re.sub(r"\D", "", match.group(0))
+        if 10 <= len(digits) <= 15:
+            return "phone_candidate"
+    return None
+
+
+def _normalise(text: str) -> str:
+    return " ".join(text.casefold().split())
+
+
+def _simhash(text: str) -> int:
+    words = re.findall(r"\w+", text.casefold())
+    features = [" ".join(words[i:i + 3]) for i in range(max(1, len(words) - 2))]
+    vector = [0] * 64
+    for feature in features:
+        value = int.from_bytes(hashlib.blake2b(feature.encode(), digest_size=8).digest(), "big")
+        for bit in range(64):
+            vector[bit] += 1 if (value >> bit) & 1 else -1
+    result = 0
+    for bit, weight in enumerate(vector):
+        if weight >= 0:
+            result |= 1 << bit
+    return result
+
+
+def _language(text: str, meta: dict) -> str:
+    declared = meta.get("language")
+    if isinstance(declared, str) and declared.strip():
+        return declared.strip().casefold()
+    if any("\u0600" <= char <= "\u077f" for char in text):
+        return "urdu-script"
+    words = set(re.findall(r"[a-z]+", text.casefold()))
+    hints = {"mujhe", "hai", "hain", "ka", "ki", "ke", "mein", "aur",
+             "kya", "nahi", "yeh", "agar", "kaise", "karo", "karna"}
+    if len(words & hints) >= 2:
+        return "roman-urdu"
+    if meta.get("repo_language"):
+        return "programming-code"
+    return "english-or-other"
+
+
+def run_gate(records_path: Path, licence_index_path: Path, audit_report_path: Path,
+             output_dir: Path, min_records: int = 1_000_000,
+             min_language_count: int = 100) -> dict:
+    audit = json.loads(audit_report_path.read_text(encoding="utf-8"))
+    expected_shards = int(audit.get("shards_expected", 0))
+    processed_shards = int(audit.get("shards_downloaded_and_processed", 0))
+    repos_expected = int(audit.get("unique_repository_names", 0))
+    licence_rows = list(_read_jsonl(licence_index_path))
+    licence_by_repo = {str(row.get("repo_name", "")): row for row in licence_rows if row.get("repo_name")}
+
+    gate1 = (expected_shards > 0 and processed_shards == expected_shards
+             and int(audit.get("malformed_records", -1)) == 0
+             and bool(audit.get("licence_collection_complete", False))
+             and len(licence_by_repo) == repos_expected)
+    licence_failures = Counter()
+    for repo in set(licence_by_repo):
+        item = licence_by_repo[repo]
+        if item.get("status") != "LICENSE_FOUND":
+            licence_failures[str(item.get("status", "missing_status"))] += 1
+        elif item.get("spdx_id") not in ALLOWED_SPDX:
+            licence_failures["licence_not_allowlisted"] += 1
+        elif not _review_is_valid(item):
+            licence_failures["human_review_missing_or_invalid"] += 1
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    temp_dir = Path(tempfile.mkdtemp(prefix=".eligibility-", dir=output_dir))
+    split_files = {name: (temp_dir / f"{name}.jsonl").open("w", encoding="utf-8")
+                   for name in ("train", "validation", "test")}
+    exact_seen: set[str] = set()
+    near_bands: dict[tuple[int, int], list[int]] = defaultdict(list)
+    signatures: list[int] = []
+    counts = Counter()
+    language_counts = Counter()
+    split_counts = Counter()
+    repo_missing = 0
+    try:
+        for row in _read_jsonl(records_path):
+            counts["records_scanned"] += 1
+            text = row.get("text")
+            meta = row.get("meta")
+            if not isinstance(text, str) or not text.strip() or not isinstance(meta, dict):
+                counts["invalid_shape"] += 1
+                continue
+            repo = meta.get("repo_name")
+            if not isinstance(repo, str) or repo not in licence_by_repo:
+                repo_missing += 1
+                counts["missing_repo_licence"] += 1
+                continue
+            lic = licence_by_repo[repo]
+            if (lic.get("status") != "LICENSE_FOUND"
+                    or lic.get("spdx_id") not in ALLOWED_SPDX
+                    or not _review_is_valid(lic)):
+                counts["licence_rejected"] += 1
+                continue
+            flag = _private_or_pii(text)
+            if flag:
+                counts[f"privacy_rejected_{flag}"] += 1
+                continue
+            normalized = _normalise(text)
+            digest = hashlib.sha256(normalized.encode()).hexdigest()
+            if digest in exact_seen:
+                counts["exact_duplicates"] += 1
+                continue
+            signature = _simhash(normalized)
+            candidates: set[int] = set()
+            for band in range(4):
+                key = (band, (signature >> (band * 16)) & 0xffff)
+                candidates.update(near_bands[key])
+            if any((signature ^ signatures[index]).bit_count() <= 3 for index in candidates):
+                counts["near_duplicates"] += 1
+                continue
+            index = len(signatures)
+            signatures.append(signature)
+            for band in range(4):
+                near_bands[(band, (signature >> (band * 16)) & 0xffff)].append(index)
+            exact_seen.add(digest)
+            language = _language(text, meta)
+            language_counts[language] += 1
+            bucket = int(digest[:8], 16) % 100
+            split = "train" if bucket < 80 else "validation" if bucket < 90 else "test"
+            clean = {
+                "text": text.strip(),
+                "source": f"GitHub repository {repo}",
+                "license": lic["spdx_id"],
+                "license_evidence_url": lic.get("html_url") or lic.get("license_url"),
+                "attribution": repo,
+                "language": language,
+                "content_sha256": digest,
+            }
+            split_files[split].write(json.dumps(clean, ensure_ascii=False) + "\n")
+            counts["unique_eligible_records"] += 1
+            split_counts[split] += 1
+    finally:
+        for stream in split_files.values():
+            stream.close()
+
+    total = counts["unique_eligible_records"]
+    split_integrity = all(split_counts[name] > 0 for name in ("train", "validation", "test"))
+    scale_failures = []
+    if total < min_records:
+        scale_failures.append(f"Need {min_records} unique eligible records; found {total}.")
+    for language in ("english-or-other", "urdu-script", "roman-urdu", "programming-code"):
+        if language_counts[language] < min_language_count:
+            scale_failures.append(f"{language} needs {min_language_count}; found {language_counts[language]}.")
+    gates = {
+        "1_audit_completeness": {"passed": gate1, "expected_shards": expected_shards,
+                                 "processed_shards": processed_shards, "expected_repositories": repos_expected,
+                                 "licence_index_repositories": len(licence_by_repo)},
+        "2_licence_and_human_review": {"passed": not licence_failures and gate1,
+                                       "failures": dict(licence_failures)},
+        "3_privacy_screening": {"passed": counts["records_scanned"] > 0,
+                                "scanned": counts["records_scanned"],
+                                "rejected_flags": {k: v for k, v in counts.items() if k.startswith("privacy_rejected_")}},
+        "4_exact_and_near_deduplication": {"passed": counts["records_scanned"] > 0,
+                                           "exact_duplicates": counts["exact_duplicates"],
+                                           "near_duplicates": counts["near_duplicates"]},
+        "5_deterministic_splits": {"passed": split_integrity, "counts": dict(split_counts),
+                                   "method": "stable SHA-256 bucket 80/10/10"},
+        "6_scale_and_language_coverage": {"passed": not scale_failures, "unique_eligible_records": total,
+                                          "minimum_records": min_records,
+                                          "language_counts": dict(language_counts),
+                                          "failures": scale_failures},
+    }
+    all_passed = all(item["passed"] for item in gates.values())
+    report = {
+        "schema_version": 1,
+        "decision": "ELIGIBLE_FOR_SEPARATE_HUMAN_TRAINING_APPROVAL" if all_passed else "BLOCKED",
+        "training_started": False,
+        "training_eligible": False,
+        "gates": gates,
+        "counts": dict(counts),
+        "repo_licence_missing_records": repo_missing,
+        "split_counts": dict(split_counts),
+        "note": "Privacy-flagged and unlicensed records are excluded. Passing this automated gate is not legal advice or authorization to train; human approval remains required.",
+    }
+    (output_dir / "eligibility-report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    if all_passed:
+        for name in ("train", "validation", "test"):
+            (temp_dir / f"{name}.jsonl").replace(output_dir / f"{name}.jsonl")
+        temp_dir.rmdir()
+    else:
+        for path in temp_dir.glob("*"):
+            path.unlink()
+        temp_dir.rmdir()
+    return report
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--records", required=True, type=Path)
+    parser.add_argument("--licence-index", required=True, type=Path)
+    parser.add_argument("--audit-report", required=True, type=Path)
+    parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--min-records", type=int, default=1_000_000)
+    parser.add_argument("--min-language-count", type=int, default=100)
+    args = parser.parse_args()
+    if args.min_records < 1 or args.min_language_count < 1:
+        parser.error("minimum thresholds must be positive")
+    report = run_gate(args.records, args.licence_index, args.audit_report, args.output,
+                      args.min_records, args.min_language_count)
+    print(json.dumps(report, indent=2))
+    return 0 if all(item["passed"] for item in report["gates"].values()) else 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
