@@ -2,6 +2,7 @@
 from __future__ import annotations
 import hashlib
 import json
+import math
 from pathlib import Path
 import torch
 from .model import SmallCausalLM
@@ -74,11 +75,44 @@ def load_owned_model(model_dir: Path, device: str = "cpu", *, quantize: bool = F
         raise ValueError("Checkpoint architecture does not match the manifest")
     if not isinstance(checkpoint.get("model_state"), dict) or not checkpoint["model_state"]:
         raise ValueError("Checkpoint model_state must be a non-empty state dictionary")
+    model_state = checkpoint["model_state"]
+    if not all(torch.is_tensor(value) for value in model_state.values()):
+        raise ValueError("Checkpoint model_state values must all be tensors")
+    if not all(
+        bool(torch.isfinite(value).all().item())
+        for value in model_state.values()
+        if value.is_floating_point() or value.is_complex()
+    ):
+        raise ValueError("Checkpoint model_state contains NaN or infinite weights")
     manifest_config = manifest.get("model_config")
     if manifest_config is not None and (
         not isinstance(manifest_config, dict) or manifest_config != config
     ):
         raise ValueError("Checkpoint model configuration does not match the manifest")
+    required_dimensions = ("vocab_size", "context_length", "width", "layers", "heads")
+    for key in required_dimensions:
+        value = config.get(key)
+        if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
+            raise ValueError(f"Checkpoint {key} must be a positive integer")
+    heads = config["heads"]
+    width = config["width"]
+    kv_heads = config.get("kv_heads", heads)
+    if not isinstance(kv_heads, int) or isinstance(kv_heads, bool) or kv_heads <= 0 or heads % kv_heads:
+        raise ValueError("Checkpoint kv_heads must be a positive divisor of heads")
+    if width % heads:
+        raise ValueError("Checkpoint width must be divisible by heads")
+    dropout = config.get("dropout", 0.0)
+    if (
+        not isinstance(dropout, (int, float)) or isinstance(dropout, bool)
+        or not math.isfinite(float(dropout)) or not 0.0 <= float(dropout) < 1.0
+    ):
+        raise ValueError("Checkpoint dropout must be a finite numeric value in [0, 1)")
+    if config.get("position_encoding", "learned_absolute") not in {"rope", "learned_absolute"}:
+        raise ValueError("Checkpoint position_encoding is unsupported")
+    if config.get("normalization", "pre_layer_norm") not in {"pre_layer_norm", "rms_norm"}:
+        raise ValueError("Checkpoint normalization is unsupported")
+    if config.get("feed_forward_type", "gelu") not in {"gelu", "swiglu"}:
+        raise ValueError("Checkpoint feed_forward_type is unsupported")
     # Old v1 checkpoints did not record a position_encoding field.
     position_encoding = config.get("position_encoding", "learned_absolute")
     model = SmallCausalLM(
