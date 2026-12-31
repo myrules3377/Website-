@@ -1,7 +1,9 @@
 import sys
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
-from own_model.phase6_execution import PYTHON_SANDBOX_IMAGE, long_code_contract_harness, run_bounded_subprocess, validate_python_dependencies
+from own_model.phase6_execution import PYTHON_SANDBOX_IMAGE, cleanup_docker_container, create_docker_cidfile, long_code_contract_harness, run_bounded_subprocess, validate_python_dependencies
 
 
 class Phase6ExecutionTests(unittest.TestCase):
@@ -34,6 +36,29 @@ class Phase6ExecutionTests(unittest.TestCase):
         self.assertEqual(len(result["stderr"].encode("utf-8")), 2048)
         self.assertTrue(result["output_truncated"]["stdout"])
         self.assertTrue(result["output_truncated"]["stderr"])
+
+    def test_docker_cidfile_is_unique_and_cleanup_force_removes_container(self):
+        cidfile = create_docker_cidfile()
+        self.assertFalse(cidfile.exists())
+        container_id = "a" * 64
+        cidfile.write_text(container_id, encoding="ascii")
+        with patch("own_model.phase6_execution.subprocess.run") as run:
+            cleanup_docker_container(cidfile)
+        run.assert_called_once()
+        self.assertEqual(
+            run.call_args.args[0],
+            ["docker", "rm", "--force", container_id],
+        )
+        self.assertFalse(cidfile.exists())
+
+    def test_docker_cleanup_ignores_invalid_container_id(self):
+        cidfile = create_docker_cidfile()
+        cidfile.write_text("not-a-container-id", encoding="ascii")
+        with patch("own_model.phase6_execution.subprocess.run") as run:
+            cleanup_docker_container(cidfile)
+        run.assert_not_called()
+        self.assertFalse(cidfile.exists())
+
 
     def test_sandbox_subprocess_timeout_is_reported(self):
         result = run_bounded_subprocess(
