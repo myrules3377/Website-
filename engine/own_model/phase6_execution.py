@@ -218,13 +218,10 @@ def execute_long_code_sandbox(source: str, *, timeout_seconds: int = 240) -> dic
             "/workspace/test_generated_long_code.py",
         ]
         try:
-            result = subprocess.run(command, capture_output=True, text=True,
-                                    timeout=timeout_seconds, check=False)
+            result = run_bounded_subprocess(command, timeout_seconds=timeout_seconds)
             return {
-                "status": "passed" if result.returncode == 0 else "failed",
-                "return_code": result.returncode,
-                "stdout": result.stdout[-12000:],
-                "stderr": result.stderr[-12000:],
+                "status": "passed" if result["return_code"] == 0 and not result["timed_out"] else "failed",
+                **result,
                 "command": command,
                 "network": "none",
                 "user": "65534:65534",
