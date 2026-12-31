@@ -9,12 +9,12 @@ from own_model.phase6_coding_curriculum import records, write_records
 class Phase6CodingCurriculumTests(unittest.TestCase):
     def test_curriculum_has_distinct_multifile_debug_and_continuation_records(self):
         rows = records()
-        self.assertEqual(len(rows), 36)
+        self.assertGreaterEqual(len(rows), 100)
         self.assertEqual(len({row["text"] for row in rows}), len(rows))
         self.assertEqual(
             {kind: sum(row["category"] == f"phase6-{kind}" for row in rows)
              for kind in ("multi-file", "debugging", "continuation")},
-            {"multi-file": 12, "debugging": 12, "continuation": 12},
+            {"multi-file": 48, "debugging": 48, "continuation": 48},
         )
         self.assertTrue(all(row["source"] and row["license"] for row in rows))
         self.assertTrue(all(row["language"] == "programming-code" for row in rows))
