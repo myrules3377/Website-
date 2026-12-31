@@ -38,28 +38,45 @@ def load_owned_model(model_dir: Path, device: str = "cpu", *, quantize: bool = F
     requested_dir = Path(model_dir)
     if requested_dir.is_symlink() or not requested_dir.is_dir():
         raise ValueError("Model directory must be a regular directory and must not be a symbolic link")
-    model_dir = requested_dir.resolve()
+    model_dir = requested_dir.resolve(strict=True)
     manifest_path = model_dir / "model-manifest.json"
+    if manifest_path.is_symlink() or not manifest_path.is_file():
+        raise ValueError("Model manifest must be a regular file")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if not isinstance(manifest, dict):
+        raise ValueError("Model manifest must be a JSON object")
     if manifest.get("training_origin") != "random_initialization":
         raise ValueError("Checkpoint is not declared as trained from random initialization")
-    checkpoint_meta = manifest.get("checkpoint", {})
+    checkpoint_meta = manifest.get("checkpoint")
+    if not isinstance(checkpoint_meta, dict):
+        raise ValueError("Manifest checkpoint metadata must be a JSON object")
     checkpoint_name, expected_hash = checkpoint_meta.get("file"), checkpoint_meta.get("sha256")
-    if not isinstance(checkpoint_name, str) or not isinstance(expected_hash, str):
-        raise ValueError("Manifest does not identify a checkpoint and SHA-256 hash")
-    checkpoint_path = (model_dir / checkpoint_name).resolve()
-    if model_dir not in checkpoint_path.parents or not checkpoint_path.is_file() or checkpoint_path.is_symlink():
+    if checkpoint_name != "checkpoint.pt":
+        raise ValueError("Manifest must reference the fixed checkpoint.pt filename")
+    if not isinstance(expected_hash, str) or len(expected_hash) != 64 or any(
+        char not in "0123456789abcdef" for char in expected_hash
+    ):
+        raise ValueError("Manifest checkpoint SHA-256 must be 64 lowercase hexadecimal characters")
+    candidate_path = model_dir / checkpoint_name
+    if candidate_path.is_symlink():
+        raise ValueError("Checkpoint path must not be a symbolic link")
+    checkpoint_path = candidate_path.resolve(strict=True)
+    if model_dir not in checkpoint_path.parents or not checkpoint_path.is_file():
         raise ValueError("Checkpoint path is missing or outside the model directory")
     actual_hash = hashlib.sha256(checkpoint_path.read_bytes()).hexdigest()
     if actual_hash != expected_hash:
         raise ValueError("Checkpoint SHA-256 does not match the model manifest")
     checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=True)
+    if not isinstance(checkpoint, dict):
+        raise ValueError("Checkpoint payload must be a dictionary")
     config = checkpoint.get("config")
     if not isinstance(config, dict) or config.get("architecture") != manifest.get("architecture"):
         raise ValueError("Checkpoint architecture does not match the manifest")
+    if not isinstance(checkpoint.get("model_state"), dict) or not checkpoint["model_state"]:
+        raise ValueError("Checkpoint model_state must be a non-empty state dictionary")
     manifest_config = manifest.get("model_config")
-    if isinstance(manifest_config, dict) and manifest_config != config:
-        raise ValueError("Checkpoint model configuration does not match the manifest")
+    if not isinstance(manifest_config, dict) or manifest_config != config:
+        raise ValueError("Checkpoint model configuration does not exactly match the manifest")
     # Old v1 checkpoints did not record a position_encoding field.
     position_encoding = config.get("position_encoding", "learned_absolute")
     model = SmallCausalLM(
@@ -75,7 +92,13 @@ def load_owned_model(model_dir: Path, device: str = "cpu", *, quantize: bool = F
         if torch.device(device).type != "cpu":
             raise ValueError("quantize=True is available only with device='cpu'")
         model = quantize_model_for_cpu(model)
+    tokenizer_path = model_dir / "tokenizer.json"
+    if tokenizer_path.is_symlink() or not tokenizer_path.is_file():
+        raise ValueError("Tokenizer metadata must be a regular tokenizer.json file")
     tokenizer_spec = manifest.get("tokenizer")
+    tokenizer_file_spec = json.loads(tokenizer_path.read_text(encoding="utf-8"))
+    if tokenizer_file_spec != tokenizer_spec:
+        raise ValueError("Manifest tokenizer does not match tokenizer.json")
     tokenizer = _load_tokenizer(tokenizer_spec)
     if tokenizer.vocab_size != model.config["vocab_size"]:
         raise ValueError("Tokenizer vocabulary does not match model embedding vocabulary")
