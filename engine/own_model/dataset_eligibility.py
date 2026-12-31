@@ -11,8 +11,9 @@ import hashlib
 import io
 import json
 import re
+import sqlite3
 import tempfile
-from collections import Counter, defaultdict
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 from typing import Iterable
@@ -234,161 +235,234 @@ def run_gate(records_path: Path, licence_index_path: Path, audit_report_path: Pa
     expected_shards = int(audit.get("shards_expected", 0))
     processed_shards = int(audit.get("shards_downloaded_and_processed", 0))
     repos_expected = int(audit.get("unique_repository_names", 0))
-    licence_rows = list(_read_jsonl(licence_index_path))
-    licence_by_repo = {str(row.get("repo_name", "")): row for row in licence_rows if row.get("repo_name")}
 
     shard_manifest_valid = _verify_shard_checksums(records_path, shard_checksums_path, audit)
-    gate1 = (expected_shards > 0 and processed_shards == expected_shards
-             and shard_manifest_valid
-             and int(audit.get("malformed_records", -1)) == 0
-             and bool(audit.get("licence_collection_complete", False))
-             and len(licence_by_repo) == repos_expected)
-    licence_failures = Counter()
-    for repo in set(licence_by_repo):
-        item = licence_by_repo[repo]
-        if item.get("status") != "LICENSE_FOUND":
-            licence_failures[str(item.get("status", "missing_status"))] += 1
-        elif item.get("spdx_id") not in ALLOWED_SPDX:
-            licence_failures["licence_not_allowlisted"] += 1
-        elif not _has_licence_evidence(item, licence_dir):
-            licence_failures["licence_file_evidence_missing_or_invalid"] += 1
-        elif not _review_is_valid(item):
-            licence_failures["human_review_missing_or_invalid"] += 1
-
     output_dir.mkdir(parents=True, exist_ok=True)
     # Never leave stale split files from an earlier successful run when this run blocks.
     for name in ("train", "validation", "test"):
         (output_dir / f"{name}.jsonl").unlink(missing_ok=True)
     temp_dir = Path(tempfile.mkdtemp(prefix=".eligibility-", dir=output_dir))
-    split_files = {name: (temp_dir / f"{name}.jsonl").open("w", encoding="utf-8")
-                   for name in ("train", "validation", "test")}
-    exact_seen: set[str] = set()
-    near_bands: dict[tuple[int, int], list[int]] = defaultdict(list)
-    signatures: list[int] = []
+    db_path = temp_dir / "eligibility.sqlite3"
+    split_files = {}
     counts = Counter()
     language_counts = Counter()
     split_counts = Counter()
     repo_missing = 0
+
     try:
-        for row in _read_jsonl(records_path):
-            counts["records_scanned"] += 1
-            text = row.get("text")
-            meta = row.get("meta")
-            if not isinstance(text, str) or not text.strip() or not isinstance(meta, dict):
-                counts["invalid_shape"] += 1
-                continue
-            combined_text = text + " " + " ".join(str(value) for value in meta.values())
-            flag = _private_or_pii(combined_text)
-            if flag:
-                counts[f"privacy_rejected_{flag}"] += 1
-                continue
-            repo = meta.get("repo_name")
-            if not isinstance(repo, str) or repo not in licence_by_repo:
-                repo_missing += 1
-                counts["missing_repo_licence"] += 1
-                continue
-            lic = licence_by_repo[repo]
-            if (lic.get("status") != "LICENSE_FOUND"
-                    or lic.get("spdx_id") not in ALLOWED_SPDX
-                    or not _has_licence_evidence(lic, licence_dir)
-                    or not _review_is_valid(lic)):
-                counts["licence_rejected"] += 1
-                continue
-            normalized = _normalise(text)
-            digest = hashlib.sha256(normalized.encode()).hexdigest()
-            if digest in exact_seen:
-                counts["exact_duplicates"] += 1
-                continue
-            signature = _simhash(normalized)
-            candidates: set[int] = set()
-            for band in range(8):
-                key = (band, (signature >> (band * 8)) & 0xff)
-                candidates.update(near_bands[key])
-            if any((signature ^ signatures[index]).bit_count() <= 7 for index in candidates):
-                counts["near_duplicates"] += 1
-                continue
-            index = len(signatures)
-            signatures.append(signature)
-            for band in range(8):
-                near_bands[(band, (signature >> (band * 8)) & 0xff)].append(index)
-            exact_seen.add(digest)
-            language = _language(text, meta)
-            language_counts[language] += 1
-            split = _split_for_repo(repo)
-            clean = {
-                "text": text.strip(),
-                "source": f"GitHub repository {repo}",
-                "license": lic["spdx_id"],
-                "license_evidence_url": lic.get("html_url") or lic.get("license_url"),
-                "attribution": repo,
-                "language": language,
-                "content_sha256": digest,
+        # Keep corpus-scale indexes on disk. A bounded SQLite cache prevents Python
+        # sets/lists from growing with the number of records (1M-5M+).
+        with sqlite3.connect(db_path) as db:
+            db.execute("PRAGMA journal_mode=OFF")
+            db.execute("PRAGMA synchronous=OFF")
+            db.execute("PRAGMA temp_store=FILE")
+            db.execute("PRAGMA cache_size=-8192")
+            db.execute("CREATE TABLE licences (repo TEXT PRIMARY KEY, payload TEXT NOT NULL, eligible INTEGER NOT NULL)")
+            db.execute("CREATE TABLE exact_hashes (digest TEXT PRIMARY KEY)")
+            db.execute("CREATE TABLE signatures (id INTEGER PRIMARY KEY, signature TEXT NOT NULL)")
+            db.execute("CREATE TABLE simhash_bands (band INTEGER NOT NULL, bucket INTEGER NOT NULL, signature_id INTEGER NOT NULL)")
+            db.execute("CREATE INDEX simhash_lookup ON simhash_bands(band, bucket)")
+            licence_failures = Counter()
+
+            for row in _read_jsonl(licence_index_path):
+                repo = row.get("repo_name")
+                if not isinstance(repo, str) or not repo:
+                    continue
+                eligible = (
+                    row.get("status") == "LICENSE_FOUND"
+                    and row.get("spdx_id") in ALLOWED_SPDX
+                    and _has_licence_evidence(row, licence_dir)
+                    and _review_is_valid(row)
+                )
+                db.execute(
+                    "INSERT OR REPLACE INTO licences(repo, payload, eligible) VALUES (?, ?, ?)",
+                    (repo, json.dumps(row, ensure_ascii=False), int(eligible)),
+                )
+                if row.get("status") != "LICENSE_FOUND":
+                    licence_failures[str(row.get("status", "missing_status"))] += 1
+                elif row.get("spdx_id") not in ALLOWED_SPDX:
+                    licence_failures["licence_not_allowlisted"] += 1
+                elif not _has_licence_evidence(row, licence_dir):
+                    licence_failures["licence_file_evidence_missing_or_invalid"] += 1
+                elif not _review_is_valid(row):
+                    licence_failures["human_review_missing_or_invalid"] += 1
+            db.commit()
+
+            licence_repo_count = db.execute("SELECT COUNT(*) FROM licences").fetchone()[0]
+            gate1 = (
+                expected_shards > 0
+                and processed_shards == expected_shards
+                and shard_manifest_valid
+                and int(audit.get("malformed_records", -1)) == 0
+                and bool(audit.get("licence_collection_complete", False))
+                and licence_repo_count == repos_expected
+            )
+            split_files = {
+                name: (temp_dir / f"{name}.jsonl").open("w", encoding="utf-8")
+                for name in ("train", "validation", "test")
             }
-            split_files[split].write(json.dumps(clean, ensure_ascii=False) + "\n")
-            counts["unique_eligible_records"] += 1
-            split_counts[split] += 1
+
+            for row in _read_jsonl(records_path):
+                counts["records_scanned"] += 1
+                text = row.get("text")
+                meta = row.get("meta")
+                if not isinstance(text, str) or not text.strip() or not isinstance(meta, dict):
+                    counts["invalid_shape"] += 1
+                    continue
+                combined_text = text + " " + " ".join(str(value) for value in meta.values())
+                flag = _private_or_pii(combined_text)
+                if flag:
+                    counts[f"privacy_rejected_{flag}"] += 1
+                    continue
+                repo = meta.get("repo_name")
+                if not isinstance(repo, str) or not repo:
+                    repo_missing += 1
+                    counts["missing_repo_licence"] += 1
+                    continue
+                licence_row = db.execute(
+                    "SELECT payload, eligible FROM licences WHERE repo = ?", (repo,)
+                ).fetchone()
+                if licence_row is None:
+                    repo_missing += 1
+                    counts["missing_repo_licence"] += 1
+                    continue
+                if not licence_row[1]:
+                    counts["licence_rejected"] += 1
+                    continue
+                lic = json.loads(licence_row[0])
+
+                normalized = _normalise(text)
+                digest = hashlib.sha256(normalized.encode()).hexdigest()
+                inserted = db.execute(
+                    "INSERT OR IGNORE INTO exact_hashes(digest) VALUES (?)", (digest,)
+                ).rowcount
+                if not inserted:
+                    counts["exact_duplicates"] += 1
+                    continue
+
+                signature = _simhash(normalized)
+                candidates = db.execute(
+                    """SELECT DISTINCT s.signature
+                       FROM simhash_bands AS b
+                       JOIN signatures AS s ON s.id = b.signature_id
+                       WHERE (b.band = 0 AND b.bucket = ?)
+                          OR (b.band = 1 AND b.bucket = ?)
+                          OR (b.band = 2 AND b.bucket = ?)
+                          OR (b.band = 3 AND b.bucket = ?)
+                          OR (b.band = 4 AND b.bucket = ?)
+                          OR (b.band = 5 AND b.bucket = ?)
+                          OR (b.band = 6 AND b.bucket = ?)
+                          OR (b.band = 7 AND b.bucket = ?)""",
+                    tuple((signature >> (band * 8)) & 0xff for band in range(8)),
+                )
+                if any(
+                    (signature ^ int(candidate[0], 16)).bit_count() <= 7
+                    for candidate in candidates
+                ):
+                    db.execute("DELETE FROM exact_hashes WHERE digest = ?", (digest,))
+                    counts["near_duplicates"] += 1
+                    continue
+
+                signature_hex = f"{signature:016x}"
+                cursor = db.execute(
+                    "INSERT INTO signatures(signature) VALUES (?)", (signature_hex,)
+                )
+                signature_id = cursor.lastrowid
+                db.executemany(
+                    "INSERT INTO simhash_bands(band, bucket, signature_id) VALUES (?, ?, ?)",
+                    ((band, (signature >> (band * 8)) & 0xff, signature_id)
+                     for band in range(8)),
+                )
+
+                language = _language(text, meta)
+                language_counts[language] += 1
+                split = _split_for_repo(repo)
+                clean = {
+                    "text": text.strip(),
+                    "source": f"GitHub repository {repo}",
+                    "license": lic["spdx_id"],
+                    "license_evidence_url": lic.get("html_url") or lic.get("license_url"),
+                    "attribution": repo,
+                    "language": language,
+                    "content_sha256": digest,
+                }
+                split_files[split].write(json.dumps(clean, ensure_ascii=False) + "\n")
+                counts["unique_eligible_records"] += 1
+                split_counts[split] += 1
+                if counts["records_scanned"] % 10000 == 0:
+                    db.commit()
+            db.commit()
+
+            for key in (
+                "records_scanned", "invalid_shape", "missing_repo_licence", "licence_rejected",
+                "privacy_rejected_secret_pattern", "privacy_rejected_email", "privacy_rejected_phone_candidate",
+                "exact_duplicates", "near_duplicates", "unique_eligible_records",
+            ):
+                counts.setdefault(key, 0)
+            record_scan_complete = counts["records_scanned"] == int(audit.get("valid_json_records", -1))
+            total = counts["unique_eligible_records"]
+            split_integrity = all(split_counts[name] > 0 for name in ("train", "validation", "test"))
+            scale_failures = []
+            if total < min_records:
+                scale_failures.append(f"Need {min_records} unique eligible records; found {total}.")
+            for language in ("english-or-other", "urdu-script", "roman-urdu", "programming-code"):
+                if language_counts[language] < min_language_count:
+                    scale_failures.append(f"{language} needs {min_language_count}; found {language_counts[language]}.")
+
+            gates = {
+                "1_audit_completeness": {
+                    "passed": gate1, "expected_shards": expected_shards,
+                    "processed_shards": processed_shards, "shard_manifest_valid": shard_manifest_valid,
+                    "expected_repositories": repos_expected, "licence_index_repositories": licence_repo_count,
+                },
+                "2_licence_and_human_review": {
+                    "passed": not licence_failures and gate1 and counts["missing_repo_licence"] == 0,
+                    "failures": dict(licence_failures),
+                },
+                "3_privacy_screening": {
+                    "passed": record_scan_complete and counts["invalid_shape"] == 0,
+                    "complete_record_scan": record_scan_complete, "scanned": counts["records_scanned"],
+                    "rejected_flags": {k: v for k, v in counts.items() if k.startswith("privacy_rejected_")},
+                },
+                "4_exact_and_near_deduplication": {
+                    "passed": record_scan_complete and counts["invalid_shape"] == 0,
+                    "complete_record_scan": record_scan_complete,
+                    "exact_duplicates": counts["exact_duplicates"], "near_duplicates": counts["near_duplicates"],
+                },
+                "5_deterministic_splits": {
+                    "passed": split_integrity, "counts": dict(split_counts),
+                    "method": "stable repository-grouped SHA-256 bucket 80/10/10",
+                },
+                "6_scale_and_language_coverage": {
+                    "passed": not scale_failures, "unique_eligible_records": total,
+                    "minimum_records": min_records, "language_counts": dict(language_counts),
+                    "failures": scale_failures,
+                },
+            }
+            all_passed = all(item["passed"] for item in gates.values())
+            report = {
+                "schema_version": 1,
+                "decision": "ELIGIBLE_FOR_SEPARATE_HUMAN_TRAINING_APPROVAL" if all_passed else "BLOCKED",
+                "training_started": False, "training_eligible": False,
+                "gates": gates, "counts": dict(counts),
+                "repo_licence_missing_records": repo_missing, "split_counts": dict(split_counts),
+                "note": "Privacy-flagged and unlicensed records are excluded. Passing this automated gate is not legal advice or authorization to train; human approval remains required.",
+            }
+            (output_dir / "eligibility-report.json").write_text(
+                json.dumps(report, indent=2) + "\n", encoding="utf-8"
+            )
+            if all_passed:
+                for name in ("train", "validation", "test"):
+                    (temp_dir / f"{name}.jsonl").replace(output_dir / f"{name}.jsonl")
     finally:
         for stream in split_files.values():
-            stream.close()
-
-    for key in (
-        "records_scanned", "invalid_shape", "missing_repo_licence", "licence_rejected",
-        "privacy_rejected_secret_pattern", "privacy_rejected_email", "privacy_rejected_phone_candidate",
-        "exact_duplicates", "near_duplicates", "unique_eligible_records",
-    ):
-        counts.setdefault(key, 0)
-    record_scan_complete = counts["records_scanned"] == int(audit.get("valid_json_records", -1))
-    total = counts["unique_eligible_records"]
-    split_integrity = all(split_counts[name] > 0 for name in ("train", "validation", "test"))
-    scale_failures = []
-    if total < min_records:
-        scale_failures.append(f"Need {min_records} unique eligible records; found {total}.")
-    for language in ("english-or-other", "urdu-script", "roman-urdu", "programming-code"):
-        if language_counts[language] < min_language_count:
-            scale_failures.append(f"{language} needs {min_language_count}; found {language_counts[language]}.")
-    gates = {
-        "1_audit_completeness": {"passed": gate1, "expected_shards": expected_shards,
-                                 "processed_shards": processed_shards, "shard_manifest_valid": shard_manifest_valid,
-                                 "expected_repositories": repos_expected,
-                                 "licence_index_repositories": len(licence_by_repo)},
-        "2_licence_and_human_review": {"passed": not licence_failures and gate1 and counts["missing_repo_licence"] == 0,
-                                       "failures": dict(licence_failures)},
-        "3_privacy_screening": {"passed": record_scan_complete and counts["invalid_shape"] == 0, "complete_record_scan": record_scan_complete,
-                                "scanned": counts["records_scanned"],
-                                "rejected_flags": {k: v for k, v in counts.items() if k.startswith("privacy_rejected_")}},
-        "4_exact_and_near_deduplication": {"passed": record_scan_complete and counts["invalid_shape"] == 0, "complete_record_scan": record_scan_complete,
-                                           "exact_duplicates": counts["exact_duplicates"],
-                                           "near_duplicates": counts["near_duplicates"]},
-        "5_deterministic_splits": {"passed": split_integrity, "counts": dict(split_counts),
-                                   "method": "stable repository-grouped SHA-256 bucket 80/10/10"},
-        "6_scale_and_language_coverage": {"passed": not scale_failures, "unique_eligible_records": total,
-                                          "minimum_records": min_records,
-                                          "language_counts": dict(language_counts),
-                                          "failures": scale_failures},
-    }
-    all_passed = all(item["passed"] for item in gates.values())
-    report = {
-        "schema_version": 1,
-        "decision": "ELIGIBLE_FOR_SEPARATE_HUMAN_TRAINING_APPROVAL" if all_passed else "BLOCKED",
-        "training_started": False,
-        "training_eligible": False,
-        "gates": gates,
-        "counts": dict(counts),
-        "repo_licence_missing_records": repo_missing,
-        "split_counts": dict(split_counts),
-        "note": "Privacy-flagged and unlicensed records are excluded. Passing this automated gate is not legal advice or authorization to train; human approval remains required.",
-    }
-    (output_dir / "eligibility-report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    if all_passed:
-        for name in ("train", "validation", "test"):
-            (temp_dir / f"{name}.jsonl").replace(output_dir / f"{name}.jsonl")
-        temp_dir.rmdir()
-    else:
+            if not stream.closed:
+                stream.close()
         for path in temp_dir.glob("*"):
-            path.unlink()
+            path.unlink(missing_ok=True)
         temp_dir.rmdir()
-    return report
 
+    return report
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
