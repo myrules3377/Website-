@@ -21,7 +21,6 @@ export type GenerationResult = {
 export type ChunkGenerator = (prompt: string, maxNewTokens: number) => Promise<string>;
 
 const DEFAULT_MAX_CHUNKS = 512;
-const MAX_SUPPORTED_CHUNKS = 10000;
 const MAX_TOKENS_PER_CHUNK = 256;
 const TARGET_LONG_CODE_LINES = 5001;
 
@@ -122,8 +121,8 @@ export async function generateProjectInChunks(
     throw new Error("Per-chunk token limit must be between 1 and 256.");
   }
   const maxChunks = options.maxChunks ?? DEFAULT_MAX_CHUNKS;
-  if (!Number.isSafeInteger(maxChunks) || maxChunks < 1 || maxChunks > MAX_SUPPORTED_CHUNKS) {
-    throw new Error("Chunk limit must be between 1 and " + MAX_SUPPORTED_CHUNKS + ".");
+  if (!Number.isSafeInteger(maxChunks) || maxChunks < 1) {
+    throw new Error("Chunk limit must be a positive safe integer.");
   }
   let files = (options.initialFiles ?? []).map(file => ({ ...file }));
   if (files.length) validateProjectFiles(files);
