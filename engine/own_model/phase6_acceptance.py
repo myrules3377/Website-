@@ -230,8 +230,8 @@ def long_code_test(model, tokenizer, max_chunks: int) -> dict[str, Any]:
             "You are writing one real, useful, standard-library-only Python module for an offline developer toolkit. "
             "Continue the same module with new, complete top-level functions or classes. "
             "Every addition must be substantive, executable, and meaningfully different; no filler, repeated code, "
-            "comments-only lines, TODOs, placeholders, or markdown fences. Include a zero-argument main() function "
-            "that runs a deterministic self-check. Return Python source only. "
+            "comments-only lines, TODOs, placeholders, or markdown fences. Do not define main() yet; "
+            "a single self-check main() will be requested after the code reaches its line target. Return Python source only. "
             f"Chunk {index + 1}/{max_chunks}. Do not repeat declarations or logic from this recent module tail:\n"
             + tail + "\n"
         )
@@ -267,6 +267,31 @@ def long_code_test(model, tokenizer, max_chunks: int) -> dict[str, Any]:
 
     joined = "\n".join(source_parts)
     lines = substantive_lines(joined)
+    if len(lines) > 5000 and not re.search(r"(?m)^def\\s+main\\s*\\(\\s*\\)\\s*:", joined):
+        final_prompt = (
+            "Append exactly one zero-argument Python function named main() to this module. "
+            "It must perform a small deterministic self-check using the module's public helpers, "
+            "return a JSON-serializable result, and must not redefine or repeat existing functions. "
+            "Return only the complete function source. Recent module tail:\\n" + joined[-700:]
+        )
+        try:
+            finalizer = completion(model, tokenizer, final_prompt, tokens=192)
+            final_source = finalizer["text"].strip()
+            if final_source.startswith(final_prompt):
+                final_source = final_source[len(final_prompt):].strip()
+            final_source = re.sub(r"^\\x60{3}(?:python)?\\s*|\\s*\\x60{3}$", "", final_source, flags=re.I).strip()
+            report["finalizer"] = {
+                "generated_tokens": finalizer["generated_tokens"],
+                "elapsed_seconds": finalizer["elapsed_seconds"],
+                "bytes": len(final_source.encode("utf-8")),
+            }
+            if final_source:
+                joined = joined + "\\n" + final_source
+                lines = substantive_lines(joined)
+            else:
+                report["errors"].append("model failed to generate the required final main() self-check")
+        except Exception as exc:
+            report["errors"].append(f"final main() generation failed: {type(exc).__name__}: {exc}")
     counts: dict[str, int] = {}
     for line in lines:
         counts[line] = counts.get(line, 0) + 1
