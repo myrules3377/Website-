@@ -368,6 +368,7 @@ def audit_model_dir(model_dir: Path, *, require_training_lineage: bool = False) 
     # state_dict stores the tied token embedding twice (token_embedding + lm_head).
     # Count unique trainable model parameters from the reconstructed module.
     parameter_count = model.parameter_count() if model is not None else sum(int(tensor.numel()) for tensor in tensors)
+    step = checkpoint.get("step")
     return {
         "status": "passed" if not errors else "failed",
         "model_name": manifest.get("model_name"),
