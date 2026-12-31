@@ -263,6 +263,38 @@ def multi_file_test(model, tokenizer) -> dict[str, Any]:
     return report
 
 
+
+REQUIRED_LONG_CODE_API = (
+    "normalize_whitespace",
+    "slugify",
+    "chunk_text",
+    "safe_divide",
+    "deep_merge_dicts",
+    "parse_key_value_lines",
+    "is_palindrome",
+    "unique_preserve_order",
+)
+
+
+def validate_long_code_contract_surface(source: str) -> list[str]:
+    """Require every externally tested public API exactly once at module scope."""
+    tree = ast.parse(source, filename="generated_long_code.py")
+    counts = {
+        name: sum(
+            isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name
+            for node in tree.body
+        )
+        for name in REQUIRED_LONG_CODE_API
+    }
+    errors = []
+    for name, count in counts.items():
+        if count == 0:
+            errors.append(f"required public function {name!r} is missing")
+        elif count > 1:
+            errors.append(f"required public function {name!r} is defined {count} times; exactly once is required")
+    return errors
+
+
 def long_code_test(model, tokenizer, max_chunks: int) -> dict[str, Any]:
     report: dict[str, Any] = {
         "test": "long_code_generation_over_5000_substantive_lines",
@@ -389,11 +421,14 @@ def long_code_test(model, tokenizer, max_chunks: int) -> dict[str, Any]:
         {"generated_long_code.py": joined} if joined else {}
     )
     report["dependency_validation"] = dependencies
-    report["semantic_contracts"] = {"status": "pending", "required_public_functions": ["normalize_whitespace", "slugify", "chunk_text", "safe_divide", "deep_merge_dicts", "parse_key_value_lines", "is_palindrome", "unique_preserve_order"], "independent_test_count": 9}
+    contract_surface_errors = validate_long_code_contract_surface(joined) if not syntax_errors else ["contract surface cannot be checked until syntax is valid"]
+    report["semantic_contracts"] = {"status": "pending" if not contract_surface_errors else "failed", "required_public_functions": list(REQUIRED_LONG_CODE_API), "independent_test_count": 9, "surface_errors": contract_surface_errors}
+    if contract_surface_errors:
+        report["errors"].extend(contract_surface_errors)
     if dependencies.get("status") != "passed":
         report["errors"].extend(dependencies.get("errors", []))
 
-    if not syntax_errors and dependencies.get("status") == "passed" and len(lines) > 5000 and ratio <= 0.35:
+    if not syntax_errors and not contract_surface_errors and dependencies.get("status") == "passed" and len(lines) > 5000 and ratio <= 0.35:
         execution = execute_long_code_sandbox(joined, timeout_seconds=300)
         report["execution_validation"] = execution
         report["semantic_contracts"] = {"status": execution.get("status"), "independent_test_count": 9, "details": execution.get("stdout", "")[-6000:]}
