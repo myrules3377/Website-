@@ -8,6 +8,8 @@ def _record(text, digest, label, source):
         "text": f"Category: roman-urdu-sentiment-classification-{label}\nReview: {text}\nSentiment: {label}",
         "source": source,
         "source_url": f"https://example.invalid/{source}",
+        "license_evidence_url": f"https://example.invalid/licence/{source}",
+        "license_review_status": "pending_human_review",
         "attribution": source,
         "license": "CC-BY-4.0",
         "category": f"sentiment-classification-{label}",
@@ -31,6 +33,9 @@ def test_merge_removes_same_label_duplicates_and_preserves_all_attribution(tmp_p
     assert report["same_label_duplicates_removed"] == 1
     assert "UCI 458" in records[0]["attribution"] or "UCI 458" in records[1]["attribution"]
     assert any("RUSAD" in record["attribution"] and "UCI 458" in record["attribution"] for record in records)
+    merged = next(record for record in records if "UCI 458" in record["source"])
+    assert len(merged["license_evidence_url"].split(" | ")) == 2
+    assert merged["license_review_status"] == "pending_human_review"
 
 
 def test_merge_drops_all_reviews_with_conflicting_cross_source_labels(tmp_path):
