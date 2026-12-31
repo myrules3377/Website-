@@ -53,7 +53,7 @@ jobs:
               "https://huggingface.co/datasets/KoalaAI/GitHub-CC0/resolve/${DATASET_REVISION}/${shard}" \
               --output "artifacts/cc0-full-audit/shards/${shard}"
             sha256sum "artifacts/cc0-full-audit/shards/${shard}" >> artifacts/cc0-full-audit/shards.sha256
-            du -h "/tmp/${shard}"
+            du -h "artifacts/cc0-full-audit/shards/${shard}"
           done < /tmp/shards.txt
           python - <<'PY'
           import io, json, re, os, time, urllib.request, urllib.error, base64, hashlib
