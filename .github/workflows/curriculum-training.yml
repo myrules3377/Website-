@@ -8,6 +8,7 @@ on:
       - "engine/own_model/curriculum/**"
       - "engine/own_model/train.py"
       - "engine/own_model/phase6_coding_curriculum.py"
+      - "engine/own_model/import_mbpp.py"
       - "engine/own_model/prepare_dataset.py"
       - "engine/own_model/import_uci_roman_urdu.py"
       - "engine/own_model/merge_uci_roman_urdu.py"
@@ -141,12 +142,28 @@ jobs:
           assert report["held_out_acceptance_tasks_included"] is False
           print("PHASE6_CODING_CURRICULUM_OK", report)
           PY
+      - name: Import CC BY 4.0 MBPP training-only Python coding tasks
+        run: |
+          PYTHONPATH=engine python -m own_model.import_mbpp \
+            --output artifacts/mbpp-training.jsonl \
+            --report artifacts/mbpp-import-report.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("artifacts/mbpp-import-report.json").read_text(encoding="utf-8"))
+          assert report["imported_training_records"] >= 350
+          assert len(report["source_sha256"]) == 64
+          assert report["official_train_task_id_range"] == [601, 974]
+          assert report["official_validation_and_test_splits_imported"] is False
+          print("MBPP_TRAINING_IMPORT_OK", report)
+          PY
       - name: Combine programming and defensive cybersecurity curricula
         run: |
           cat engine/own_model/curriculum/multilingual_foundations.jsonl \
               engine/own_model/curriculum/coding_instruction_pairs.jsonl \
               engine/own_model/curriculum/ethical_cybersecurity.jsonl \
               artifacts/phase6-coding-curriculum.jsonl \
+              artifacts/mbpp-training.jsonl \
               artifacts/uci/combined-roman-urdu.jsonl > /tmp/combined-curriculum.jsonl
           python - <<'PY'
           import json
