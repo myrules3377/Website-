@@ -14,18 +14,34 @@ PYTHON_SANDBOX_IMAGE = "python:3.11-slim@sha256:460ebf263e489b10d56154d7e3f43806
 
 
 def validate_python_dependencies(files: Mapping[str, str]) -> dict:
-    """Allow only Python stdlib imports and modules included in the generated project."""
-    local_modules = set()
+    """Allow only real Python stdlib modules and exact generated-project modules."""
+    local_modules: set[str] = set()
+    local_packages: set[str] = set()
     for relative in files:
         path = PurePosixPath(relative)
-        if path.suffix == ".py":
-            module = str(path.with_suffix("")).replace("/", ".")
-            if module.endswith(".__init__"):
-                module = module[: -len(".__init__")]
-            local_modules.add(module)
-            local_modules.add(module.split(".")[0])
+        if path.suffix != ".py":
+            continue
+        parts = path.with_suffix("").parts
+        if parts[-1] == "__init__":
+            module_parts = parts[:-1]
+        else:
+            module_parts = parts
+        if module_parts:
+            local_modules.add(".".join(module_parts))
+        for index in range(1, len(path.parts)):
+            local_packages.add(".".join(path.parts[:index]))
+
     imports = []
     errors = []
+
+    def is_allowed_module(name: str) -> bool:
+        if not name:
+            return True
+        root = name.split(".", 1)[0]
+        if root in sys.stdlib_module_names:
+            return True
+        return name in local_modules or name in local_packages
+
     for filename, source in files.items():
         if not filename.endswith(".py"):
             continue
@@ -39,23 +55,33 @@ def validate_python_dependencies(files: Mapping[str, str]) -> dict:
                 names = [alias.name for alias in node.names]
             elif isinstance(node, ast.ImportFrom):
                 if node.level:
-                    base = filename.rsplit("/", 1)[0].replace("/", ".") if "/" in filename else ""
-                    module = (base + "." if base else "") + (node.module or "")
-                    names = [module]
+                    path = PurePosixPath(filename)
+                    package_parts = path.parent.parts
+                    levels_up = node.level - 1
+                    if levels_up > len(package_parts):
+                        errors.append(f"{filename}: relative import exceeds the package root")
+                        continue
+                    base_parts = package_parts[: len(package_parts) - levels_up]
+                    module_parts = list(base_parts)
+                    if node.module:
+                        module_parts.extend(node.module.split("."))
+                    module = ".".join(module_parts)
                 else:
-                    names = [node.module or ""]
+                    module = node.module or ""
+                names = [module]
             else:
                 continue
+
             for name in names:
-                root = name.split(".", 1)[0]
                 imports.append({"file": filename, "module": name})
-                if root and root not in sys.stdlib_module_names and root not in local_modules:
+                if name and not is_allowed_module(name):
                     errors.append(f"{filename}: undeclared third-party or unresolved import {name!r}")
+
     return {
         "status": "passed" if not errors else "failed",
         "imports": imports,
         "errors": errors,
-        "policy": "Python standard library and generated-project-local modules only; no network-installed dependencies.",
+        "policy": "Python standard library and exact generated-project modules/packages only; no network-installed dependencies.",
     }
 
 
