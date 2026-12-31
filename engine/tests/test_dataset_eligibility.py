@@ -3,8 +3,9 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from own_model.dataset_eligibility import _language, _verify_shard_checksums, run_gate
+from own_model.dataset_eligibility import _language, _verify_shard_checksums, main, run_gate
 
 
 class DatasetEligibilityGateTests(unittest.TestCase):
@@ -161,6 +162,26 @@ class DatasetEligibilityGateTests(unittest.TestCase):
         self.assertFalse(report["gates"]["3_privacy_screening"]["passed"])
         self.assertFalse(report["gates"]["4_exact_and_near_deduplication"]["passed"])
         self.assertEqual(report["decision"], "BLOCKED")
+
+    def test_cli_forwards_licence_directory_and_shard_manifest(self):
+        args = [
+            "dataset_eligibility.py",
+            "--records", str(self.records),
+            "--licence-index", str(self.licences),
+            "--licence-dir", str(self.licence_dir),
+            "--shard-checksums", str(self.root / "shards.sha256"),
+            "--audit-report", str(self.audit),
+            "--output", str(self.output),
+            "--min-records", "1",
+            "--min-language-count", "1",
+        ]
+        with patch("sys.argv", args), patch(
+            "own_model.dataset_eligibility.run_gate",
+            return_value={"gates": {"all": {"passed": True}}},
+        ) as gate:
+            self.assertEqual(main(), 0)
+        self.assertEqual(gate.call_args.args[6], self.licence_dir)
+        self.assertEqual(gate.call_args.args[7], self.root / "shards.sha256")
 
     def test_shard_manifest_rejects_modified_or_unlisted_shards(self):
         shard_dir = self.root / "shards"
