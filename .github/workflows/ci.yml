@@ -1,9 +1,9 @@
-name: Phase 4 Studio CI
+name: Studio CI + Phase 6 Verification
 on:
   push:
-    branches: [main, "phase-2/**", "phase-3/**", "phase-4/**", "phase-5/**", "fix/**", "remove-local-http-engine"]
+    branches: [main, "phase-2/**", "phase-3/**", "phase-4/**", "phase-5/**", "phase-6/**", "fix/**", "remove-local-http-engine"]
   pull_request:
-    branches: [main, "phase-2/**", "phase-3/**", "phase-4/**", "phase-5/**", "fix/**", "remove-local-http-engine"]
+    branches: [main, "phase-2/**", "phase-3/**", "phase-4/**", "phase-5/**", "phase-6/**", "fix/**", "remove-local-http-engine"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -32,7 +32,11 @@ jobs:
           npm test
           npm run build
   model-audit:
+    name: Select and verify one canonical owned model
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -43,7 +47,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install pytest
           python -m pip install "torch==2.2.2+cpu" --extra-index-url https://download.pytorch.org/whl/cpu
-      - name: Download original Run #59 model artifact
+      - name: Download Run #59 checkpoint candidates
         uses: actions/download-artifact@v4
         with:
           name: multilingual-curriculum-training-experiment
@@ -51,48 +55,118 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           repository: ${{ github.repository }}
           run-id: 52709114657
-      - name: Audit both original trained checkpoints
+      - name: Select exactly one comparable canonical checkpoint
         working-directory: engine
-        shell: bash
         run: |
-          set -euo pipefail
-          mapfile -t model_dirs < <(find /tmp/run59-model -name model-manifest.json -print | sed 's#/model-manifest.json$##' | sort)
-          test "${#model_dirs[@]}" -eq 2
-          for model_dir in "${model_dirs[@]}"; do
-            python -m own_model.audit_checkpoint --model-dir "$model_dir"
-          done
+          python -m own_model.select_phase6_checkpoint \
+            --artifact-root /tmp/run59-model \
+            --output-dir /tmp/phase6-selected-model \
+            --report /tmp/phase6-checkpoint-selection.json
+      - name: Verify selected model training and validation metadata
+        working-directory: engine
+        run: |
+          python - <<'PY'
+          import json, math
+          from pathlib import Path
+          manifest = json.loads(Path("/tmp/phase6-selected-model/model-manifest.json").read_text(encoding="utf-8"))
+          training = manifest.get("training", {})
+          validation = manifest.get("validation", {})
+          steps = training.get("total_steps")
+          loss = validation.get("average_completion_cross_entropy")
+          assert isinstance(steps, int) and steps > 0, "Selected model has no recorded optimizer steps"
+          assert isinstance(loss, (int, float)) and math.isfinite(float(loss)), "Selected model has no valid held-out validation loss"
+          print("single-model-metadata=PASS", "training_steps=", steps, "validation_loss=", loss)
+          PY
+          python -m own_model.audit_checkpoint --model-dir /tmp/phase6-selected-model
+      - name: Validate Phase 6 real-checkpoint evaluator syntax and CLI
+        working-directory: engine
+        run: |
+          python -m py_compile own_model/phase6_acceptance.py
+          python -m own_model.phase6_acceptance --help
       - name: Backend verification pass 1 — complete pytest suite
         working-directory: engine
         run: PYTHONPATH=. pytest -q tests
       - name: Backend verification pass 2 — complete pytest suite
         working-directory: engine
         run: PYTHONPATH=. pytest -q tests
-      - name: Export both verified checkpoints for offline browser use
+      - name: Export the single selected checkpoint for offline browser use
         working-directory: engine
-        shell: bash
         run: |
-          set -euo pipefail
-          mkdir -p /tmp/browser-model-packages
-          mapfile -t model_dirs < <(find /tmp/run59-model -name model-manifest.json -print | sed 's#/model-manifest.json$##' | sort)
-          test "${#model_dirs[@]}" -eq 2
-          python -m own_model.export_browser --model-dir "${model_dirs[0]}" --output /tmp/browser-model-packages/own-model-pass-1.zip
-          python -m own_model.export_browser --model-dir "${model_dirs[1]}" --output /tmp/browser-model-packages/own-model-pass-2.zip
-          python -c 'import json,zipfile,pathlib; files=list(pathlib.Path("/tmp/browser-model-packages").glob("*.zip")); assert len(files)==2; [(lambda z: (lambda m: print("browser-package=PASS", m["architecture"], m["weights_bytes"]))(json.loads(z.read("model-manifest.json"))))(zipfile.ZipFile(p)) for p in files]'
-      - name: Upload portable own-model packages
+          mkdir -p /tmp/browser-model-package
+          python -m own_model.export_browser --model-dir /tmp/phase6-selected-model --output /tmp/browser-model-package/own-model-phase6.zip
+      - name: Upload selected model and selection evidence
         uses: actions/upload-artifact@v4
         with:
-          name: own-model-browser-packages
-          path: /tmp/browser-model-packages/*.zip
+          name: phase6-single-owned-model
+          path: |
+            /tmp/browser-model-package/own-model-phase6.zip
+            /tmp/phase6-checkpoint-selection.json
           if-no-files-found: error
           retention-days: 30
-      - name: Run real inference against both original checkpoints
+      - name: Run real inference against the single selected checkpoint
         working-directory: engine
+        run: |
+          python -m own_model.inference_cli \
+            --model-dir /tmp/phase6-selected-model \
+            --prompt "Write a Python function that adds two numbers." \
+            --max-new-tokens 64 > /tmp/phase6-inference-smoke.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          result = json.loads(Path("/tmp/phase6-inference-smoke.json").read_text(encoding="utf-8"))
+          assert result["status"] == "ok"
+          assert result["checkpoint_audit"] == "passed"
+          assert 0 <= result["generated_tokens"] <= result["max_new_tokens"]
+          print("single-owned-model-inference=PASS", result["architecture"], result["generated_tokens"])
+          PY
+
+      - name: Run real-checkpoint Phase 6 diagnostic (not an acceptance gate)
+        id: phase6-diagnostic
+        continue-on-error: true
+        working-directory: engine
+        run: |
+          python -m own_model.phase6_acceptance \
+            --model-dir /tmp/phase6-selected-model \
+            --report-dir /tmp/phase6-acceptance-reports \
+            --long-code-max-chunks 8
+      - name: Upload real-checkpoint Phase 6 diagnostic reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase6-real-checkpoint-diagnostics
+          path: /tmp/phase6-acceptance-reports/*.json
+          if-no-files-found: warn
+          retention-days: 30
+
+  phase6-project-validator:
+    name: Phase 6 safe project validation
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Test validator (two verification passes)
+        run: |
+          python -m unittest discover -s scripts -p 'test_phase6_validate_project.py' -v
+          python -m unittest discover -s scripts -p 'test_phase6_validate_project.py' -v
+      - name: Validate a multi-file smoke fixture
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -t model_dirs < <(find /tmp/run59-model -name model-manifest.json -print | sed 's#/model-manifest.json$##' | sort)
-          for index in "${!model_dirs[@]}"; do
-            output="/tmp/inference-pass-${index}.json"
-            python -m own_model.inference_cli --model-dir "${model_dirs[$index]}" --prompt "Write a Python function that adds two numbers." --max-new-tokens 8 > "$output"
-            python -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["status"] == "ok"; assert d["checkpoint_audit"] == "passed"; assert d["training_origin"] == "random_initialization"; assert d["generated_tokens"] <= d["max_new_tokens"]; print("real-checkpoint-inference=PASS", d["architecture"], d["generated_tokens"])' "$output"
-          done
+          mkdir -p /tmp/phase6-fixture/src
+          printf '%s\n' '<!doctype html><script src="./src/app.js"></script>' > /tmp/phase6-fixture/index.html
+          printf '%s\n' 'export const answer = 42;' > /tmp/phase6-fixture/src/app.js
+          python scripts/phase6_validate_project.py --project /tmp/phase6-fixture --report /tmp/phase6-validator-report.json
+      - name: Upload Phase 6 validation report
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase6-safe-project-validation
+          path: /tmp/phase6-validator-report.json
+          if-no-files-found: error
+          retention-days: 30

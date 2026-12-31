@@ -393,10 +393,12 @@ def main() -> int:
     ).hexdigest()
     starting_step = 0
     rng_state_restored = False
+    resumed_from_checkpoint_sha256 = None
     if args.resume_from:
         resume_path = args.resume_from.resolve()
         if not resume_path.is_file() or resume_path.is_symlink():
             parser.error("--resume-from must point to a regular checkpoint file")
+        resumed_from_checkpoint_sha256 = file_sha256(resume_path)
         resumed = torch.load(resume_path, map_location=device, weights_only=True)
         saved_config = resumed.get("config")
         if not isinstance(saved_config, dict):
@@ -440,7 +442,7 @@ def main() -> int:
         )
         if step == 1 or step % max(1, args.steps // 20) == 0:
             effective_batch = args.batch_size * args.gradient_accumulation_steps
-            print(f"step={step}/{args.steps} loss={mean_loss:.4f} effective_batch={effective_batch} device={device}")
+            print(f"step={step}/{starting_step + args.steps} loss={mean_loss:.4f} effective_batch={effective_batch} device={device}")
 
     validation = measure_instruction_validation_loss(validation_records, model, tokenizer, device)
     args.output.mkdir(parents=True, exist_ok=True)
@@ -454,6 +456,7 @@ def main() -> int:
         "training_data_sha256": training_data_sha256,
         "tokenizer_sha256": tokenizer_sha256,
         "rng_state": capture_rng_state(device),
+        "parent_checkpoint_sha256": resumed_from_checkpoint_sha256,
     }, temporary_checkpoint)
     temporary_checkpoint.replace(checkpoint)
     digest = hashlib.sha256(checkpoint.read_bytes()).hexdigest()
@@ -470,7 +473,7 @@ def main() -> int:
         "tokenizer_sha256": tokenizer_sha256,
         "validation_data": {"path_name": args.validation_data.name, "sha256": file_sha256(args.validation_data),
                             "provenance": provenance_summary(args.validation_data)},
-        "training": {"objective": "completion-only-supervised-finetuning-with-full-text-fallback", "steps": starting_step + args.steps, "steps_this_run": args.steps, "total_steps": starting_step + args.steps, "resumed_from_step": starting_step, "micro_batch_size": args.batch_size, "gradient_accumulation_steps": args.gradient_accumulation_steps, "effective_batch_size": args.batch_size * args.gradient_accumulation_steps, "learning_rate": args.learning_rate, "seed": args.seed, "device": str(device), "rng_state_saved": True, "rng_state_restored": rng_state_restored},
+        "training": {"objective": "completion-only-supervised-finetuning-with-full-text-fallback", "steps": starting_step + args.steps, "steps_this_run": args.steps, "total_steps": starting_step + args.steps, "resumed_from_step": starting_step, "micro_batch_size": args.batch_size, "gradient_accumulation_steps": args.gradient_accumulation_steps, "effective_batch_size": args.batch_size * args.gradient_accumulation_steps, "learning_rate": args.learning_rate, "seed": args.seed, "device": str(device), "rng_state_saved": True, "rng_state_restored": rng_state_restored, "resumed_from_checkpoint_sha256": resumed_from_checkpoint_sha256},
         "validation": validation,
         "checkpoint": {"file": checkpoint.name, "sha256": digest},
         "created_at": datetime.now(timezone.utc).isoformat(),

@@ -10,6 +10,7 @@ type Props = {
   value: string;
   language: string;
   onChange: (value: string) => void;
+  readOnly?: boolean;
 };
 
 function extensionsFor(language: string) {
@@ -21,7 +22,7 @@ function extensionsFor(language: string) {
   return [];
 }
 
-export default function CodeEditor({ value, language, onChange }: Props) {
+export default function CodeEditor({ value, language, onChange, readOnly = false }: Props) {
   return (
     <CodeMirror
       value={value}
@@ -29,6 +30,8 @@ export default function CodeEditor({ value, language, onChange }: Props) {
       theme={oneDark}
       extensions={extensionsFor(language)}
       onChange={onChange}
+      editable={!readOnly}
+      readOnly={readOnly}
       basicSetup={{ lineNumbers: true, foldGutter: true, autocompletion: true }}
     />
   );

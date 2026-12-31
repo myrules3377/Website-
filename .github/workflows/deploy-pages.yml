@@ -58,7 +58,7 @@ jobs:
           test -n "$run_id"
           echo "Using successful curriculum training run: $run_id"
           gh run download "$run_id" --name multilingual-curriculum-training-experiment --dir /tmp/trained-models
-      - name: Select best benchmark-passing checkpoint and export built-in browser model
+      - name: Select best checkpoint from the single model lineage and export built-in browser model
         working-directory: engine
         shell: bash
         run: |
@@ -80,7 +80,23 @@ jobs:
               loss = manifest.get('validation', {}).get('average_completion_cross_entropy')
               assert isinstance(loss, (int, float)), f'{model_dir.name} has no completion validation loss'
               candidates.append((float(loss), str(model_dir)))
-          assert len(candidates) == 2, f'Expected two benchmark-passing checkpoints; found {len(candidates)}'
+          assert len(candidates) == 2, f'Expected two snapshots from one model lineage; found {len(candidates)}'
+          by_name = {Path(folder).name: json.loads((Path(folder) / 'model-manifest.json').read_text(encoding='utf-8')) for _, folder in candidates}
+          first = by_name.get('curriculum-model-pass-1')
+          second = by_name.get('curriculum-model-pass-2')
+          assert first and second, 'Expected checkpoint 1 and checkpoint 2 from the single model run'
+          first_training = first.get('training', {})
+          first_hash = first.get('checkpoint', {}).get('sha256')
+          first_steps = first_training.get('total_steps')
+          second_training = second.get('training', {})
+          assert first_training.get('resumed_from_checkpoint_sha256') is None, 'Checkpoint 1 must be the root of the single model lineage'
+          assert second_training.get('resumed_from_checkpoint_sha256') == first_hash, 'Checkpoint 2 is not a continuation of checkpoint 1'
+          assert second_training.get('resumed_from_step') == first_steps, 'Checkpoint 2 resumed from an unexpected optimizer step'
+          assert second_training.get('total_steps', 0) > first_steps, 'Checkpoint 2 does not advance the same model training trajectory'
+          assert second.get('training_data', {}).get('sha256') == first.get('training_data', {}).get('sha256'), 'Training data changed between model snapshots'
+          assert second.get('validation_data', {}).get('sha256') == first.get('validation_data', {}).get('sha256'), 'Validation data changed between model snapshots'
+          assert second.get('tokenizer_sha256') == first.get('tokenizer_sha256'), 'Tokenizer changed between model snapshots'
+          assert second.get('model_config') == first.get('model_config'), 'Model architecture changed between snapshots'
           print(min(candidates)[1])
           PY
           )"

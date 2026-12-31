@@ -2,7 +2,8 @@ import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { strToU8, zipSync } from "fflate";
 import { generateWithBrowserModel, loadBrowserModel, type BrowserModel } from "./browserModelRuntime";
 import { generateBrowserWebsite } from "./browserGenerator";
-import { buildOwnModelTaskPrompt, createOwnModelOutputFile, isSafeProjectPath, validateProjectFiles } from "./ownModelWorkflow";
+import { isSafeProjectPath, validateProjectFiles } from "./ownModelWorkflow";
+import { generateProjectInChunks } from "./projectGeneration";
 import { Activity, ChevronDown, ChevronRight, Code2, Crown, Download, FileCode2, Folder, Globe2, Menu, Plus, Save, Smartphone, Sparkles, X } from "lucide-react";
 import { resolveCapabilities } from "./capabilityRegistry";
 import { diagnoseProject } from "./projectDiagnostics";
@@ -40,7 +41,8 @@ export default function App() {
   const [browserModel, setBrowserModel] = useState<BrowserModel | null>(null);
   const [modelBusy, setModelBusy] = useState(false);
   const [modelStatus, setModelStatus] = useState("Loading your built-in model…");
-  const [modelTokens, setModelTokens] = useState(32);
+  const [modelTokens, setModelTokens] = useState(256);
+  const [generationMode, setGenerationMode] = useState<"multi-file" | "long-code">("multi-file");
   const [chatMessages, setChatMessages] = useState<{role:"user"|"assistant";text:string}[]>(initial.chatMessages || []);
   const [savedProjects, setSavedProjects] = useState<Record<string, FileItem[]>>(() => safeRead(SAVED_KEY, {}));
   const copy = {
@@ -106,6 +108,7 @@ export default function App() {
     safeWrite(STORAGE_KEY + ":workspace:" + activeWorkspaceId, { files, activePath, code, project, prompt, mode, chatMessages });
   }
   function newWorkspace() {
+    if (modelBusy) { setAiReply("Model generation complete hone dein; workspace switch abhi locked hai."); return; }
     snapshotCurrent();
     const id = "workspace-" + Date.now().toString(36);
     setWorkspaceTabs(old => [...old, { id, name: "New Project" }]);
@@ -113,6 +116,7 @@ export default function App() {
     setAiReply("Naya workspace ready hai. Neeche apna prompt likhein ya pehli file banayein."); setPreview(false); setShowFiles(false);
   }
   function switchWorkspace(id: string) {
+    if (modelBusy) { setAiReply("Model generation complete hone dein; workspace switch abhi locked hai."); return; }
     if (id === activeWorkspaceId) return;
     snapshotCurrent();
     const saved = safeRead(STORAGE_KEY + ":workspace:" + id, null);
@@ -122,6 +126,7 @@ export default function App() {
     setAiReply("Workspace is device se restore ho gaya."); setPreview(false);
   }
   function closeWorkspace(id: string) {
+    if (modelBusy) { setAiReply("Model generation complete hone dein; workspace close abhi locked hai."); return; }
     if (workspaceTabs.length <= 1) { setAiReply("Kam az kam ek workspace tab khula rehna chahiye."); return; }
     const remaining = workspaceTabs.filter(tab => tab.id !== id);
     if (id === activeWorkspaceId) switchWorkspace(remaining[0].id);
@@ -162,22 +167,70 @@ export default function App() {
   async function generateWithOwnModel() {
     if (!browserModel) { setAiReply("Built-in model abhi load nahi hua; status check karein."); return; }
     if (prompt.trim().length < 1) { setAiReply("Model prompt likhein."); return; }
+    const generationWorkspaceId = activeWorkspaceId;
+    const generationPrompt = prompt.trim();
     setModelBusy(true);
-    setAiReply("Apna local model prompt process kar raha hai…");
+    setAiReply("Phase 6 structured generation start ho rahi hai…");
     try {
       const currentFiles = files.map(file => file.path === activePath ? { ...file, content: code } : file);
-      const modelPrompt = buildOwnModelTaskPrompt({ task: prompt.trim(), projectName: project, mode, files: currentFiles, activePath });
-      const result = await generateWithBrowserModel(browserModel, modelPrompt, modelTokens);
-      const output = result.text || (result.stopReason === "eos" ? "(Model ne pehle token par EOS return kiya; koi code generate nahi hua.)" : "(Model ne koi text output nahi diya.)");
-      const outputFile = { ...createOwnModelOutputFile(output), name: "model-output.md", language: "markdown" };
-      setFiles(old => [...old.filter(file => file.path !== outputFile.path), outputFile]);
-      setActivePath(outputFile.path); setCode(outputFile.content); setMode("modify");
-      setChatMessages(old => [...old, { role: "user", text: prompt.trim() }, { role: "assistant", text: output }]);
-      setAiReply(result.generatedTokens === 0
-        ? "Model generation EOS par foran ruk gayi · 0 tokens · " + result.elapsedMs + " ms. Koi code generate nahi hua; current checkpoint ko mazeed training aur benchmark verification chahiye."
-        : "Own-model draft generated · " + result.generatedTokens + " tokens · " + result.elapsedMs + " ms · " + result.tokensPerSecond + " tokens/sec · stop=" + result.stopReason + ". Draft model-output.md mein alag save hai; source file automatically change nahi hui. Raw output ko review karein; code quality certified nahi.");
+      const initialFiles = mode === "modify" ? currentFiles.map(file => ({ path: file.path, content: file.content })) : [];
+      const result = await generateProjectInChunks(
+        generationPrompt,
+        async (chunkPrompt, maxTokens) => {
+          const generated = await generateWithBrowserModel(browserModel, chunkPrompt, maxTokens);
+          if (!generated.text.trim()) throw new Error("Model returned an empty chunk; generation stopped safely.");
+          return generated.text;
+        },
+        {
+          mode: generationMode,
+          initialFiles,
+          maxNewTokens: modelTokens,
+          validateProject: generated => {
+            const diagnostics = diagnoseProject(generated);
+            const enoughFiles = generationMode !== "multi-file" || generated.length >= 2;
+            return {
+              passed: enoughFiles && diagnostics.length === 0,
+              feedback: [
+                enoughFiles ? "" : "Project must contain at least two related files.",
+                ...diagnostics.map(item => item.file + ": " + item.message),
+              ].filter(Boolean).join("\n") || "No supported structural issues found.",
+            };
+          },
+          onProgress: progress => setAiReply(
+            "Phase 6 generation · calls " + progress.calls +
+            " · files " + progress.files +
+            " · substantive lines " + progress.substantiveLines +
+            (progress.done ? " · target reached" : " · continuing…")
+          ),
+        },
+      );
+      if (activeWorkspaceId !== generationWorkspaceId) {
+        throw new Error("Workspace changed during generation; stale model output was discarded.");
+      }
+      const generatedFiles = result.files.map(file => ({
+        name: file.path.split("/").pop() || file.path,
+        path: file.path,
+        language: languageFor(file.path),
+        content: file.content,
+      }));
+      validateProjectFiles(generatedFiles);
+      if (mode === "create" && generatedFiles.some(item => currentFiles.some(existing => existing.path === item.path))) {
+        throw new Error("Create mode cannot overwrite an existing project file. Use a new workspace or switch to Modify mode.");
+      }
+      const nextFiles = generatedFiles;
+      setFiles(nextFiles);
+      setActivePath(generatedFiles[0]?.path || nextFiles[0]?.path || "");
+      setCode(generatedFiles[0]?.content || nextFiles[0]?.content || "");
+      setMode("modify");
+      const summary = "Phase 6 " + generationMode + " draft generated · " +
+        result.progress.files + " files · " + result.progress.substantiveLines +
+        " substantive lines · " + result.progress.calls + " model calls · repeated-line ratio " +
+        result.repeatedLineRatio.toFixed(3) + " · repair attempts " + result.progress.repairAttempts +
+        ". Browser-side structural validation ran; execution-backed project tests are still required, so generation alone is not a pass.";
+      setChatMessages(old => [...old, { role: "user", text: prompt.trim() }, { role: "assistant", text: summary }]);
+      setAiReply(summary);
     } catch (error) {
-      setAiReply(error instanceof Error ? error.message : "Local model inference fail ho gaya.");
+      setAiReply(error instanceof Error ? error.message : "Local multi-file generation fail ho gayi.");
     } finally { setModelBusy(false); }
   }
   function analyzeCurrentPrompt() {
@@ -266,22 +319,22 @@ export default function App() {
       <div className="top-spacer"/>
       <div className="engine-status"><i className="status-dot"/><span>Browser-only · No server required</span></div>
       <div className="language-control"><span>{copy.language}</span><select value={uiLanguage} onChange={event => { setUiLanguage(event.target.value as any); localStorage.setItem("studio-ui-language", event.target.value); }} aria-label="Interface language"><option value="roman">Roman Urdu</option><option value="en">English</option><option value="ur">اردو</option></select></div>
-      <button className="new-workspace-top" onClick={newWorkspace} title="New workspace"><Plus size={15}/> New tab</button>
+      <button className="new-workspace-top" disabled={modelBusy} onClick={newWorkspace} title="New workspace"><Plus size={15}/> New tab</button>
     </header>
     <nav className="workspace-tabs" aria-label="Project workspaces">
       {workspaceTabs.map(tab => <div className={tab.id === activeWorkspaceId ? "workspace-tab active" : "workspace-tab"} key={tab.id}>
-        <button className="workspace-tab-select" onClick={() => switchWorkspace(tab.id)} title={tab.name}><Code2 size={13}/><span>{tab.name}</span></button>
-        {workspaceTabs.length > 1 && <button className="workspace-tab-close" onClick={() => closeWorkspace(tab.id)} aria-label={"Close " + tab.name}>×</button>}
+        <button className="workspace-tab-select" disabled={modelBusy} onClick={() => switchWorkspace(tab.id)} title={tab.name}><Code2 size={13}/><span>{tab.name}</span></button>
+        {workspaceTabs.length > 1 && <button className="workspace-tab-close" disabled={modelBusy} onClick={() => closeWorkspace(tab.id)} aria-label={"Close " + tab.name}>×</button>}
       </div>)}
-      <button className="workspace-tab-add" onClick={newWorkspace} aria-label="New project tab"><Plus size={15}/></button>
+      <button className="workspace-tab-add" disabled={modelBusy} onClick={newWorkspace} aria-label="New project tab"><Plus size={15}/></button>
     </nav>
     <div className="workspace">
       {showFiles && <><button className="sidebar-backdrop" aria-label="Close file explorer" onClick={() => setShowFiles(false)}/><aside className="file-sidebar">
-        <div className="side-heading"><span>{copy.explorer}</span><div className="side-heading-actions"><button onClick={addFile} title="Add file" aria-label="Add file"><Plus size={15}/></button><button className="sidebar-close" onClick={() => setShowFiles(false)} title="Close file explorer" aria-label="Close file explorer"><X size={15}/></button></div></div>
-        <div className="project-row"><Folder size={15}/><input aria-label="Project name" value={project} onChange={event => setProject(event.target.value)}/></div>
-        <div className="project-actions"><button onClick={createProject}><Plus size={13}/> New</button><button onClick={saveProject}><Save size={13}/> Save local</button></div>
-        <select className="project-picker" aria-label="Open saved project" value="" onChange={event => loadProject(event.target.value)}><option value="">Open saved project…</option>{Object.keys(savedProjects).map(name => <option key={name} value={name}>{name} ({savedProjects[name].length})</option>)}</select>
-        {Object.entries(groups).map(([group, items]) => <div className="file-group" key={group}><div className="group-label"><ChevronDown size={13}/><Folder size={13}/>{group.toUpperCase()}</div>{items.map(file => <button className={file.path === activePath ? "file-row selected" : "file-row"} key={file.path} onClick={() => selectFile(file)}><FileCode2 size={14}/>{file.name}</button>)}</div>)}
+        <div className="side-heading"><span>{copy.explorer}</span><div className="side-heading-actions"><button disabled={modelBusy} onClick={addFile} title="Add file" aria-label="Add file"><Plus size={15}/></button><button className="sidebar-close" onClick={() => setShowFiles(false)} title="Close file explorer" aria-label="Close file explorer"><X size={15}/></button></div></div>
+        <div className="project-row"><Folder size={15}/><input disabled={modelBusy} aria-label="Project name" value={project} onChange={event => setProject(event.target.value)}/></div>
+        <div className="project-actions"><button disabled={modelBusy} onClick={createProject}><Plus size={13}/> New</button><button onClick={saveProject}><Save size={13}/> Save local</button></div>
+        <select className="project-picker" disabled={modelBusy} aria-label="Open saved project" value="" onChange={event => loadProject(event.target.value)}><option value="">Open saved project…</option>{Object.keys(savedProjects).map(name => <option key={name} value={name}>{name} ({savedProjects[name].length})</option>)}</select>
+        {Object.entries(groups).map(([group, items]) => <div className="file-group" key={group}><div className="group-label"><ChevronDown size={13}/><Folder size={13}/>{group.toUpperCase()}</div>{items.map(file => <button className={file.path === activePath ? "file-row selected" : "file-row"} key={file.path} disabled={modelBusy} onClick={() => selectFile(file)}><FileCode2 size={14}/>{file.name}</button>)}</div>)}
         {!files.length && <div className="empty-workspace"><Code2 size={24}/><p>Prompt likhein aur supported offline website scaffold banayein.</p></div>}
         <div className="sidebar-foot"><Smartphone size={13}/> Local device storage · No backend</div>
       </aside></>}
@@ -290,7 +343,7 @@ export default function App() {
           <div className="toolbar-actions"><button className="subtle-btn" disabled={!files.length} onClick={saveDraft}>Save draft</button><button className="subtle-btn" disabled={!files.length} onClick={saveProject}>Save project</button><button className="subtle-btn" disabled={!active} onClick={() => void navigator.clipboard?.writeText(code).then(() => setAiReply("Code copied."), () => setAiReply("Clipboard permission unavailable."))}>Copy code</button><button className="primary-btn" disabled={!files.length} onClick={exportProject}><Download size={14}/> ZIP</button></div>
         </div>
         <div className="editor-tabs"><div className="tab-active"><FileCode2 size={14}/>{active?.name || "Welcome"}</div><div className="tab-fill"/><button className="subtle-btn" onClick={() => setPreview(!preview)}><Globe2 size={13}/>{preview ? "Hide preview" : "Preview"}</button></div>
-        <div className={preview ? "editor-preview split" : "editor-preview"}><section className="editor-pane">{active ? <><div className="pane-label"><span><Code2 size={13}/>{active.path}</span><span>Editable source · Auto-saved locally</span></div><Suspense fallback={<div className="editor-loading">Loading editor…</div>}><CodeEditor value={code} language={active.language} onChange={setCode}/></Suspense></> : <div className="empty-workspace new-project-empty"><Crown size={32}/><h2>Start your new project</h2><p>Yeh workspace abhi blank hai. Apna idea neeche likhein ya File Explorer se pehli file banayein.</p><textarea value={prompt} onChange={event => setPrompt(event.target.value)} placeholder="Misal: Create a complete website with Calculator, To-Do and Notes Manager…" aria-label="New project prompt"/><button className="primary-btn" onClick={generateProject} disabled={busy || prompt.trim().length < 8}><Sparkles size={14}/>{busy ? copy.working : copy.build}</button><button className="subtle-btn first-file-button" onClick={addFile}><Plus size={14}/> Create first file</button></div>}</section>
+        <div className={preview ? "editor-preview split" : "editor-preview"}><section className="editor-pane">{active ? <><div className="pane-label"><span><Code2 size={13}/>{active.path}</span><span>Editable source · Auto-saved locally</span></div><Suspense fallback={<div className="editor-loading">Loading editor…</div>}><CodeEditor value={code} language={active.language} onChange={setCode} readOnly={modelBusy}/></Suspense></> : <div className="empty-workspace new-project-empty"><Crown size={32}/><h2>Start your new project</h2><p>Yeh workspace abhi blank hai. Apna idea neeche likhein ya File Explorer se pehli file banayein.</p><textarea disabled={modelBusy} value={prompt} onChange={event => setPrompt(event.target.value)} placeholder="Misal: Create a complete website with Calculator, To-Do and Notes Manager…" aria-label="New project prompt"/><button className="primary-btn" onClick={generateProject} disabled={busy || prompt.trim().length < 8}><Sparkles size={14}/>{busy ? copy.working : copy.build}</button><button className="subtle-btn first-file-button" onClick={addFile}><Plus size={14}/> Create first file</button></div>}</section>
           {preview && <section className="preview-pane"><div className="pane-label"><span><Globe2 size={13}/>Live preview</span></div><iframe title="Project preview" sandbox="allow-scripts" srcDoc={previewDoc}/></section>}
         </div>
         <section className="bottom-panel"><div className="panel-title"><Code2 size={15}/> {copy.workbench}<span className="muted">· Browser-only offline tools</span><span className="tab-fill"/><span className="local-pill">NO SERVER · NO HTTP · OFFLINE</span></div>
@@ -299,6 +352,10 @@ export default function App() {
             <div className="prompt-controls own-model-controls">
               <span className="model-bundle-label">Built-in own model · automatic load</span>
               <span className="muted">{modelStatus}</span>
+              <label htmlFor="phase6-mode">Phase 6</label>
+              <select id="phase6-mode" value={generationMode} onChange={event => setGenerationMode(event.target.value as "multi-file" | "long-code")} disabled={modelBusy}>
+                <option value="multi-file">Multi-file project</option><option value="long-code">Long code · 5,001+ lines</option>
+              </select>
               <label htmlFor="model-token-limit">Tokens</label>
               <select id="model-token-limit" value={modelTokens} onChange={event => setModelTokens(Number(event.target.value))} disabled={modelBusy}>
                 <option value={16}>16</option><option value={32}>32</option><option value={64}>64</option><option value={128}>128</option><option value={256}>256</option>
@@ -306,7 +363,7 @@ export default function App() {
               <button className="subtle-btn" onClick={generateWithOwnModel} disabled={!browserModel || modelBusy || !prompt.trim()}>{modelBusy ? "Model running…" : "Run task on my model"}</button>
             </div>
             <div className="prompt-controls"><label htmlFor="target-select">Platform</label><select id="target-select" value="web" disabled><option value="web">Web · Browser-only</option></select><label htmlFor="mode-select">Mode</label><select id="mode-select" value={mode} onChange={event => setMode(event.target.value as any)}><option value="create">New project</option><option value="modify">Manual edit</option></select></div>
-            <div className="prompt-row"><textarea value={prompt} onChange={event => setPrompt(event.target.value)} placeholder="Misal: Create a complete Premium Notes Manager Website with search, categories, pinning and localStorage…" aria-label="Offline project prompt"/><div className="prompt-buttons"><button className="primary-btn" disabled={busy} onClick={generateProject}><Sparkles size={14}/>{busy ? copy.working : copy.build}</button><button className="subtle-btn" disabled={busy || prompt.trim().length < 8} onClick={analyzeCurrentPrompt}>Analyze prompt</button><button className="subtle-btn" disabled={!files.length} onClick={analyzeProject}>Analyze project</button><button className="subtle-btn" disabled={!files.length} onClick={validateProject}>Check files</button></div></div>
+            <div className="prompt-row"><textarea disabled={modelBusy} value={prompt} onChange={event => setPrompt(event.target.value)} placeholder="Misal: Create a complete Premium Notes Manager Website with search, categories, pinning and localStorage…" aria-label="Offline project prompt"/><div className="prompt-buttons"><button className="primary-btn" disabled={busy} onClick={generateProject}><Sparkles size={14}/>{busy ? copy.working : copy.build}</button><button className="subtle-btn" disabled={busy || prompt.trim().length < 8} onClick={analyzeCurrentPrompt}>Analyze prompt</button><button className="subtle-btn" disabled={!files.length} onClick={analyzeProject}>Analyze project</button><button className="subtle-btn" disabled={!files.length} onClick={validateProject}>Check files</button></div></div>
             <details className="context-details"><summary>Offline mode & capability status</summary><p>Is build mein koi local HTTP engine, API endpoint, server connection ya model installer nahi hai. Own-model inference browser mein local CPU par chalta hai. ZIP import ke baad generation ke liye server ya online AI API nahi chahiye. Model output raw draft hai, quality-certified code nahi. Pehli visit ke baad service worker app shell cache kar sakta hai.</p><ul>{capabilityList.map(item => <li key={item.id}><strong>{item.label}:</strong> {item.level} — {item.evidence}</li>)}</ul></details>
           </div>
         </section>
