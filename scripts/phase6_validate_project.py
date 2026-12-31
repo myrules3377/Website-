@@ -5,15 +5,58 @@ This validator never executes generated project code. JavaScript is syntax-check
 with Node and Python parsers; local HTML asset references are checked.
 """
 from __future__ import annotations
-import argparse, ast, hashlib, json, re, subprocess
+import argparse, ast, hashlib, json, keyword, re, subprocess
 from pathlib import Path, PurePosixPath
 
 COMMENT = re.compile(r"^\s*(?://|#|/\*|\*|\*/|<!--|-->)")
 DELIMITER = re.compile(r"^[{}()\[\];,]+$")
 
 def substantive_lines(text: str) -> list[str]:
-    return [line.strip() for line in text.splitlines()
-            if line.strip() and not COMMENT.match(line) and not DELIMITER.match(line.strip())]
+    """Count code-bearing lines while excluding comments and common no-op filler."""
+    ignored: set[int] = set()
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        tree = None
+    if tree is not None:
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and node.body:
+                first = node.body[0]
+                if (isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant)
+                        and isinstance(first.value.value, str)):
+                    ignored.update(range(first.lineno, (first.end_lineno or first.lineno) + 1))
+            if isinstance(node, (ast.Pass,)):
+                ignored.add(node.lineno)
+            elif isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and node.value.value is Ellipsis:
+                ignored.add(node.lineno)
+            elif isinstance(node, ast.Return) and (
+                node.value is None or (isinstance(node.value, ast.Constant)
+                and node.value.value in (None, True, False))
+            ):
+                ignored.add(node.lineno)
+            elif isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant):
+                ignored.add(node.lineno)
+    result = []
+    for number, line in enumerate(text.splitlines(), 1):
+        stripped = line.strip()
+        if number in ignored or not stripped or COMMENT.match(line) or DELIMITER.match(stripped):
+            continue
+        if stripped in {"pass", "...", "return None", "return True", "return False", "throw new Error('TODO')"}:
+            continue
+        if re.fullmatch(r"[A-Za-z_$][\w$]*\s*=\s*(?:null|undefined|true|false|[0-9]+|['\"].*['\"])", stripped):
+            continue
+        result.append(stripped)
+    return result
+
+
+def _line_signature(line: str) -> str:
+    value = re.sub(r"(['\"]).*?\1", "STRING", line)
+    value = re.sub(r"\b\d+(?:\.\d+)?\b", "NUMBER", value)
+    return re.sub(
+        r"\b[A-Za-z_$][\w$]*\b",
+        lambda match: match.group(0) if keyword.iskeyword(match.group(0)) else "IDENT",
+        value,
+    )
 
 def safe_path(value: str) -> bool:
     p = PurePosixPath(value)
@@ -57,22 +100,64 @@ def validate(root: Path) -> dict:
         if path.suffix == ".py":
             try: ast.parse(content, filename=rel)
             except SyntaxError as exc: errors.append({"file": rel, "message": f"Python syntax: {exc}"})
-        elif path.suffix in (".js", ".mjs", ".cjs"):
+        elif path.suffix.lower() in (".js", ".mjs", ".cjs"):
             result = subprocess.run(["node", "--check", str(path)], cwd=root,
                                     capture_output=True, text=True, timeout=20)
             if result.returncode:
                 errors.append({"file": rel, "message": (result.stderr or result.stdout).strip()[:2000]})
+        elif path.suffix.lower() in (".ts", ".tsx"):
+            repo_root = Path(__file__).resolve().parents[1]
+            js = (
+                "import ts from 'typescript'; import fs from 'node:fs'; "
+                "const file = " + json.dumps(str(path)) + "; "
+                "const result = ts.transpileModule(fs.readFileSync(file, 'utf8'), "
+                "{reportDiagnostics:true, compilerOptions:{target:ts.ScriptTarget.ES2020, "
+                "module:ts.ModuleKind.ESNext, jsx:ts.JsxEmit.ReactJSX}}); "
+                "const errors = (result.diagnostics || []).filter(d => d.category === ts.DiagnosticCategory.Error); "
+                "if (errors.length) { for (const d of errors) console.error(ts.flattenDiagnosticMessageText(d.messageText, '\\n')); process.exit(1); }"
+            )
+            result = subprocess.run(["node", "--input-type=module", "-e", js], cwd=repo_root,
+                                    capture_output=True, text=True, timeout=30)
+            if result.returncode:
+                errors.append({"file": rel, "message": (result.stderr or result.stdout).strip()[:2000]})
+        elif path.suffix.lower() == ".css":
+            repo_root = Path(__file__).resolve().parents[1]
+            js = (
+                "import postcss from 'postcss'; import fs from 'node:fs'; "
+                "const file = " + json.dumps(str(path)) + "; "
+                "postcss.parse(fs.readFileSync(file, 'utf8'), {from:file});"
+            )
+            result = subprocess.run(["node", "--input-type=module", "-e", js], cwd=repo_root,
+                                    capture_output=True, text=True, timeout=30)
+            if result.returncode:
+                errors.append({"file": rel, "message": (result.stderr or result.stdout).strip()[:2000]})
+
+        local_refs = []
         if path.suffix.lower() in (".html", ".htm"):
-            for ref in re.findall(r"""(?:src|href)\s*=\s*["']([^"'#?]+)""", content, re.I):
-                if re.match(r"^(?:https?:|data:|mailto:|//)", ref, re.I):
-                    continue
-                target = (path.parent / ref.split("?", 1)[0]).resolve()
-                if root not in target.parents and target != root:
-                    errors.append({"file": rel, "message": f"reference escapes project: {ref}"})
-                elif not target.is_file():
-                    errors.append({"file": rel, "message": f"required local reference not found: {ref}"})
+            local_refs.extend(re.findall(r"""(?:src|href)\\s*=\\s*["']([^"'#?]+)""", content, re.I))
+        elif path.suffix.lower() in (".js", ".mjs", ".cjs", ".ts", ".tsx"):
+            local_refs.extend(re.findall(
+                r"""(?:\\b(?:import|export)\\s+(?:[^'"]*?\\s+from\\s+)?|\\brequire\\s*\\(\\s*)['"]([^'"]+)['"]""",
+                content,
+            ))
+        elif path.suffix.lower() == ".css":
+            local_refs.extend(re.findall(r"""@import\\s+(?:url\\()?\\s*['"]?([^'")\\s;]+)""", content, re.I))
+            local_refs.extend(re.findall(r"""url\\(\\s*['"]?([^'")]+)""", content, re.I))
+        for ref in local_refs:
+            ref = ref.strip()
+            if not ref or re.match(r"^(?:https?:|data:|mailto:|tel:|//|#|var\\()", ref, re.I):
+                continue
+            target_ref = ref.split("?", 1)[0].split("#", 1)[0]
+            target = ((root / target_ref.lstrip("/")) if target_ref.startswith("/")
+                      else (path.parent / target_ref)).resolve()
+            if root not in target.parents and target != root:
+                errors.append({"file": rel, "message": f"reference escapes project: {ref}"})
+            elif not target.is_file():
+                errors.append({"file": rel, "message": f"required local reference not found: {ref}"})
     counts = {}
-    for line in all_lines: counts[line] = counts.get(line, 0) + 1
+    for line in all_lines:
+        signature = _line_signature(line)
+        counts[signature] = counts.get(signature, 0) + 1
     repeated = sum(n - 1 for n in counts.values() if n > 1)
     total = len(all_lines)
     return {"schema_version": 1, "file_count": len(files), "substantive_lines": total,
