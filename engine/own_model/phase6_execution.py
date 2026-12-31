@@ -3,14 +3,84 @@ from __future__ import annotations
 
 import ast
 import json
+import os
+import selectors
 import subprocess
 import tempfile
+import time
 from pathlib import Path, PurePosixPath
 import sys
 from typing import Mapping
 
 
 PYTHON_SANDBOX_IMAGE = "python:3.11-slim@sha256:460ebf263e489b10d56154d7e3f4380623a3dbbb28c1c71d49a0a9766864801d"
+
+
+def run_bounded_subprocess(
+    command: list[str], *, timeout_seconds: int, max_output_bytes: int = 12_000
+) -> dict:
+    """Drain process pipes while retaining only a bounded amount of each stream."""
+    if timeout_seconds <= 0 or max_output_bytes <= 0:
+        raise ValueError("timeout_seconds and max_output_bytes must be positive")
+    process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    selector = selectors.DefaultSelector()
+    retained = {"stdout": bytearray(), "stderr": bytearray()}
+    truncated = {"stdout": False, "stderr": False}
+    for name, stream in (("stdout", process.stdout), ("stderr", process.stderr)):
+        if stream is None:
+            continue
+        os.set_blocking(stream.fileno(), False)
+        selector.register(stream, selectors.EVENT_READ, name)
+
+    deadline = time.monotonic() + timeout_seconds
+    timed_out = False
+    killed_at = None
+    try:
+        while selector.get_map():
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 and not timed_out:
+                timed_out = True
+                killed_at = time.monotonic()
+                process.kill()
+            events = selector.select(timeout=0.1)
+            for key, _ in events:
+                name = key.data
+                try:
+                    chunk = os.read(key.fd, 65_536)
+                except BlockingIOError:
+                    continue
+                if not chunk:
+                    selector.unregister(key.fileobj)
+                    key.fileobj.close()
+                    continue
+                room = max_output_bytes - len(retained[name])
+                if room > 0:
+                    retained[name].extend(chunk[:room])
+                if len(chunk) > max(room, 0):
+                    truncated[name] = True
+            if timed_out and killed_at is not None and time.monotonic() - killed_at > 5:
+                for key in list(selector.get_map().values()):
+                    selector.unregister(key.fileobj)
+                    key.fileobj.close()
+                break
+        return_code = process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        return_code = process.wait()
+        timed_out = True
+    finally:
+        selector.close()
+        for stream in (process.stdout, process.stderr):
+            if stream is not None and not stream.closed:
+                stream.close()
+    return {
+        "return_code": return_code,
+        "stdout": retained["stdout"].decode("utf-8", errors="replace"),
+        "stderr": retained["stderr"].decode("utf-8", errors="replace"),
+        "timed_out": timed_out,
+        "output_truncated": truncated,
+        "max_output_bytes_per_stream": max_output_bytes,
+    }
 
 
 def validate_python_dependencies(files: Mapping[str, str]) -> dict:
