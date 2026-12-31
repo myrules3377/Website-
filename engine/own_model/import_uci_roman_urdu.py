@@ -71,6 +71,10 @@ def _license_review_status(spec: dict) -> str:
         and entry.get("source_url") == spec["url"]
         and entry.get("license_evidence_url") == spec["url"]
         and entry.get("attribution") == spec["source"]
+        and all(
+            isinstance(entry.get(field), str) and entry[field].strip()
+            for field in ("reviewed_by", "reviewed_at", "review_notes")
+        )
     )
     return "approved" if expected and entry.get("review_status") == "approved" else "pending_human_review"
 
