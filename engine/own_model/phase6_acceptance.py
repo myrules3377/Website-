@@ -169,6 +169,7 @@ def multi_file_test(model, tokenizer) -> dict[str, Any]:
         "status": "failed",
         "same_selected_checkpoint": True,
         "generation": {},
+        "generation_execution_validation": {"status": "not_run"},
         "repair": {},
         "files": [],
         "errors": [],
@@ -205,6 +206,13 @@ def multi_file_test(model, tokenizer) -> dict[str, Any]:
         syntax_errors = [error for path, source in project.items() for error in validate_python_source(source, path)]
         if syntax_errors:
             raise ValueError("; ".join(syntax_errors))
+
+        # Prove the original model-generated project works before injecting the deliberate defect.
+        # The sandbox adds independent add/subtract contracts, so model-authored tests cannot self-certify.
+        generation_execution = execute_python_tests_sandbox(project)
+        report["generation_execution_validation"] = generation_execution
+        if generation_execution.get("status") != "passed":
+            raise ValueError("initial model-generated project failed independent sandbox contracts; repair phase is not allowed")
 
         # Introduce a controlled semantic defect using the generated function's AST,
         # then ask the same selected checkpoint to repair the broken project.
