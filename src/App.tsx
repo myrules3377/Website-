@@ -4,7 +4,7 @@ import { generateWithBrowserModel, loadBrowserModel, type BrowserModel } from ".
 import { generateBrowserWebsite } from "./browserGenerator";
 import { isSafeProjectPath, validateProjectFiles } from "./ownModelWorkflow";
 import { generateProjectInChunks } from "./projectGeneration";
-import { Activity, ChevronDown, ChevronRight, Code2, Crown, Download, FileCode2, Folder, Globe2, Menu, Plus, Save, Smartphone, Sparkles, X } from "lucide-react";
+import { Activity, ChevronDown, ChevronRight, Code2, Crown, Download, FileCode2, Folder, Github, Globe2, Menu, Plus, Save, Smartphone, Sparkles, X } from "lucide-react";
 import { resolveCapabilities } from "./capabilityRegistry";
 import { diagnoseProject } from "./projectDiagnostics";
 import { analyzePrompt, formatPromptPlan } from "./promptPlanner";
@@ -317,6 +317,7 @@ export default function App() {
       <div className="brand-mark vip-mark"><Crown size={20}/><span>VIP</span></div>
       <div className="brand-copy"><strong>MY OWN <i className="vip-word">VIP</i><span> / AI CODE STUDIO</span></strong><small>YOUR PRIVATE OFFLINE DEVELOPMENT WORKSPACE</small></div>
       <div className="top-spacer"/>
+      <a className="github-link" href="https://github.com/myrules3377/Website-" target="_blank" rel="noreferrer" aria-label="Open project repository"><Github size={16}/> <span>GitHub</span></a>
       <div className="engine-status"><i className="status-dot"/><span>Browser-only · No server required</span></div>
       <div className="language-control"><span>{copy.language}</span><select value={uiLanguage} onChange={event => { setUiLanguage(event.target.value as any); localStorage.setItem("studio-ui-language", event.target.value); }} aria-label="Interface language"><option value="roman">Roman Urdu</option><option value="en">English</option><option value="ur">اردو</option></select></div>
       <button className="new-workspace-top" disabled={modelBusy} onClick={newWorkspace} title="New workspace"><Plus size={15}/> New tab</button>
