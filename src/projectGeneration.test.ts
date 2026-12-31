@@ -26,6 +26,31 @@ describe("Phase 6 structured project generation", () => {
     expect(prompts[1]).toContain("src/app.js");
   });
 
+  it("keeps the complete project manifest visible after many files are created", async () => {
+    const initial = Array.from({ length: 12 }, (_, index) => ({
+      path: "src/module-" + index + ".js",
+      content: "export const module" + index + " = " + index + ";\\n",
+    }));
+    let observedPrompt = "";
+    await generateProjectInChunks(
+      "Add one final module while preserving every earlier module.",
+      async prompt => {
+        observedPrompt = prompt;
+        return json({
+          path: "src/final.js",
+          action: "create",
+          content: "export const finalModule = true;\\n",
+          done: true,
+        });
+      },
+      { mode: "multi-file", initialFiles: initial },
+    );
+    expect(observedPrompt).toContain("src/module-0.js");
+    expect(observedPrompt).toContain("src/module-11.js");
+    expect(observedPrompt).toContain("src/final.js");
+    expect(observedPrompt).toContain("Original task (authoritative");
+  });
+
   it("feeds structural validation failures back into a repair call", async () => {
     const prompts: string[] = [];
     const chunks = [
