@@ -116,9 +116,30 @@ def audit_model_dir(model_dir: Path, *, require_training_lineage: bool = False) 
     )
     if not checks["tokenizer_vocab_matches_config"]:
         errors.append("Tokenizer vocabulary size does not match model configuration.")
-    checks["tokenizer_type_supported"] = tokenizer.get("type") in {"byte-v1", "byte-bpe-v1"}
+    tokenizer_type = tokenizer.get("type")
+    checks["tokenizer_type_supported"] = tokenizer_type in {"utf8-byte-v1", "byte-bpe-v1"}
     if not checks["tokenizer_type_supported"]:
-        errors.append("Tokenizer type is not supported by this project audit.")
+        errors.append("Tokenizer type is not supported by the inference runtime.")
+    tokenizer_structure_valid = False
+    try:
+        from .tokenizer import ByteBPETokenizer, ByteTokenizer
+
+        if tokenizer_type == "utf8-byte-v1":
+            ByteTokenizer(
+                pad_id=tokenizer.get("pad_id", 256),
+                bos_id=tokenizer.get("bos_id", 257),
+                eos_id=tokenizer.get("eos_id", 258),
+                vocab_size=tokenizer.get("vocab_size", 259),
+            )
+            tokenizer_structure_valid = True
+        elif tokenizer_type == "byte-bpe-v1":
+            ByteBPETokenizer.from_dict(tokenizer)
+            tokenizer_structure_valid = True
+    except (TypeError, ValueError, KeyError) as exc:
+        errors.append(f"Tokenizer structure is invalid: {type(exc).__name__}: {exc}")
+    checks["tokenizer_structure_valid"] = tokenizer_structure_valid
+    if not tokenizer_structure_valid and checks["tokenizer_type_supported"]:
+        errors.append("Tokenizer merge table or special-token configuration is invalid.")
     checks["special_token_ids_valid"] = (
         checks["tokenizer_vocab_is_valid_integer"]
         and all(
