@@ -16,7 +16,9 @@ from typing import Any
 
 
 def list_training_runs(repository: str, branch: str, token: str) -> list[dict[str, Any]]:
-    query = urllib.parse.urlencode({"branch": branch, "per_page": 100})
+    # SHA-256 commit identity is globally unique; do not hide a valid run behind
+    # a stale or differently-normalized branch filter from the caller.
+    query = urllib.parse.urlencode({"per_page": 100})
     url = (
         f"https://api.github.com/repos/{repository}/actions/workflows/"
         f"curriculum-training.yml/runs?{query}"
@@ -76,7 +78,11 @@ def wait_for_run(
                     )
                 return run_id
         else:
-            print("No exact-commit curriculum training run found yet; waiting.", flush=True)
+            print(
+                f"No exact-commit curriculum training run found yet; waiting. "
+                f"branch={branch!r} head_sha={current_sha!r} visible_runs={len(runs)}.",
+                flush=True,
+            )
         time.sleep(poll_seconds)
     raise TimeoutError(
         f"No successful exact-commit curriculum-training run appeared within {timeout_minutes} minutes."
