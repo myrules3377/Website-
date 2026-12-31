@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from engine.own_model.dataset_eligibility import run_gate
+from own_model.dataset_eligibility import run_gate
 
 
 class DatasetEligibilityGateTests(unittest.TestCase):
