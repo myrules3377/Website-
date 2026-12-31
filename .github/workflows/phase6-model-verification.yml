@@ -126,7 +126,7 @@ jobs:
           PY
 
       - name: Prepare constrained Python execution image
-        run: docker pull python:3.11-slim
+        run: docker pull python:3.11-slim@sha256:460ebf263e489b10d56154d7e3f4380623a3dbbb28c1c71d49a0a9766864801d
       - name: Run mandatory real-checkpoint Phase 6 acceptance gates
         id: phase6-acceptance
         working-directory: engine
