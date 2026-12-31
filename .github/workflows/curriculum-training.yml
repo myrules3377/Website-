@@ -196,6 +196,8 @@ jobs:
           counts = report["split_counts"]
           print("Accepted:", report["accepted"])
           print("Split counts:", counts)
+          print("Licence review pending:", report.get("license_review_pending", 0))
+          assert report.get("license_review_pending", 0) == 0, "External datasets are blocked until their licence records receive explicit human approval."
           assert report["accepted"] >= 2500, "Licensed Roman Urdu and project curricula were not ingested"
           assert counts["train"] >= 20, "Not enough training records"
           assert counts["test"] >= 2, "Held-out test split is empty or too small"
