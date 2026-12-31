@@ -115,7 +115,7 @@ def substantive_lines(source: str) -> list[str]:
             elif isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and node.value.value is Ellipsis:
                 ignored_lines.add(node.lineno)
             elif isinstance(node, ast.Return) and (
-                node.value is None or isinstance(node.value, ast.Constant)
+                node.value is None or (isinstance(node.value, ast.Constant) and (node.value.value is None or isinstance(node.value.value, bool)))
             ):
                 ignored_lines.add(node.lineno)
             elif isinstance(node, ast.Raise) and isinstance(node.exc, ast.Name) and node.exc.id == "NotImplementedError":
