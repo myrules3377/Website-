@@ -202,6 +202,12 @@ def run_gate(records_path: Path, licence_index_path: Path, audit_report_path: Pa
         for stream in split_files.values():
             stream.close()
 
+    for key in (
+        "records_scanned", "invalid_shape", "missing_repo_licence", "licence_rejected",
+        "privacy_rejected_secret_pattern", "privacy_rejected_email", "privacy_rejected_phone_candidate",
+        "exact_duplicates", "near_duplicates", "unique_eligible_records",
+    ):
+        counts.setdefault(key, 0)
     record_scan_complete = counts["records_scanned"] == int(audit.get("valid_json_records", -1))
     total = counts["unique_eligible_records"]
     split_integrity = all(split_counts[name] > 0 for name in ("train", "validation", "test"))
