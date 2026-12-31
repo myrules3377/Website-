@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Phase 6 safe project validator: syntax, local references, hashes and line metrics.
+"""Phase 6 static project validator for syntax, local references, hashes and line metrics.
 
-This validator never executes generated project code. JavaScript is syntax-checked
-with Node and Python parsers; local HTML asset references are checked.
+Generated project code is not executed here. Python, JavaScript, TypeScript and CSS
+receive parser checks; HTML, module imports and CSS asset references are inspected.
 """
 from __future__ import annotations
 import argparse, ast, hashlib, json, keyword, re, subprocess
@@ -11,11 +11,11 @@ from pathlib import Path, PurePosixPath
 COMMENT = re.compile(r"^\s*(?://|#|/\*|\*|\*/|<!--|-->)")
 DELIMITER = re.compile(r"^[{}()\[\];,]+$")
 
-def substantive_lines(text: str) -> list[str]:
-    """Count code-bearing lines while excluding comments and common no-op filler."""
+def substantive_lines(text: str, language: str = ".py") -> list[str]:
+    """Count code-bearing physical lines, applying Python AST rules only to Python."""
     ignored: set[int] = set()
     try:
-        tree = ast.parse(text)
+        tree = ast.parse(text) if language.lower() in {".py", "python"} else None
     except SyntaxError:
         tree = None
     if tree is not None:
@@ -91,7 +91,7 @@ def validate(root: Path) -> dict:
         except UnicodeDecodeError:
             errors.append({"file": rel, "message": "file is not UTF-8"})
             continue
-        lines = substantive_lines(content)
+        lines = substantive_lines(content, path.suffix.lower())
         all_lines.extend(lines)
         item = {"path": rel, "bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest(),
                 "substantive_lines": len(lines)}
@@ -137,6 +137,14 @@ def validate(root: Path) -> dict:
         elif path.suffix.lower() in (".js", ".mjs", ".cjs", ".ts", ".tsx"):
             local_refs.extend(re.findall(
                 r"""(?:\b(?:import|export)\s+(?:[^'"]*?\s+from\s+)?|\brequire\s*\(\s*)['"]([^'"]+)['"]""",
+                content,
+            ))
+            local_refs.extend(re.findall(
+                r"""\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)""",
+                content,
+            ))
+            local_refs.extend(re.findall(
+                r"""\bnew\s+URL\s*\(\s*['"]([^'"]+)['"]\s*,\s*import\.meta\.url\s*\)""",
                 content,
             ))
         elif path.suffix.lower() == ".css":
