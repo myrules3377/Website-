@@ -398,6 +398,10 @@ def main():
     parser.add_argument("--output-dir", type=Path, required=True)
     args = parser.parse_args()
     rows = list(records())
+    # This generator is intentionally template-based SFT material. Keep it in
+    # training, but never count it toward the genuine-corpus scale requirement.
+    for row in rows:
+        row["scale_eligible"] = False
     splits = {"train": [], "validation": [], "test": []}
     for row in rows:
         key = hashlib.sha256(row["text"].encode("utf-8")).digest()[0] % 100
