@@ -31,8 +31,28 @@ class ValidatorTests(unittest.TestCase):
             root = Path(tmp)
             (root / "index.html").write_text('<script src="./missing.js"></script>', encoding="utf-8")
             report = VALIDATOR.validate(root)
-            self.assertTrue(report["passed"])
-            self.assertTrue(any("not found" in w["message"] for w in report["warnings"]))
+            self.assertFalse(report["passed"])
+            self.assertTrue(any("required local reference not found" in e["message"] for e in report["errors"]))
+
+    def test_symlink_directory_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as outside:
+            root = Path(tmp)
+            external = Path(outside)
+            (external / "secret.py").write_text("value = 1\n", encoding="utf-8")
+            (root / "linked-dir").symlink_to(external, target_is_directory=True)
+            report = VALIDATOR.validate(root)
+            self.assertFalse(report["passed"])
+            self.assertTrue(any("symbolic links" in e["message"] for e in report["errors"]))
+
+    def test_symlink_project_root_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            real = base / "real"
+            real.mkdir()
+            link = base / "root-link"
+            link.symlink_to(real, target_is_directory=True)
+            with self.assertRaises(ValueError):
+                VALIDATOR.validate(link)
 
 if __name__ == "__main__":
     unittest.main()
