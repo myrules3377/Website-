@@ -26,7 +26,7 @@ MIN_ACCEPTED = 350
 MAX_DOWNLOAD_BYTES = 5 * 1024 * 1024
 
 
-def convert_rows(rows: list[dict]) -> tuple[list[dict], dict]:
+def convert_rows(rows: list[dict], *, minimum_accepted: int = MIN_ACCEPTED) -> tuple[list[dict], dict]:
     accepted = []
     skipped = {"outside_official_train_split": 0, "missing_fields": 0, "invalid_python": 0}
     seen_ids = set()
@@ -69,9 +69,9 @@ def convert_rows(rows: list[dict]) -> tuple[list[dict], dict]:
             "locale": "en",
             "category": "python-code-generation",
         })
-    if len(accepted) < MIN_ACCEPTED:
+    if len(accepted) < minimum_accepted:
         raise ValueError(
-            f"only {len(accepted)} valid official MBPP training records; minimum {MIN_ACCEPTED}"
+            f"only {len(accepted)} valid official MBPP training records; minimum {minimum_accepted}"
         )
     return accepted, skipped
 
