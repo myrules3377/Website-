@@ -17,6 +17,27 @@ DATASET_URL = (
 )
 SOURCE = "Mostly Basic Python Problems (MBPP), Austin et al. (2021), Google Research"
 LICENSE = "CC-BY-4.0"
+LICENSE_EVIDENCE_URL = "https://huggingface.co/datasets/google-research-datasets/mbpp"
+
+
+def _license_review_status() -> str:
+    registry_path = Path(__file__).with_name("license_registry.json")
+    try:
+        sources = json.loads(registry_path.read_text(encoding="utf-8")).get("sources", {})
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return "pending_human_review"
+    entry = sources.get(SOURCE)
+    if not isinstance(entry, dict):
+        return "pending_human_review"
+    expected = (
+        entry.get("license") == LICENSE
+        and entry.get("source_url") == DATASET_URL
+        and entry.get("license_evidence_url") == LICENSE_EVIDENCE_URL
+        and entry.get("attribution") == ATTRIBUTION
+    )
+    return "approved" if expected and entry.get("review_status") == "approved" else "pending_human_review"
+
+
 ATTRIBUTION = (
     "Austin et al., Program Synthesis with Large Language Models (2021); "
     "Google Research MBPP; dataset mirror revision d81b8291e5998f5726ab7f35a0a557e761532aac"
@@ -29,6 +50,7 @@ MAX_DOWNLOAD_BYTES = 5 * 1024 * 1024
 
 def convert_rows(rows: list[dict], *, minimum_accepted: int = MIN_ACCEPTED) -> tuple[list[dict], dict]:
     accepted = []
+    review_status = _license_review_status()
     skipped = {"outside_official_train_split": 0, "missing_fields": 0, "invalid_python": 0}
     seen_ids = set()
     for row in rows:
@@ -63,8 +85,8 @@ def convert_rows(rows: list[dict], *, minimum_accepted: int = MIN_ACCEPTED) -> t
             "text": prompt + code,
             "source": SOURCE,
             "source_url": DATASET_URL,
-            "license_evidence_url": "https://huggingface.co/datasets/google-research-datasets/mbpp",
-            "license_review_status": "pending_human_review",
+            "license_evidence_url": LICENSE_EVIDENCE_URL,
+            "license_review_status": review_status,
             "license": LICENSE,
             "attribution": ATTRIBUTION,
             "source_record_id": f"mbpp-{task_id}",
@@ -125,8 +147,8 @@ def import_dataset(output: Path, report_path: Path, *, url: str = DATASET_URL) -
         "status": "ok",
         "source": SOURCE,
         "license": LICENSE,
-        "license_evidence_url": "https://huggingface.co/datasets/google-research-datasets/mbpp",
-        "license_review_status": "pending_human_review",
+        "license_evidence_url": LICENSE_EVIDENCE_URL,
+        "license_review_status": _license_review_status(),
         "attribution": ATTRIBUTION,
         "source_url": url,
         "dataset_card_url": "https://huggingface.co/datasets/google-research-datasets/mbpp",
