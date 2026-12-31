@@ -33,12 +33,12 @@ def test_long_code_contract_surface_requires_all_public_functions_once():
         "normalize_whitespace", "slugify", "chunk_text", "safe_divide",
         "deep_merge_dicts", "parse_key_value_lines", "is_palindrome", "unique_preserve_order",
     )
-    valid = "\\n".join(f"def {name}(*args): return None" for name in names)
+    valid = "\n".join(f"def {name}(*args): return None" for name in names)
     assert validate_long_code_contract_surface(valid) == []
 
 
 def test_long_code_contract_surface_rejects_missing_and_duplicate_functions():
-    source = "def slugify(value): return value\\ndef slugify(value): return value\\n"
+    source = "def slugify(value): return value\ndef slugify(value): return value\n"
     errors = validate_long_code_contract_surface(source)
     assert any("normalize_whitespace" in error and "missing" in error for error in errors)
     assert any("slugify" in error and "defined 2 times" in error for error in errors)
