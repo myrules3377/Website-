@@ -125,7 +125,7 @@ class DatasetEligibilityGateTests(unittest.TestCase):
             "".join(json.dumps(item) + "\n" for item in licence_rows), encoding="utf-8"
         )
         report = run_gate(self.records, self.licences, self.audit, self.output,
-                          min_records=1, min_language_count=1)
+                          min_records=1, min_language_count=1, licence_dir=self.licence_dir)
         self.assertFalse(report["gates"]["2_licence_and_human_review"]["passed"])
         self.assertFalse((self.output / "train.jsonl").exists())
 
@@ -169,7 +169,7 @@ class DatasetEligibilityGateTests(unittest.TestCase):
         shard.write_bytes(b"pinned shard bytes")
         manifest = self.root / "shards.sha256"
         digest = hashlib.sha256(shard.read_bytes()).hexdigest()
-        manifest.write_text(f"{digest}  /tmp/part-0.jsonl.zst\\n", encoding="utf-8")
+        manifest.write_text(f"{digest}  /tmp/part-0.jsonl.zst\n", encoding="utf-8")
         audit = {
             "shards_expected": 1,
             "shards_manifest_sha256": hashlib.sha256(manifest.read_bytes()).hexdigest(),
