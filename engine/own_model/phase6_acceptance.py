@@ -286,8 +286,12 @@ def multi_file_test(model, tokenizer) -> dict[str, Any]:
             raise ValueError("repair response did not contain a files array")
         fixed: dict[str, str] = {}
         for item in fixed_files:
-            if isinstance(item, dict) and isinstance(item.get("path"), str) and isinstance(item.get("content"), str):
-                fixed[item["path"]] = item["content"]
+            if not isinstance(item, dict) or not isinstance(item.get("path"), str) or not isinstance(item.get("content"), str):
+                raise ValueError("each repaired file must contain string path and content fields")
+            path = item["path"]
+            if path not in {"calculator.py", "test_calculator.py"} or path in fixed:
+                raise ValueError(f"unexpected or duplicate repaired path: {path}")
+            fixed[path] = item["content"]
         if set(fixed) != {"calculator.py", "test_calculator.py"}:
             raise ValueError("repair did not return both required files")
         syntax_errors = [error for path, source in fixed.items() for error in validate_python_source(source, path)]
