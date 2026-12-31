@@ -10,6 +10,17 @@ from pathlib import Path, PurePosixPath
 
 COMMENT = re.compile(r"^\s*(?://|#|/\*|\*|\*/|<!--|-->)")
 DELIMITER = re.compile(r"^[{}()\[\];,]+$")
+MAX_PROJECT_ENTRIES = 2_000
+MAX_PROJECT_FILES = 1_000
+MAX_FILE_BYTES = 10 * 1024 * 1024
+MAX_PROJECT_BYTES = 50 * 1024 * 1024
+SECRET_PATTERNS = [
+    re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
+    re.compile(r"\\bAKIA[0-9A-Z]{16}\\b"),
+    re.compile(r"\\bgh[pousr]_[A-Za-z0-9]{20,}\\b"),
+    re.compile(r"\\bsk-[A-Za-z0-9_-]{24,}\\b"),
+    re.compile(r"""(?i)(?:api[_-]?key|access[_-]?token|secret)\\s*[:=]\\s*['"][^'"]{12,}['"]"""),
+]
 
 def substantive_lines(text: str, language: str = ".py") -> list[str]:
     """Count code-bearing physical lines, applying Python AST rules only to Python."""
@@ -67,9 +78,16 @@ def validate(root: Path) -> dict:
         raise ValueError("project root must not be a symbolic link")
     root = requested_root.resolve(strict=True)
     errors, warnings, files, all_lines = [], [], [], []
+    total_bytes = 0
+    entries_seen = 0
+    files_seen = 0
     if not root.is_dir():
         raise ValueError("project root must be a directory")
     for path in sorted(root.rglob("*")):
+        entries_seen += 1
+        if entries_seen > MAX_PROJECT_ENTRIES:
+            errors.append({"file": ".", "message": f"project exceeds the {MAX_PROJECT_ENTRIES}-entry safety limit"})
+            break
         rel = path.relative_to(root).as_posix()
         if path.is_symlink():
             errors.append({"file": rel, "message": "symbolic links are not accepted in generated projects"})
@@ -85,12 +103,34 @@ def validate(root: Path) -> dict:
         if not safe_path(rel):
             errors.append({"file": rel, "message": "unsafe path"})
             continue
-        raw = path.read_bytes()
+        files_seen += 1
+        if files_seen > MAX_PROJECT_FILES:
+            errors.append({"file": rel, "message": f"project exceeds the {MAX_PROJECT_FILES}-file safety limit"})
+            break
+        try:
+            file_size = path.stat().st_size
+        except OSError as exc:
+            errors.append({"file": rel, "message": f"unable to stat file: {type(exc).__name__}"})
+            continue
+        if file_size > MAX_FILE_BYTES:
+            errors.append({"file": rel, "message": f"file exceeds the {MAX_FILE_BYTES}-byte safety limit"})
+            continue
+        total_bytes += file_size
+        if total_bytes > MAX_PROJECT_BYTES:
+            errors.append({"file": rel, "message": f"project exceeds the {MAX_PROJECT_BYTES}-byte total safety limit"})
+            break
+        try:
+            raw = path.read_bytes()
+        except OSError as exc:
+            errors.append({"file": rel, "message": f"unable to read file: {type(exc).__name__}"})
+            continue
         try:
             content = raw.decode("utf-8")
         except UnicodeDecodeError:
             errors.append({"file": rel, "message": "file is not UTF-8"})
             continue
+        if any(pattern.search(content) for pattern in SECRET_PATTERNS):
+            errors.append({"file": rel, "message": "credential-like secret detected; rotate it and remove it from the project"})
         lines = substantive_lines(content, path.suffix.lower())
         all_lines.extend(lines)
         item = {"path": rel, "bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest(),
