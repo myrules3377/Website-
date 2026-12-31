@@ -13,6 +13,8 @@ class DatasetEligibilityGateTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.records = self.root / "records.jsonl"
         self.licences = self.root / "licences.jsonl"
+        self.licence_dir = self.root / "licence-files"
+        self.licence_dir.mkdir()
         self.audit = self.root / "audit.json"
         self.output = self.root / "out"
         self.repo_names = [f"owner/repo-{i}" for i in range(120)]
@@ -29,13 +31,16 @@ class DatasetEligibilityGateTests(unittest.TestCase):
             "spdx_id": "CC0-1.0",
             "html_url": "https://github.com/owner/repo/blob/main/LICENSE",
             "license_file_saved": True,
-            "license_file_sha256": "a" * 64,
+            "license_file_sha256": hashlib.sha256(b"CC0 test licence text").hexdigest(),
             "review_status": "approved",
             "reviewed_by": "Adult reviewer",
             "reviewed_at": "2026-12-31T12:00:00Z",
             "review_notes": "Verified repository licence and provenance.",
         }
         licence_rows = [dict(self.licence, repo_name=repo) for repo in self.repo_names]
+        for repo in self.repo_names:
+            safe_name = repo.replace("/", "_")
+            (self.licence_dir / f"{safe_name}.LICENSE").write_text("CC0 test licence text", encoding="utf-8")
         self.licences.write_text(
             "".join(json.dumps(item) + "\n" for item in licence_rows), encoding="utf-8"
         )
@@ -82,7 +87,7 @@ class DatasetEligibilityGateTests(unittest.TestCase):
 
     def test_all_six_gates_pass_and_publish_repo_grouped_splits(self):
         report = run_gate(self.records, self.licences, self.audit, self.output,
-                          min_records=4, min_language_count=1)
+                          min_records=4, min_language_count=1, licence_dir=self.licence_dir)
         self.assertEqual(report["decision"], "ELIGIBLE_FOR_SEPARATE_HUMAN_TRAINING_APPROVAL")
         self.assertEqual(len(report["gates"]), 6)
         self.assertTrue(all(gate["passed"] for gate in report["gates"].values()))
@@ -106,7 +111,7 @@ class DatasetEligibilityGateTests(unittest.TestCase):
             "".join(json.dumps(item) + "\n" for item in licence_rows), encoding="utf-8"
         )
         report = run_gate(self.records, self.licences, self.audit, self.output,
-                          min_records=1, min_language_count=1)
+                          min_records=1, min_language_count=1, licence_dir=self.licence_dir)
         self.assertEqual(report["decision"], "BLOCKED")
         self.assertFalse(report["gates"]["2_licence_and_human_review"]["passed"])
         self.assertFalse((self.output / "train.jsonl").exists())
@@ -119,6 +124,13 @@ class DatasetEligibilityGateTests(unittest.TestCase):
         )
         report = run_gate(self.records, self.licences, self.audit, self.output,
                           min_records=1, min_language_count=1)
+        self.assertFalse(report["gates"]["2_licence_and_human_review"]["passed"])
+        self.assertFalse((self.output / "train.jsonl").exists())
+
+    def test_missing_saved_licence_file_blocks(self):
+        (self.licence_dir / "owner_repo-0.LICENSE").unlink()
+        report = run_gate(self.records, self.licences, self.audit, self.output,
+                          min_records=1, min_language_count=1, licence_dir=self.licence_dir)
         self.assertFalse(report["gates"]["2_licence_and_human_review"]["passed"])
         self.assertFalse((self.output / "train.jsonl").exists())
 
