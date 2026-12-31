@@ -171,16 +171,16 @@ def run_gate(records_path: Path, licence_index_path: Path, audit_report_path: Pa
                 continue
             signature = _simhash(normalized)
             candidates: set[int] = set()
-            for band in range(4):
-                key = (band, (signature >> (band * 16)) & 0xffff)
+            for band in range(8):
+                key = (band, (signature >> (band * 8)) & 0xff)
                 candidates.update(near_bands[key])
-            if any((signature ^ signatures[index]).bit_count() <= 3 for index in candidates):
+            if any((signature ^ signatures[index]).bit_count() <= 7 for index in candidates):
                 counts["near_duplicates"] += 1
                 continue
             index = len(signatures)
             signatures.append(signature)
-            for band in range(4):
-                near_bands[(band, (signature >> (band * 16)) & 0xffff)].append(index)
+            for band in range(8):
+                near_bands[(band, (signature >> (band * 8)) & 0xff)].append(index)
             exact_seen.add(digest)
             language = _language(text, meta)
             language_counts[language] += 1
