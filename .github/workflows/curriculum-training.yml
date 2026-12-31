@@ -1,34 +1,9 @@
 name: Curriculum Model Training Experiment
 # Phase 6 final acceptance run: train one enlarged model with the verified project-focused curriculum.
 
+# Expensive model training is deliberately manual. Ordinary pushes and PR updates
+# must never start a long CPU training job or consume runner minutes.
 on:
-  push:
-    branches: [main, fix/phase5-diverse-coding-drafts, "phase-6/**", "fix/**"]
-    paths:
-      - "engine/own_model/curriculum/**"
-      - "engine/own_model/license_registry.json"
-      - "engine/own_model/train.py"
-      - "engine/own_model/model.py"
-      - "engine/own_model/tokenizer.py"
-      - "engine/own_model/inference.py"
-      - "engine/own_model/phase6_acceptance.py"
-      - "engine/own_model/phase6_execution.py"
-      - "engine/own_model/select_phase6_checkpoint.py"
-      - "engine/own_model/audit_checkpoint.py"
-      - "engine/own_model/export_browser.py"
-      - "engine/own_model/wait_for_training_run.py"
-      - "engine/own_model/benchmark.py"
-      - "engine/own_model/semantic_benchmark.py"
-      - "engine/own_model/benchmark_reasoning_tools.py"
-      - "engine/own_model/benchmarks/**"
-      - ".github/workflows/curriculum-training.yml"
-      - "engine/own_model/prepare_dataset.py"
-      - "engine/own_model/import_mbpp.py"
-      - "engine/own_model/import_uci_roman_urdu.py"
-      - "engine/own_model/merge_uci_roman_urdu.py"
-      - "engine/own_model/reasoning_curriculum.py"
-      - "engine/own_model/phase6_coding_curriculum.py"
-      - "engine/own_model/coding_curriculum.py"
   workflow_dispatch:
 
 env:
