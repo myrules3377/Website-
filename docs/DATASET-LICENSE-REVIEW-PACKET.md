@@ -12,6 +12,14 @@ This packet is an evidence index for an authorized maintainer/reviewer. It does 
 | UCI Roman Urdu Sentiment Analysis Dataset (RUSAD, ID 854), Mehmood, Essam & Malik (2018), DOI 10.24432/C59046 | CC BY 4.0 | https://archive.ics.uci.edu/dataset/854/roman+urdu+sentiment+analysis+dataset+(rusad) | Same UCI dataset page | Roman Urdu sentiment examples; importer applies a per-label cap |
 | Mostly Basic Python Problems (MBPP), Austin et al. (2021), Google Research | CC BY 4.0 (as recorded in repository) | https://huggingface.co/datasets/Muennighoff/mbpp/resolve/d81b8291e5998f5726ab7f35a0a557e761532aac/data/mbpp.jsonl | https://huggingface.co/datasets/google-research-datasets/mbpp | Training split only; task IDs 601–974; validation/test/prompt splits excluded |
 
+## Published source-size evidence (not accepted training counts)
+
+- UCI Roman Urdu Data Set 458: UCI reports 20,000 instances.
+- UCI RUSAD 854: UCI reports 11,000 instances.
+- MBPP: the repository importer is pinned to the official training task-ID range 601–974 (374 expected IDs); validation, test, and prompt splits are excluded.
+
+These are source-level published sizes, not proof that all rows were downloaded, accepted, unique after normalization, privacy-screened, or eligible for training. Even the two UCI datasets plus the selected MBPP training IDs represent at most 31,374 raw source records before deduplication and filtering. The actual accepted count must come from the dataset preparation report. This source set alone cannot satisfy the 1,000,000-record gate.
+
 ## Required human review
 
 For each source, the reviewer must independently verify:
