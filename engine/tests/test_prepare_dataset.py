@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 import own_model.prepare_dataset as dataset
 from own_model.prepare_dataset import evaluate_quality_gate, prepare_file, prepare_records
 
