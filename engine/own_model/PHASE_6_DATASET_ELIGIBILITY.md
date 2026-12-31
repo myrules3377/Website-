@@ -32,9 +32,12 @@ malformed record count, and licence collection completeness flag.
 3. **Privacy:** scan record text and metadata for credential, email, and phone
    patterns. Flagged records are excluded; incomplete scans fail.
 4. **Deduplication:** remove exact normalized duplicates and near duplicates
-   using 64-bit SimHash locality-sensitive buckets.
+   using 64-bit SimHash locality-sensitive buckets. Repository language metadata
+   is not treated as proof that every file in that repository is code; language
+   classification uses record text, file extension, and MIME hints.
 5. **Splits:** assign unique eligible records deterministically to disjoint
-   80/10/10 train/validation/test splits.
+   repository-grouped 80/10/10 train/validation/test splits so records from the
+   same repository cannot leak across train, validation, and held-out test.
 6. **Scale and coverage:** require at least 1,000,000 unique eligible records
    and at least 100 records in each of English/other, Urdu-script, Roman Urdu,
    and programming-code language families.
