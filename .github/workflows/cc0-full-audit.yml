@@ -139,9 +139,10 @@ jobs:
                   encoded = payload.get("content", "")
                   body = base64.b64decode(encoded).decode("utf-8", errors="replace") if encoded else ""
                   safe_name = re.sub(r"[^A-Za-z0-9_.-]+", "_", repo)
+                  repo_suffix = hashlib.sha256(repo.encode("utf-8")).hexdigest()[:16]
                   license_file_sha256 = hashlib.sha256(body.encode("utf-8")).hexdigest() if body else None
                   if body:
-                      (licence_dir / (safe_name + ".LICENSE")).write_text(body, encoding="utf-8")
+                      (licence_dir / (safe_name + "-" + repo_suffix + ".LICENSE")).write_text(body, encoding="utf-8")
                   licence_rows.append({
                       "repo_name": repo,
                       "status": "LICENSE_FOUND" if body else "LICENSE_METADATA_ONLY",
