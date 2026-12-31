@@ -108,6 +108,7 @@ export default function App() {
     safeWrite(STORAGE_KEY + ":workspace:" + activeWorkspaceId, { files, activePath, code, project, prompt, mode, chatMessages });
   }
   function newWorkspace() {
+    if (modelBusy) { setAiReply("Model generation complete hone dein; workspace switch abhi locked hai."); return; }
     snapshotCurrent();
     const id = "workspace-" + Date.now().toString(36);
     setWorkspaceTabs(old => [...old, { id, name: "New Project" }]);
@@ -115,6 +116,7 @@ export default function App() {
     setAiReply("Naya workspace ready hai. Neeche apna prompt likhein ya pehli file banayein."); setPreview(false); setShowFiles(false);
   }
   function switchWorkspace(id: string) {
+    if (modelBusy) { setAiReply("Model generation complete hone dein; workspace switch abhi locked hai."); return; }
     if (id === activeWorkspaceId) return;
     snapshotCurrent();
     const saved = safeRead(STORAGE_KEY + ":workspace:" + id, null);
@@ -124,6 +126,7 @@ export default function App() {
     setAiReply("Workspace is device se restore ho gaya."); setPreview(false);
   }
   function closeWorkspace(id: string) {
+    if (modelBusy) { setAiReply("Model generation complete hone dein; workspace close abhi locked hai."); return; }
     if (workspaceTabs.length <= 1) { setAiReply("Kam az kam ek workspace tab khula rehna chahiye."); return; }
     const remaining = workspaceTabs.filter(tab => tab.id !== id);
     if (id === activeWorkspaceId) switchWorkspace(remaining[0].id);
@@ -164,13 +167,15 @@ export default function App() {
   async function generateWithOwnModel() {
     if (!browserModel) { setAiReply("Built-in model abhi load nahi hua; status check karein."); return; }
     if (prompt.trim().length < 1) { setAiReply("Model prompt likhein."); return; }
+    const generationWorkspaceId = activeWorkspaceId;
+    const generationPrompt = prompt.trim();
     setModelBusy(true);
     setAiReply("Phase 6 structured generation start ho rahi hai…");
     try {
       const currentFiles = files.map(file => file.path === activePath ? { ...file, content: code } : file);
       const initialFiles = mode === "modify" ? currentFiles.map(file => ({ path: file.path, content: file.content })) : [];
       const result = await generateProjectInChunks(
-        prompt.trim(),
+        generationPrompt,
         async (chunkPrompt, maxTokens) => {
           const generated = await generateWithBrowserModel(browserModel, chunkPrompt, maxTokens);
           if (!generated.text.trim()) throw new Error("Model returned an empty chunk; generation stopped safely.");
@@ -199,6 +204,9 @@ export default function App() {
           ),
         },
       );
+      if (activeWorkspaceId !== generationWorkspaceId) {
+        throw new Error("Workspace changed during generation; stale model output was discarded.");
+      }
       const generatedFiles = result.files.map(file => ({
         name: file.path.split("/").pop() || file.path,
         path: file.path,
@@ -311,20 +319,20 @@ export default function App() {
       <div className="top-spacer"/>
       <div className="engine-status"><i className="status-dot"/><span>Browser-only · No server required</span></div>
       <div className="language-control"><span>{copy.language}</span><select value={uiLanguage} onChange={event => { setUiLanguage(event.target.value as any); localStorage.setItem("studio-ui-language", event.target.value); }} aria-label="Interface language"><option value="roman">Roman Urdu</option><option value="en">English</option><option value="ur">اردو</option></select></div>
-      <button className="new-workspace-top" onClick={newWorkspace} title="New workspace"><Plus size={15}/> New tab</button>
+      <button className="new-workspace-top" disabled={modelBusy} onClick={newWorkspace} title="New workspace"><Plus size={15}/> New tab</button>
     </header>
     <nav className="workspace-tabs" aria-label="Project workspaces">
       {workspaceTabs.map(tab => <div className={tab.id === activeWorkspaceId ? "workspace-tab active" : "workspace-tab"} key={tab.id}>
-        <button className="workspace-tab-select" onClick={() => switchWorkspace(tab.id)} title={tab.name}><Code2 size={13}/><span>{tab.name}</span></button>
-        {workspaceTabs.length > 1 && <button className="workspace-tab-close" onClick={() => closeWorkspace(tab.id)} aria-label={"Close " + tab.name}>×</button>}
+        <button className="workspace-tab-select" disabled={modelBusy} onClick={() => switchWorkspace(tab.id)} title={tab.name}><Code2 size={13}/><span>{tab.name}</span></button>
+        {workspaceTabs.length > 1 && <button className="workspace-tab-close" disabled={modelBusy} onClick={() => closeWorkspace(tab.id)} aria-label={"Close " + tab.name}>×</button>}
       </div>)}
-      <button className="workspace-tab-add" onClick={newWorkspace} aria-label="New project tab"><Plus size={15}/></button>
+      <button className="workspace-tab-add" disabled={modelBusy} onClick={newWorkspace} aria-label="New project tab"><Plus size={15}/></button>
     </nav>
     <div className="workspace">
       {showFiles && <><button className="sidebar-backdrop" aria-label="Close file explorer" onClick={() => setShowFiles(false)}/><aside className="file-sidebar">
-        <div className="side-heading"><span>{copy.explorer}</span><div className="side-heading-actions"><button onClick={addFile} title="Add file" aria-label="Add file"><Plus size={15}/></button><button className="sidebar-close" onClick={() => setShowFiles(false)} title="Close file explorer" aria-label="Close file explorer"><X size={15}/></button></div></div>
+        <div className="side-heading"><span>{copy.explorer}</span><div className="side-heading-actions"><button disabled={modelBusy} onClick={addFile} title="Add file" aria-label="Add file"><Plus size={15}/></button><button className="sidebar-close" onClick={() => setShowFiles(false)} title="Close file explorer" aria-label="Close file explorer"><X size={15}/></button></div></div>
         <div className="project-row"><Folder size={15}/><input aria-label="Project name" value={project} onChange={event => setProject(event.target.value)}/></div>
-        <div className="project-actions"><button onClick={createProject}><Plus size={13}/> New</button><button onClick={saveProject}><Save size={13}/> Save local</button></div>
+        <div className="project-actions"><button disabled={modelBusy} onClick={createProject}><Plus size={13}/> New</button><button onClick={saveProject}><Save size={13}/> Save local</button></div>
         <select className="project-picker" aria-label="Open saved project" value="" onChange={event => loadProject(event.target.value)}><option value="">Open saved project…</option>{Object.keys(savedProjects).map(name => <option key={name} value={name}>{name} ({savedProjects[name].length})</option>)}</select>
         {Object.entries(groups).map(([group, items]) => <div className="file-group" key={group}><div className="group-label"><ChevronDown size={13}/><Folder size={13}/>{group.toUpperCase()}</div>{items.map(file => <button className={file.path === activePath ? "file-row selected" : "file-row"} key={file.path} onClick={() => selectFile(file)}><FileCode2 size={14}/>{file.name}</button>)}</div>)}
         {!files.length && <div className="empty-workspace"><Code2 size={24}/><p>Prompt likhein aur supported offline website scaffold banayein.</p></div>}
