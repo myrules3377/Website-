@@ -56,14 +56,30 @@ jobs:
         run: |
           set -euo pipefail
           for attempt in $(seq 1 620); do
-            selected=""
-            while IFS='|' read -r run_id head_sha status conclusion event; do
-              [ -n "$run_id" ] || continue
-              if ! git merge-base --is-ancestor "$head_sha" "$CURRENT_SHA"; then continue; fi
-              if [ "$event" != "push" ] && [ "$event" != "pull_request" ]; then continue; fi
-              selected="$run_id|$status|$conclusion"
+            selected="$(python - <<'PY'
+          import json
+          import os
+          import subprocess
+          import urllib.request
+          token = os.environ['GH_TOKEN']
+          branch = os.environ['CURRENT_BRANCH']
+          current = os.environ['CURRENT_SHA']
+          request = urllib.request.Request(
+              f'https://api.github.com/repos/{os.environ["GITHUB_REPOSITORY"]}/actions/workflows/curriculum-training.yml/runs?branch={branch}&per_page=20',
+              headers={'Authorization': f'Bearer {token}', 'Accept': 'application/vnd.github+json'},
+          )
+          with urllib.request.urlopen(request, timeout=30) as response:
+              runs = json.load(response).get('workflow_runs', [])
+          for run in runs:
+              if run.get('event') not in {'push', 'pull_request'}:
+                  continue
+              head = run.get('head_sha', '')
+              if not head or subprocess.run(['git', 'merge-base', '--is-ancestor', head, current], check=False).returncode != 0:
+                  continue
+              print('|'.join([str(run['id']), run.get('status', ''), run.get('conclusion') or '']))
               break
-            done < <(gh run list --workflow curriculum-training.yml --branch "$CURRENT_BRANCH" --limit 20 --json databaseId,headSha,status,conclusion,event --jq '.[] | [.databaseId, .headSha, .status, (.conclusion // ""), .event] | join("|")')
+          PY
+          )"
             if [ -n "$selected" ]; then
               IFS='|' read -r run_id status conclusion <<< "$selected"
               echo "Sequential training workflow run=$run_id status=$status conclusion=$conclusion"
