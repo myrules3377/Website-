@@ -1,6 +1,11 @@
 name: Generate and verify npm lockfile
 
 on:
+  push:
+    branches: ["fix/phase6-ten-findings"]
+    paths:
+      - "package.json"
+      - ".github/workflows/generate-lockfile.yml"
   workflow_dispatch:
 
 permissions:
@@ -24,7 +29,7 @@ jobs:
         env:
           REF_NAME: ${{ github.ref_name }}
         run: |
-          test "$REF_NAME" = "review/phase6-vip-deep-qa" || {
+          test "$REF_NAME" = "fix/phase6-ten-findings" || {
             echo "Refusing to generate or commit a lockfile on an unexpected branch: $REF_NAME"
             exit 1
           }
@@ -47,7 +52,7 @@ jobs:
             echo "LOCKFILE_UNCHANGED"
           else
             git commit -m "Generate verified npm package lockfile"
-            git push origin "HEAD:review/phase6-vip-deep-qa"
+            git push origin "HEAD:fix/phase6-ten-findings"
           fi
       - name: Upload lockfile evidence
         if: always()
