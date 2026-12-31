@@ -52,12 +52,24 @@ def is_ancestor(candidate_sha: str, current_sha: str) -> bool:
     return result.returncode == 0
 
 
+def commits_are_related(candidate_sha: str, current_sha: str) -> bool:
+    """Accept training commits on either side of the verification commit.
+
+    A training workflow may finish on a newer commit pushed to the same branch
+    after the verification workflow started. Requiring the training commit to
+    be an ancestor rejects that valid run and leaves CI polling until timeout.
+    Both commits must still be on the requested branch (enforced by the API
+    branch filter in list_training_runs).
+    """
+    return is_ancestor(candidate_sha, current_sha) or is_ancestor(current_sha, candidate_sha)
+
+
 def choose_compatible_run(runs: list[dict[str, Any]], current_sha: str) -> dict[str, Any] | None:
     for run in runs:
         if run.get("event") not in {"push", "pull_request"}:
             continue
         head_sha = run.get("head_sha")
-        if isinstance(head_sha, str) and is_ancestor(head_sha, current_sha):
+        if isinstance(head_sha, str) and commits_are_related(head_sha, current_sha):
             return run
     return None
 
