@@ -65,6 +65,15 @@ class OwnModelInferenceTests(unittest.TestCase):
         self.assertLessEqual(result["generated_tokens"], 5)
         self.assertEqual(result["training_origin"], "random_initialization")
 
+    def test_symlinked_model_directory_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            folder = self.make_bundle(base)
+            link = base / "model-link"
+            link.symlink_to(folder, target_is_directory=True)
+            with self.assertRaises(ValueError):
+                load_owned_model(link)
+
     def test_checkpoint_tampering_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = self.make_bundle(Path(tmp))
