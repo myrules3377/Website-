@@ -216,7 +216,7 @@ jobs:
               "decision": "PENDING_PER_RECORD_PROVENANCE_AND_CONTENT_REVIEW"
           }
           Path("artifacts/cc0-audit/sample-report.json").write_text(
-              json.dumps(report, indent=2) + "\\n", encoding="utf-8")
+              json.dumps(report, indent=2) + "\n", encoding="utf-8")
           print(json.dumps(report, indent=2))
           if rows == 0:
               raise SystemExit("No valid JSONL records were inspected")
