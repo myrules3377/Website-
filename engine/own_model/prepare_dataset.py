@@ -80,6 +80,11 @@ def _has_complete_provenance(item: dict, source: str, license_name: str) -> bool
         entry = LICENSE_REGISTRY.get(source_name)
         if not isinstance(entry, dict) or entry.get("review_status") != "approved":
             return False
+        if not all(
+            isinstance(entry.get(field), str) and entry[field].strip()
+            for field in ("reviewed_by", "reviewed_at", "review_notes")
+        ):
+            return False
         if entry.get("license") != license_name:
             return False
         expected_urls.add(entry.get("source_url"))
