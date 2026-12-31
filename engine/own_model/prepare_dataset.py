@@ -35,9 +35,9 @@ PROJECT_AUTHORED_SOURCES = {
     "MY OWN VIP AI Code Studio original coding instruction examples, authored for this project":
         "Project-original educational content; authorized for this repository",
     "Original project-authored educational curriculum for MY OWN VIP AI CODE STUDIO":
-        "CC0-1.0",
+        "Project-original educational content; authorized for this repository",
     "MY OWN project-authored deterministic reasoning curriculum":
-        "CC0-1.0",
+        "Project-original synthetic educational examples; authorized for this repository",
     "MY OWN VIP AI Code Studio original deterministic coding curriculum":
         "Project-original generated educational examples; authorized for this repository",
     "MY OWN VIP AI Code Studio original Phase 6 coding curriculum":
