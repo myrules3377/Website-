@@ -9,6 +9,7 @@ import argparse
 import ast
 import hashlib
 import json
+import keyword
 import re
 import subprocess
 import tempfile
@@ -96,17 +97,56 @@ def validate_python_source(source: str, filename: str) -> list[str]:
 
 
 def substantive_lines(source: str) -> list[str]:
+    """Count executable-looking source lines, excluding common no-op filler."""
+    ignored_lines: set[int] = set()
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        tree = None
+    if tree is not None:
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and node.body:
+                first = node.body[0]
+                if (isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant)
+                        and isinstance(first.value.value, str)):
+                    ignored_lines.update(range(first.lineno, (first.end_lineno or first.lineno) + 1))
+            if isinstance(node, ast.Pass):
+                ignored_lines.add(node.lineno)
+            elif isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and node.value.value is Ellipsis:
+                ignored_lines.add(node.lineno)
+            elif isinstance(node, ast.Return) and (
+                node.value is None or (isinstance(node.value, ast.Constant)
+                and node.value.value in (None, True, False))
+            ):
+                ignored_lines.add(node.lineno)
+            elif isinstance(node, ast.Raise) and isinstance(node.exc, ast.Name) and node.exc.id == "NotImplementedError":
+                ignored_lines.add(node.lineno)
+            elif isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant):
+                ignored_lines.add(node.lineno)
     result = []
-    for line in source.splitlines():
+    for number, line in enumerate(source.splitlines(), 1):
         stripped = line.strip()
-        if not stripped or stripped.startswith("#"):
+        if number in ignored_lines or not stripped or stripped.startswith("#"):
             continue
         if re.fullmatch(r"[{}()\[\],:]+", stripped):
+            continue
+        if stripped in {"pass", "...", "return None", "return True", "return False", "raise NotImplementedError"}:
+            continue
+        if re.fullmatch(r"[A-Za-z_]\w*\s*=\s*(?:None|True|False|[0-9]+|['\"].*['\"])", stripped):
             continue
         result.append(stripped)
     return result
 
 
+def _line_signature(line: str) -> str:
+    """Normalize identifiers and literals so renamed filler cannot evade repetition checks."""
+    value = re.sub(r"(['\"]).*?\1", "STRING", line)
+    value = re.sub(r"\b\d+(?:\.\d+)?\b", "NUMBER", value)
+    return re.sub(
+        r"\b[A-Za-z_]\w*\b",
+        lambda match: match.group(0) if keyword.iskeyword(match.group(0)) else "IDENT",
+        value,
+    )
 
 def execute_python_tests_sandbox(files: dict[str, str]) -> dict[str, Any]:
     """Run generated unittest code in a constrained, no-network Docker container."""
@@ -168,6 +208,7 @@ def multi_file_test(model, tokenizer) -> dict[str, Any]:
         "test": "multi_file_generation_and_debugging",
         "status": "failed",
         "same_selected_checkpoint": True,
+        "coverage_scope": "Two-file Python calculator generation, deliberate add-defect repair, and isolated contract execution; this is not a claim of general multi-language project competence.",
         "generation": {},
         "generation_execution_validation": {"status": "not_run"},
         "repair": {},
@@ -398,7 +439,8 @@ def long_code_test(model, tokenizer, max_chunks: int) -> dict[str, Any]:
             report["errors"].append(f"final main() generation failed: {type(exc).__name__}: {exc}")
     counts: dict[str, int] = {}
     for line in lines:
-        counts[line] = counts.get(line, 0) + 1
+        signature = _line_signature(line)
+        counts[signature] = counts.get(signature, 0) + 1
     repeated = sum(count - 1 for count in counts.values() if count > 1)
     ratio = repeated / len(lines) if lines else 0.0
     syntax_errors = validate_python_source(joined, "generated_long_code.py") if joined else [
