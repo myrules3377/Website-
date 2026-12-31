@@ -20,16 +20,21 @@ def safe_path(value: str) -> bool:
     return bool(value) and not p.is_absolute() and all(x not in ("", ".", "..") for x in p.parts) and "\\" not in value
 
 def validate(root: Path) -> dict:
-    root = root.resolve()
+    requested_root = Path(root)
+    if requested_root.is_symlink():
+        raise ValueError("project root must not be a symbolic link")
+    root = requested_root.resolve(strict=True)
     errors, warnings, files, all_lines = [], [], [], []
     if not root.is_dir():
         raise ValueError("project root must be a directory")
     for path in sorted(root.rglob("*")):
-        if not path.is_file():
-            continue
         rel = path.relative_to(root).as_posix()
         if path.is_symlink():
             errors.append({"file": rel, "message": "symbolic links are not accepted in generated projects"})
+            continue
+        if path.is_dir():
+            continue
+        if not path.is_file():
             continue
         resolved = path.resolve()
         if root not in resolved.parents:
@@ -65,7 +70,7 @@ def validate(root: Path) -> dict:
                 if root not in target.parents and target != root:
                     errors.append({"file": rel, "message": f"reference escapes project: {ref}"})
                 elif not target.is_file():
-                    warnings.append({"file": rel, "message": f"local reference not found: {ref}"})
+                    errors.append({"file": rel, "message": f"required local reference not found: {ref}"})
     counts = {}
     for line in all_lines: counts[line] = counts.get(line, 0) + 1
     repeated = sum(n - 1 for n in counts.values() if n > 1)
