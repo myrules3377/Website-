@@ -1,6 +1,7 @@
 import hashlib
 import json
 import random
+import tempfile
 
 import torch
 
@@ -168,3 +169,11 @@ def test_checkpoint_audit_rejects_invalid_bpe_merge_table(tmp_path):
     assert report["status"] == "failed"
     assert any("Tokenizer structure is invalid" in error for error in report["errors"])
 
+def test_checkpoint_audit_rejects_symlinked_model_directory(tmp_path):
+    target = _write_bundle(tmp_path / "target", include_lineage=False)
+    link = tmp_path / "model-link"
+    link.symlink_to(target, target_is_directory=True)
+    report = audit_model_dir(link)
+    assert report["status"] == "failed"
+    assert any("symbolic link" in error for error in report["errors"])
+\n
