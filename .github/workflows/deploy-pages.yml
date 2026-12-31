@@ -55,6 +55,8 @@ jobs:
           PY
       - name: Install frontend dependencies
         run: npm install
+      - name: Enforce zero npm dependency advisories before deployment
+        run: npm audit --audit-level=low
       - name: Verify frontend and bundled-model runtime
         run: |
           npm run typecheck
