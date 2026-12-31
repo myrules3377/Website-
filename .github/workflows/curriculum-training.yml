@@ -345,21 +345,28 @@ jobs:
           import os, hashlib, json
           from collections import Counter
           unique_counts = {}
+          raw_unique_counts = {}
           cross_split_seen = set()
           cross_split_overlaps = {}
           language_counts = Counter()
           for split in ('train', 'validation', 'test'):
               rows = [json.loads(line) for line in (combined / f'{split}.jsonl').read_text(encoding='utf-8').splitlines() if line.strip()]
               split_hash_map = {}
+              scale_eligible_hash_map = {}
               for row in rows:
                   digest = hashlib.sha256(' '.join(row['text'].split()).casefold().encode('utf-8')).hexdigest()
                   split_hash_map.setdefault(digest, row)
+                  # Mechanically generated/template curricula remain useful SFT
+                  # material, but cannot inflate the genuine-corpus size gate.
+                  if row.get('scale_eligible') is not False:
+                      scale_eligible_hash_map.setdefault(digest, row)
               split_hashes = set(split_hash_map)
               overlap = cross_split_seen.intersection(split_hashes)
               cross_split_overlaps[split] = len(overlap)
               cross_split_seen.update(split_hashes)
-              unique_counts[split] = len(split_hashes)
-              for row in split_hash_map.values():
+              raw_unique_counts[split] = len(split_hashes)
+              unique_counts[split] = len(scale_eligible_hash_map)
+              for row in scale_eligible_hash_map.values():
                   locale = row.get('locale')
                   language = row.get('language')
                   text_value = row.get('text', '')
@@ -398,8 +405,11 @@ jobs:
           gate_report = {
               'schema_version': 1,
               'raw_split_counts_including_oversampling': all_counts,
+              'raw_unique_split_counts_including_templates': raw_unique_counts,
+              'scale_eligible_unique_split_counts': unique_counts,
               'unique_split_counts': unique_counts,
               'unique_total': total_unique,
+              'scale_eligibility_policy': 'Records explicitly marked scale_eligible=false are included in SFT but excluded from the 1M genuine-corpus threshold and language coverage counts.',
               'cross_split_overlap_counts': cross_split_overlaps,
               'minimum_unique_records': {
                   'total': minimum_total, 'train': minimum_train,
