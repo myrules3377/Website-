@@ -121,7 +121,7 @@ def multi_file_test(model, tokenizer) -> dict[str, Any]:
             "Return ONLY JSON with schema {\\"files\\":[{\\"path\\":\\"calculator.py\\",\\"content\\":\\"...\\"},"
             "{\\"path\\":\\"test_calculator.py\\",\\"content\\":\\"...\\"}]}. "
             "Preserve the two filenames and ensure add returns the sum. "
-            "Broken calculator.py:\\n" + broken + "\\nTest file:\\n" + project["test_calculator.py"]
+            "Broken calculator.py:\n" + broken + "\nTest file:\n" + project["test_calculator.py"]
         )
         repaired = completion(model, tokenizer, repair_prompt)
         report["repair"] = {k: v for k, v in repaired.items() if k != "text"}
@@ -228,7 +228,7 @@ def main() -> int:
         parser.error("--long-code-max-chunks must be between 1 and 512")
     audit = audit_model_dir(args.model_dir)
     if audit.get("status") != "passed":
-        parser.exit(2, "selected checkpoint failed integrity audit\\n")
+        parser.exit(2, "selected checkpoint failed integrity audit\n")
     model, tokenizer, manifest = load_owned_model(args.model_dir, device="cpu")
     multi = multi_file_test(model, tokenizer)
     long_code = long_code_test(model, tokenizer, args.long_code_max_chunks)
@@ -249,7 +249,7 @@ def main() -> int:
     }
     for name, value in (("multi-file-report.json", multi), ("long-code-report.json", long_code),
                         ("phase6-model-acceptance.json", overall)):
-        (args.report_dir / name).write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+        (args.report_dir / name).write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(overall, ensure_ascii=False, indent=2))
     return 0 if overall["status"] == "passed" else 1
 
