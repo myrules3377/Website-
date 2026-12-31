@@ -127,6 +127,9 @@ def run_gate(records_path: Path, licence_index_path: Path, audit_report_path: Pa
             licence_failures["human_review_missing_or_invalid"] += 1
 
     output_dir.mkdir(parents=True, exist_ok=True)
+    # Never leave stale split files from an earlier successful run when this run blocks.
+    for name in ("train", "validation", "test"):
+        (output_dir / f"{name}.jsonl").unlink(missing_ok=True)
     temp_dir = Path(tempfile.mkdtemp(prefix=".eligibility-", dir=output_dir))
     split_files = {name: (temp_dir / f"{name}.jsonl").open("w", encoding="utf-8")
                    for name in ("train", "validation", "test")}
