@@ -75,8 +75,10 @@ def load_owned_model(model_dir: Path, device: str = "cpu", *, quantize: bool = F
     if not isinstance(checkpoint.get("model_state"), dict) or not checkpoint["model_state"]:
         raise ValueError("Checkpoint model_state must be a non-empty state dictionary")
     manifest_config = manifest.get("model_config")
-    if not isinstance(manifest_config, dict) or manifest_config != config:
-        raise ValueError("Checkpoint model configuration does not exactly match the manifest")
+    if manifest_config is not None and (
+        not isinstance(manifest_config, dict) or manifest_config != config
+    ):
+        raise ValueError("Checkpoint model configuration does not match the manifest")
     # Old v1 checkpoints did not record a position_encoding field.
     position_encoding = config.get("position_encoding", "learned_absolute")
     model = SmallCausalLM(
@@ -93,12 +95,14 @@ def load_owned_model(model_dir: Path, device: str = "cpu", *, quantize: bool = F
             raise ValueError("quantize=True is available only with device='cpu'")
         model = quantize_model_for_cpu(model)
     tokenizer_path = model_dir / "tokenizer.json"
-    if tokenizer_path.is_symlink() or not tokenizer_path.is_file():
-        raise ValueError("Tokenizer metadata must be a regular tokenizer.json file")
     tokenizer_spec = manifest.get("tokenizer")
-    tokenizer_file_spec = json.loads(tokenizer_path.read_text(encoding="utf-8"))
-    if tokenizer_file_spec != tokenizer_spec:
-        raise ValueError("Manifest tokenizer does not match tokenizer.json")
+    if tokenizer_path.exists() or tokenizer_path.is_symlink():
+        if tokenizer_path.is_symlink() or not tokenizer_path.is_file():
+            raise ValueError("Tokenizer metadata must be a regular tokenizer.json file")
+        tokenizer_file_spec = json.loads(tokenizer_path.read_text(encoding="utf-8"))
+        if tokenizer_file_spec != tokenizer_spec:
+            raise ValueError("Manifest tokenizer does not match tokenizer.json")
+    # Legacy V1 bundles kept the tokenizer only in the manifest.
     tokenizer = _load_tokenizer(tokenizer_spec)
     if tokenizer.vocab_size != model.config["vocab_size"]:
         raise ValueError("Tokenizer vocabulary does not match model embedding vocabulary")
