@@ -40,10 +40,14 @@ def _has_complete_provenance(item: dict, source: str, license_name: str) -> bool
     source_url = item.get("source_url")
     evidence_url = item.get("license_evidence_url")
     attribution = item.get("attribution")
-    return all(
-        isinstance(value, str) and value.startswith("https://")
-        for value in (source_url, evidence_url)
-    ) and isinstance(attribution, str) and bool(attribution.strip())
+    return (
+        item.get("license_review_status") == "approved"
+        and all(
+            isinstance(value, str) and value.startswith("https://")
+            for value in (source_url, evidence_url)
+        )
+        and isinstance(attribution, str) and bool(attribution.strip())
+    )
 
 
 
@@ -81,7 +85,7 @@ def prepare_records(records: list[dict]) -> tuple[dict[str, list[dict]], dict]:
     splits = {"train": [], "validation": [], "test": []}
     seen: set[str] = set()
     report = {
-        "accepted": 0, "duplicates": 0, "rejected": 0, "secret_flagged": 0, "pii_flagged": 0, "provenance_rejected": 0,
+        "accepted": 0, "duplicates": 0, "rejected": 0, "secret_flagged": 0, "pii_flagged": 0, "provenance_rejected": 0, "license_review_pending": 0,
         "split_counts": {}, "category_counts": {}, "category_split_counts": {},
         "license_counts": {}, "source_counts": {}, "language_counts": {},
         "language_split_counts": {}, "warnings": [],
@@ -114,6 +118,8 @@ def prepare_records(records: list[dict]) -> tuple[dict[str, list[dict]], dict]:
             continue
         if not _has_complete_provenance(item, source.strip(), license_name.strip()):
             report["provenance_rejected"] += 1
+            if item.get("license_review_status") != "approved" and not source.strip().startswith(PROJECT_AUTHORED_SOURCE_PREFIXES):
+                report["license_review_pending"] += 1
             report["rejected"] += 1
             continue
 
@@ -132,7 +138,7 @@ def prepare_records(records: list[dict]) -> tuple[dict[str, list[dict]], dict]:
             "content_sha256": digest, "category": category, "language": language,
         }
         # Preserve the provenance needed for CC BY attribution and data audits.
-        for metadata_field in ("source_url", "license_evidence_url", "attribution", "original_record_sha256", "source_record_id", "source_revision", "prompt", "expected_answer", "locale"):
+        for metadata_field in ("source_url", "license_evidence_url", "license_review_status", "attribution", "original_record_sha256", "source_record_id", "source_revision", "prompt", "expected_answer", "locale"):
             metadata_value = item.get(metadata_field)
             if isinstance(metadata_value, str) and metadata_value.strip():
                 prepared_record[metadata_field] = metadata_value.strip()[:5000]
@@ -176,10 +182,12 @@ def prepare_records(records: list[dict]) -> tuple[dict[str, list[dict]], dict]:
     if report["rejected"]:
         report["warnings"].append("Rejected records require review before training.")
     if report["provenance_rejected"]:
-        report["warnings"].append("External records without HTTPS source/evidence URLs and creator attribution were rejected.")
+        report["warnings"].append("External records without HTTPS source/evidence URLs, creator attribution, and explicit human licence approval were rejected.")
+    if report["license_review_pending"]:
+        report["warnings"].append("External licence review is pending; these records are blocked from training.")
     if report["pii_flagged"]:
         report["warnings"].append("Records containing email-like or phone-like personal data were rejected.")
-    report["policy_note"] = "Provenance URLs and attribution improve auditability but do not independently certify legal permission; human licence review is still required."
+    report["policy_note"] = "External records require explicit human licence approval plus source/evidence URLs and attribution; metadata alone never certifies legal permission."
     report["quality_note"] = "Review per-category split coverage and provenance; tiny corpora may not populate every split."
     return splits, report
 
