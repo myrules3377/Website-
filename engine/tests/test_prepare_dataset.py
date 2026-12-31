@@ -65,6 +65,9 @@ def test_prepare_records_requires_external_evidence_and_rejects_pii(monkeypatch)
         "license": "CC-BY-4.0", "source_url": "https://example.org/dataset",
         "license_evidence_url": "https://example.org/licence", "attribution": "Dataset authors",
         "review_status": "approved",
+        "reviewed_by": "Dataset Review Committee",
+        "reviewed_at": "2026-12-31T00:00:00Z",
+        "review_notes": "Synthetic test approval record; tests only.",
     }
     pending_entry = {**approved_entry, "review_status": "pending_human_review"}
     monkeypatch.setitem(dataset.LICENSE_REGISTRY, "External Dataset", approved_entry)
