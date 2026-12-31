@@ -16,10 +16,10 @@ MAX_FILE_BYTES = 10 * 1024 * 1024
 MAX_PROJECT_BYTES = 50 * 1024 * 1024
 SECRET_PATTERNS = [
     re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
-    re.compile(r"\\bAKIA[0-9A-Z]{16}\\b"),
-    re.compile(r"\\bgh[pousr]_[A-Za-z0-9]{20,}\\b"),
-    re.compile(r"\\bsk-[A-Za-z0-9_-]{24,}\\b"),
-    re.compile(r"""(?i)(?:api[_-]?key|access[_-]?token|secret)\\s*[:=]\\s*['"][^'"]{12,}['"]"""),
+    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"),
+    re.compile(r"\bsk-[A-Za-z0-9_-]{24,}\b"),
+    re.compile(r"""(?i)(?:api[_-]?key|access[_-]?token|secret)\s*[:=]\s*['"][^'"]{12,}['"]"""),
 ]
 
 def substantive_lines(text: str, language: str = ".py") -> list[str]:
