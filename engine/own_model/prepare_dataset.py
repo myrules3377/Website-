@@ -11,6 +11,7 @@ import hashlib
 import json
 import re
 from collections import Counter, defaultdict
+from datetime import datetime
 from pathlib import Path
 
 SECRET_PATTERNS = [
@@ -62,6 +63,20 @@ LICENSE_REGISTRY_PATH = Path(__file__).with_name("license_registry.json")
 LICENSE_REGISTRY = json.loads(LICENSE_REGISTRY_PATH.read_text(encoding="utf-8"))["sources"]
 
 
+def _has_valid_review_metadata(entry: dict) -> bool:
+    """Require reviewer identity, notes, and an ISO-8601 timestamp with timezone."""
+    if not all(
+        isinstance(entry.get(field), str) and entry[field].strip()
+        for field in ("reviewed_by", "reviewed_at", "review_notes")
+    ):
+        return False
+    try:
+        reviewed_at = datetime.fromisoformat(entry["reviewed_at"].replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return reviewed_at.tzinfo is not None and reviewed_at.utcoffset() is not None
+
+
 def _has_complete_provenance(item: dict, source: str, license_name: str) -> bool:
     """Check external records against the repository-controlled human-review registry."""
     expected_internal_license = PROJECT_AUTHORED_SOURCES.get(source)
@@ -80,10 +95,7 @@ def _has_complete_provenance(item: dict, source: str, license_name: str) -> bool
         entry = LICENSE_REGISTRY.get(source_name)
         if not isinstance(entry, dict) or entry.get("review_status") != "approved":
             return False
-        if not all(
-            isinstance(entry.get(field), str) and entry[field].strip()
-            for field in ("reviewed_by", "reviewed_at", "review_notes")
-        ):
+        if not _has_valid_review_metadata(entry):
             return False
         if entry.get("license") != license_name:
             return False
