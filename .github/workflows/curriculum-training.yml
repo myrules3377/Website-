@@ -134,7 +134,7 @@ jobs:
           import json
           from pathlib import Path
           report = json.loads(Path("artifacts/phase6-coding-curriculum-report.json").read_text(encoding="utf-8"))
-          assert report["total"] >= 30
+          assert report["total"] >= 100
           assert set(report["categories"]) == {"multi-file", "debugging", "continuation"}
           assert min(report["categories"].values()) >= 40
           assert report["held_out_acceptance_tasks_included"] is False
