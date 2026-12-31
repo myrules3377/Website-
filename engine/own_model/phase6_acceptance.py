@@ -1,0 +1,260 @@
+"""Real-checkpoint Phase 6 acceptance evaluator.
+
+Both tests use the same audited checkpoint. Model outputs are never replaced by
+fixtures or deterministic templates. Generated code is treated as untrusted.
+"""
+from __future__ import annotations
+
+import argparse
+import ast
+import hashlib
+import json
+import re
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+from typing import Any
+
+from .audit_checkpoint import audit_model_dir
+from .inference import generate_text, load_owned_model
+
+
+def sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def completion(model, tokenizer, prompt: str, tokens: int = 256) -> dict[str, Any]:
+    started = time.monotonic()
+    result = generate_text(
+        model, tokenizer, prompt, max_new_tokens=tokens,
+        temperature=1.0, top_k=1, do_sample=False,
+        repetition_penalty=1.05, return_stats=True,
+    )
+    text = result["text"]
+    generated = text[len(prompt):] if text.startswith(prompt) else text
+    return {
+        "text": generated,
+        "generated_tokens": result["generated_tokens"],
+        "elapsed_seconds": round(time.monotonic() - started, 3),
+    }
+
+
+def parse_json_object(text: str) -> dict[str, Any]:
+    candidate = text.strip()
+    if candidate.startswith("```"):
+        candidate = re.sub(r"^\`\`\`(?:json)?\\s*|\\s*\`\`\`$", "", candidate, flags=re.I)
+    value = json.loads(candidate)
+    if not isinstance(value, dict):
+        raise ValueError("model response must be one JSON object")
+    return value
+
+
+def validate_python_source(source: str, filename: str) -> list[str]:
+    errors: list[str] = []
+    try:
+        ast.parse(source, filename=filename)
+    except SyntaxError as exc:
+        errors.append(f"{filename}: Python syntax error at line {exc.lineno}: {exc.msg}")
+    return errors
+
+
+def substantive_lines(source: str) -> list[str]:
+    result = []
+    for line in source.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if re.fullmatch(r"[{}()\[\],:]+", stripped):
+            continue
+        result.append(stripped)
+    return result
+
+
+def multi_file_test(model, tokenizer) -> dict[str, Any]:
+    report: dict[str, Any] = {
+        "test": "multi_file_generation_and_debugging",
+        "status": "failed",
+        "same_selected_checkpoint": True,
+        "generation": {},
+        "repair": {},
+        "files": [],
+        "errors": [],
+        "execution_validation": {
+            "status": "not_run",
+            "reason": "No generated code is executed by this evaluator; an isolated execution sandbox must be provisioned first.",
+        },
+    }
+    task = (
+        "Create a tiny Python calculator project with exactly two files: "
+        "calculator.py and test_calculator.py. calculator.py must define add(a, b) "
+        "and subtract(a, b). test_calculator.py must contain unittest tests for both. "
+        "Return ONLY JSON: {\\"files\\":[{\\"path\\":\\"calculator.py\\",\\"content\\":\\"...\\"},"
+        "{\\"path\\":\\"test_calculator.py\\",\\"content\\":\\"...\\"}]}. "
+        "Escape newlines as JSON string escapes. No markdown."
+    )
+    try:
+        first = completion(model, tokenizer, task)
+        report["generation"] = {k: v for k, v in first.items() if k != "text"}
+        payload = parse_json_object(first["text"])
+        files = payload.get("files")
+        if not isinstance(files, list) or len(files) < 2:
+            raise ValueError("model did not return at least two files")
+        project: dict[str, str] = {}
+        for item in files:
+            if not isinstance(item, dict) or not isinstance(item.get("path"), str) or not isinstance(item.get("content"), str):
+                raise ValueError("each file must contain string path and content fields")
+            path = item["path"]
+            if path not in {"calculator.py", "test_calculator.py"} or path in project:
+                raise ValueError(f"unexpected or duplicate generated path: {path}")
+            project[path] = item["content"]
+        if set(project) != {"calculator.py", "test_calculator.py"}:
+            raise ValueError("required two-file project is incomplete")
+        syntax_errors = [error for path, source in project.items() for error in validate_python_source(source, path)]
+        if syntax_errors:
+            raise ValueError("; ".join(syntax_errors))
+
+        # Introduce a controlled semantic defect, then ask the same model to repair it.
+        if "return a + b" not in project["calculator.py"]:
+            raise ValueError("generated calculator.py lacks the expected add implementation; cannot construct controlled defect")
+        broken = project["calculator.py"].replace("return a + b", "return a - b", 1)
+        repair_prompt = (
+            "Repair this two-file Python calculator project. The add function has a deliberate defect. "
+            "Return ONLY JSON with schema {\\"files\\":[{\\"path\\":\\"calculator.py\\",\\"content\\":\\"...\\"},"
+            "{\\"path\\":\\"test_calculator.py\\",\\"content\\":\\"...\\"}]}. "
+            "Preserve the two filenames and ensure add returns the sum. "
+            "Broken calculator.py:\\n" + broken + "\\nTest file:\\n" + project["test_calculator.py"]
+        )
+        repaired = completion(model, tokenizer, repair_prompt)
+        report["repair"] = {k: v for k, v in repaired.items() if k != "text"}
+        fixed_payload = parse_json_object(repaired["text"])
+        fixed_files = fixed_payload.get("files")
+        if not isinstance(fixed_files, list):
+            raise ValueError("repair response did not contain a files array")
+        fixed: dict[str, str] = {}
+        for item in fixed_files:
+            if isinstance(item, dict) and isinstance(item.get("path"), str) and isinstance(item.get("content"), str):
+                fixed[item["path"]] = item["content"]
+        if set(fixed) != {"calculator.py", "test_calculator.py"}:
+            raise ValueError("repair did not return both required files")
+        if "return a + b" not in fixed["calculator.py"]:
+            raise ValueError("model did not repair the deliberate add defect")
+        syntax_errors = [error for path, source in fixed.items() for error in validate_python_source(source, path)]
+        if syntax_errors:
+            raise ValueError("; ".join(syntax_errors))
+        report["files"] = [
+            {"path": path, "bytes": len(source.encode()), "sha256": sha256(source.encode()),
+             "substantive_lines": len(substantive_lines(source))}
+            for path, source in sorted(fixed.items())
+        ]
+        report["status"] = "partial"
+        report["errors"].append("Model generation and repair checks passed, but execution-backed tests were not run.")
+    except Exception as exc:
+        report["errors"].append(f"{type(exc).__name__}: {exc}")
+    return report
+
+
+def long_code_test(model, tokenizer, max_chunks: int) -> dict[str, Any]:
+    report: dict[str, Any] = {
+        "test": "long_code_generation_over_5000_substantive_lines",
+        "status": "failed",
+        "same_selected_checkpoint": True,
+        "target_substantive_lines": 5001,
+        "max_chunks": max_chunks,
+        "chunks": [],
+        "files": [],
+        "errors": [],
+    }
+    source_parts: list[str] = []
+    for index in range(max_chunks):
+        prompt = (
+            "Generate a substantive Python module as a continuation. Return only Python source code, "
+            "not markdown. Every line must implement a distinct useful function or class; no repeated "
+            "filler, comments, TODOs, or placeholder lines. Use unique function names. "
+            f"Chunk {index + 1} of {max_chunks}. Continue with new independent utility functions. "
+            "Prior generated function-name suffix range is below; do not repeat it: "
+            f"0 through {index * 256 + 255}.\n"
+        )
+        result = completion(model, tokenizer, prompt, tokens=256)
+        source = result["text"].strip()
+        report["chunks"].append({
+            "index": index + 1,
+            "generated_tokens": result["generated_tokens"],
+            "elapsed_seconds": result["elapsed_seconds"],
+            "bytes": len(source.encode()),
+        })
+        if not source:
+            report["errors"].append(f"model returned empty output at chunk {index + 1}")
+            break
+        source_parts.append(source)
+        joined = "\n".join(source_parts)
+        lines = substantive_lines(joined)
+        if len(lines) > 5000:
+            break
+    joined = "\n".join(source_parts)
+    lines = substantive_lines(joined)
+    counts: dict[str, int] = {}
+    for line in lines:
+        counts[line] = counts.get(line, 0) + 1
+    repeated = sum(count - 1 for count in counts.values() if count > 1)
+    ratio = repeated / len(lines) if lines else 0.0
+    syntax_errors = validate_python_source(joined, "generated_long_code.py") if joined else ["model returned no source"]
+    report["substantive_lines"] = len(lines)
+    report["repeated_line_ratio"] = ratio
+    report["bytes"] = len(joined.encode())
+    report["sha256"] = sha256(joined.encode())
+    report["syntax_errors"] = syntax_errors
+    report["files"] = [{
+        "path": "generated_long_code.py",
+        "bytes": len(joined.encode()),
+        "sha256": sha256(joined.encode()),
+        "substantive_lines": len(lines),
+    }] if joined else []
+    if len(lines) <= 5000:
+        report["errors"].append(f"model generated {len(lines)} substantive lines; more than 5,000 required")
+    if ratio > 0.35:
+        report["errors"].append(f"repeated-line ratio {ratio:.4f} exceeds 0.35")
+    if syntax_errors:
+        report["errors"].extend(syntax_errors)
+    report["errors"].append("Dependency and execution-backed test validation are not implemented in this evaluator.")
+    return report
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--model-dir", required=True, type=Path)
+    parser.add_argument("--report-dir", required=True, type=Path)
+    parser.add_argument("--long-code-max-chunks", type=int, default=8)
+    args = parser.parse_args()
+    if not 1 <= args.long_code_max_chunks <= 512:
+        parser.error("--long-code-max-chunks must be between 1 and 512")
+    audit = audit_model_dir(args.model_dir)
+    if audit.get("status") != "passed":
+        parser.exit(2, "selected checkpoint failed integrity audit\\n")
+    model, tokenizer, manifest = load_owned_model(args.model_dir, device="cpu")
+    multi = multi_file_test(model, tokenizer)
+    long_code = long_code_test(model, tokenizer, args.long_code_max_chunks)
+    args.report_dir.mkdir(parents=True, exist_ok=True)
+    common = {
+        "checkpoint_sha256": manifest.get("checkpoint", {}).get("sha256"),
+        "architecture": manifest.get("architecture"),
+        "training_origin": manifest.get("training_origin"),
+        "training_steps": manifest.get("training", {}).get("total_steps"),
+        "checkpoint_audit": audit.get("status"),
+    }
+    overall = {
+        "schema_version": 1,
+        "status": "passed" if multi["status"] == "passed" and long_code["status"] == "passed" else "failed",
+        "checkpoint": common,
+        "tests": [multi, long_code],
+        "note": "No deterministic fixtures are used. A partial result is not an acceptance pass.",
+    }
+    for name, value in (("multi-file-report.json", multi), ("long-code-report.json", long_code),
+                        ("phase6-model-acceptance.json", overall)):
+        (args.report_dir / name).write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    print(json.dumps(overall, ensure_ascii=False, indent=2))
+    return 0 if overall["status"] == "passed" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
