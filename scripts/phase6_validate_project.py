@@ -146,6 +146,10 @@ def validate(root: Path) -> dict:
             ref = ref.strip()
             if not ref or re.match(r"^(?:https?:|data:|mailto:|tel:|//|#|var\()", ref, re.I):
                 continue
+            if path.suffix.lower() in (".js", ".mjs", ".cjs", ".ts", ".tsx") and not ref.startswith(("./", "../", "/")):
+                # Bare module specifiers (e.g. react, node:fs) are package imports,
+                # not project-relative files; dependency validation handles them.
+                continue
             target_ref = ref.split("?", 1)[0].split("#", 1)[0]
             target = ((root / target_ref.lstrip("/")) if target_ref.startswith("/")
                       else (path.parent / target_ref)).resolve()
