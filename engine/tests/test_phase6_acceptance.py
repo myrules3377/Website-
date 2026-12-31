@@ -4,7 +4,7 @@ import json
 import pytest
 
 from own_model import phase6_acceptance as acceptance
-from own_model.phase6_acceptance import inject_add_defect, parse_json_object, substantive_lines, validate_long_code_contract_surface, validate_python_source
+from own_model.phase6_acceptance import inject_add_defect, parse_json_object, substantive_lines, validate_long_code_contract_surface, validate_long_code_structure, validate_python_source
 
 
 def test_parse_json_object_accepts_plain_json_and_fenced_json():
@@ -50,6 +50,40 @@ def test_python_syntax_validation_reports_invalid_source():
     errors = validate_python_source("def add(:\n    pass\n", "bad.py")
     assert len(errors) == 1
     assert "Python syntax error" in errors[0]
+
+
+def test_long_code_structure_requires_distinct_implemented_top_level_declarations():
+    source = "\n".join(
+        f"def helper_{index}(value): return value + {index + 1}"
+        for index in range(32)
+    )
+    report = validate_long_code_structure(source)
+    assert report["status"] == "passed", report["errors"]
+    assert report["top_level_declaration_count"] == 32
+    assert report["function_count"] == 32
+
+
+def test_long_code_structure_rejects_too_few_or_duplicate_declarations():
+    short = "\n".join(
+        f"def helper_{index}(value): return value + {index}"
+        for index in range(31)
+    )
+    assert validate_long_code_structure(short)["status"] == "failed"
+
+    repeated = "\n".join(
+        f"def helper_{index}(value): return value + {index}"
+        for index in range(31)
+    ) + "\ndef helper_0(value): return value + 100"
+    report = validate_long_code_structure(repeated)
+    assert report["status"] == "failed"
+    assert report["duplicate_names"] == ["helper_0"]
+
+
+def test_long_code_structure_rejects_noop_declarations():
+    source = "\n".join(f"def helper_{index}(): pass" for index in range(32))
+    report = validate_long_code_structure(source)
+    assert report["status"] == "failed"
+    assert len(report["trivial_declarations"]) == 32
 
 
 def test_long_code_contract_surface_requires_all_public_functions_once():
