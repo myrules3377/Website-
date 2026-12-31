@@ -88,10 +88,13 @@ def test_multi_file_requires_initial_generation_execution_before_repair(monkeypa
         {"status": "failed", "return_code": 1, "stdout": "FAILED (failures=1)"},
         {"status": "passed", "return_code": 0},
     ))
+    sandbox_call = 0
 
     def fake_sandbox(project):
+        nonlocal sandbox_call
         labels = ("initial-sandbox", "broken-sandbox", "repair-sandbox")
-        events.append(labels[len(events) - 1])
+        events.append(labels[sandbox_call])
+        sandbox_call += 1
         return next(sandbox_results)
 
     monkeypatch.setattr(acceptance, "completion", fake_completion)
