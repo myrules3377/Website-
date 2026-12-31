@@ -28,6 +28,10 @@ DATE_PATTERN = re.compile(r"^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}$")
 PROJECT_AUTHORED_SOURCES = {
     "MY OWN AI CODE STUDIO original multilingual programming foundations curriculum, authored for this project":
         "Project-original educational content; authorized for this repository",
+    "MY OWN AI CODE STUDIO original programming curriculum":
+        "Project-original educational content; authorized for this repository",
+    "MY OWN AI CODE STUDIO original 200-lesson coding problem-solving curriculum, authored for this project":
+        "Project-original educational content; authorized for this repository",
     "MY OWN VIP AI Code Studio original coding instruction examples, authored for this project":
         "Project-original educational content; authorized for this repository",
     "Original project-authored educational curriculum for MY OWN VIP AI CODE STUDIO":
