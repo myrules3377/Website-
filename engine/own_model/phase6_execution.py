@@ -74,7 +74,8 @@ def run_bounded_subprocess(
             if remaining <= 0 and not timed_out:
                 timed_out = True
                 killed_at = time.monotonic()
-                process.kill()
+                if process.poll() is None:
+                    process.kill()
             events = selector.select(timeout=0.1)
             for key, _ in events:
                 name = key.data
@@ -98,7 +99,8 @@ def run_bounded_subprocess(
                 break
         return_code = process.wait(timeout=5)
     except subprocess.TimeoutExpired:
-        process.kill()
+        if process.poll() is None:
+            process.kill()
         return_code = process.wait()
         timed_out = True
     finally:
