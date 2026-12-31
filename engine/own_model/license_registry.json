@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "policy": "External sources are blocked until a human reviewer verifies the licence terms and changes review_status to approved. URLs and record metadata are evidence pointers, not legal certification.",
+  "policy": "External sources remain blocked until a human reviewer records review_status=approved, reviewed_by, reviewed_at (ISO 8601 with timezone), and review_notes after checking the source and licence evidence. URLs and metadata are evidence pointers, not legal certification.",
   "sources": {
     "UCI Roman Urdu Data Set (id 458), Zareen Sharf (2017), DOI 10.24432/C58325": {
       "license": "CC-BY-4.0",
