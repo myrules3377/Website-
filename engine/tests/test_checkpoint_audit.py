@@ -44,8 +44,6 @@ class CheckpointAuditTests(unittest.TestCase):
             "training_data_sha256": "a" * 64,
             "step": 12,
             "model_state": model.state_dict(),
-            "optimizer_state": {"state": {}, "param_groups": [{"params": []}]},
-            "rng_state": {"python": [3, [1, 2, 3], None], "torch_cpu": torch.get_rng_state()},
             "optimizer_state": torch.optim.Adam(model.parameters()).state_dict(),
             "rng_state": {
                 "python": [python_rng[0], list(python_rng[1]), python_rng[2]],
@@ -60,9 +58,6 @@ class CheckpointAuditTests(unittest.TestCase):
             "tokenizer": tokenizer,
             "tokenizer_sha256": tokenizer_hash,
             "training_origin": "random_initialization",
-            "training": {"total_steps": 12, "steps": 12, "resumed_from_step": 0, "steps_this_run": 12,
-                         "objective": "completion-only-supervised-finetuning-with-full-text-fallback"},
-            "validation_data": {"sha256": "b" * 64},
             "training": {
                 "steps": 12,
                 "total_steps": 12,
