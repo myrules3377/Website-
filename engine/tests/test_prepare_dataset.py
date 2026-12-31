@@ -206,3 +206,52 @@ def test_prepare_records_preserves_synthetic_scale_ineligibility():
     accepted = next(row for rows in splits.values() for row in rows)
     assert accepted["scale_eligible"] is False
 
+def test_scale_audit_deduplicates_and_excludes_supplementary_records():
+    audit = dataset.audit_scale_eligible_splits({
+        "train": [
+            {"text": "Roman Urdu example", "language": "roman-urdu"},
+            {"text": "  roman   urdu EXAMPLE ", "language": "roman-urdu"},
+            {"text": "Generated template", "language": "programming-code", "scale_eligible": False},
+        ],
+        "validation": [
+            {"text": "اردو مثال", "language": "urdu-script"},
+        ],
+        "test": [
+            {"text": "def unique_example(): return 1", "language": "programming-code"},
+        ],
+    })
+    assert audit["raw_unique_split_counts_including_templates"] == {
+        "train": 2, "validation": 1, "test": 1,
+    }
+    assert audit["scale_eligible_unique_split_counts"] == {
+        "train": 1, "validation": 1, "test": 1,
+    }
+    assert audit["cross_split_overlap_counts"] == {
+        "train": 0, "validation": 0, "test": 0,
+    }
+    assert audit["language_counts"] == {
+        "programming-code": 1, "roman-urdu": 1, "urdu-script": 1,
+    }
+
+
+def test_scale_audit_detects_cross_split_duplicates_even_for_supplementary_records():
+    audit = dataset.audit_scale_eligible_splits({
+        "train": [
+            {"text": "same record", "scale_eligible": False},
+        ],
+        "validation": [],
+        "test": [
+            {"text": " SAME   RECORD ", "language": "programming-code"},
+        ],
+    })
+    assert audit["cross_split_overlap_counts"]["test"] == 1
+    assert audit["scale_eligible_unique_split_counts"]["train"] == 0
+    assert audit["scale_eligible_unique_split_counts"]["test"] == 1
+
+
+def test_scale_audit_rejects_missing_splits_and_invalid_records():
+    with pytest.raises(ValueError, match="Missing required dataset splits"):
+        dataset.audit_scale_eligible_splits({"train": [], "validation": []})
+    with pytest.raises(ValueError, match=r"test\[0\] must contain non-empty text"):
+        dataset.audit_scale_eligible_splits({"train": [], "validation": [], "test": [{}]})
+
