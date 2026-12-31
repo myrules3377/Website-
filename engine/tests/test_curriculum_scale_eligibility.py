@@ -43,7 +43,7 @@ def test_project_authored_corpora_pass_provenance_but_not_scale_threshold():
             for line in (root / filename).read_text(encoding="utf-8").splitlines()
             if line.strip()
         )
-    rows.extend(reasoning_curriculum.generate_examples(2, seed=20261231))
+    rows.extend(reasoning_curriculum.generate_examples(3, seed=20261231))
     rows.extend(phase6_coding_curriculum.records())
 
     splits, report = prepare_records(rows)
