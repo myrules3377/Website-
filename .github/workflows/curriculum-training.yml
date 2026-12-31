@@ -23,7 +23,6 @@ on:
       - "engine/tests/test_wait_for_training_run.py"
       - "scripts/phase6_validate_project.py"
       - "scripts/test_phase6_validate_project.py"
-      - ".github/workflows/phase6-model-verification.yml"
       - "engine/own_model/import_mbpp.py"
       - "engine/own_model/prepare_dataset.py"
       - "engine/own_model/import_uci_roman_urdu.py"
