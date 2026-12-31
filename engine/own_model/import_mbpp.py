@@ -64,6 +64,7 @@ def convert_rows(rows: list[dict], *, minimum_accepted: int = MIN_ACCEPTED) -> t
             "source": SOURCE,
             "source_url": DATASET_URL,
             "license_evidence_url": "https://huggingface.co/datasets/google-research-datasets/mbpp",
+            "license_review_status": "pending_human_review",
             "license": LICENSE,
             "attribution": ATTRIBUTION,
             "source_record_id": f"mbpp-{task_id}",
