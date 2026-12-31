@@ -14,7 +14,7 @@ from pathlib import Path
 SOURCE = "MY OWN VIP AI Code Studio original deterministic coding curriculum"
 LICENSE = "Project-original generated educational examples; authorized for this repository"
 
-def records():
+def _generated_records():
     names = ["value", "number", "amount", "score", "count", "total", "item", "input_value",
              "sample", "quantity", "result", "entry", "measure", "candidate", "current",
              "points", "index_value", "number_value", "source_value", "test_value"]
@@ -393,15 +393,18 @@ def records():
             }
 
 
+def records():
+    """Yield supplementary generated examples, excluded from corpus-scale counts."""
+    for row in _generated_records():
+        row["scale_eligible"] = False
+        yield row
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output-dir", type=Path, required=True)
     args = parser.parse_args()
     rows = list(records())
-    # This generator is intentionally template-based SFT material. Keep it in
-    # training, but never count it toward the genuine-corpus scale requirement.
-    for row in rows:
-        row["scale_eligible"] = False
     splits = {"train": [], "validation": [], "test": []}
     for row in rows:
         key = hashlib.sha256(row["text"].encode("utf-8")).digest()[0] % 100
