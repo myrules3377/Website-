@@ -10,8 +10,6 @@ import ast
 import hashlib
 import json
 import re
-import subprocess
-import tempfile
 import time
 from pathlib import Path
 from typing import Any
@@ -43,7 +41,7 @@ def completion(model, tokenizer, prompt: str, tokens: int = 256) -> dict[str, An
 def parse_json_object(text: str) -> dict[str, Any]:
     candidate = text.strip()
     if candidate.startswith("```"):
-        candidate = re.sub(r"^\`\`\`(?:json)?\\s*|\\s*\`\`\`$", "", candidate, flags=re.I)
+        candidate = re.sub(r"^```(?:json)?\s*|\s*```$", "", candidate, flags=re.I)
     value = json.loads(candidate)
     if not isinstance(value, dict):
         raise ValueError("model response must be one JSON object")
