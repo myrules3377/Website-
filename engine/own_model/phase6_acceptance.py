@@ -80,6 +80,7 @@ def execute_python_tests_sandbox(files: dict[str, str]) -> dict[str, Any]:
             if name not in {"calculator.py", "test_calculator.py"}:
                 raise ValueError(f"sandbox rejected unexpected file: {name}")
             (root / name).write_text(source, encoding="utf-8")
+        root.chmod(0o755)  # Allow the unprivileged container UID to traverse the read-only bind mount.
         command = [
             "docker", "run", "--rm",
             "--network", "none",
