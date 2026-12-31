@@ -36,7 +36,7 @@ class ValidatorTests(unittest.TestCase):
     def test_missing_javascript_module_reference_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            (root / "app.js").write_text('import "./missing.js";\n', encoding="utf-8")
+            (root / "app.mjs").write_text('import "./missing.js";\n', encoding="utf-8")
             report = VALIDATOR.validate(root)
             self.assertFalse(report["passed"])
             self.assertTrue(any("required local reference not found" in e["message"] for e in report["errors"]))
