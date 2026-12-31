@@ -204,7 +204,9 @@ def prepare_records(records: list[dict]) -> tuple[dict[str, list[dict]], dict]:
             "text": text.strip(), "source": clean_source, "license": clean_license,
             "content_sha256": digest, "category": category, "language": language,
         }
-        # Preserve the provenance needed for CC BY attribution and data audits.
+        # Preserve provenance and the explicit exclusion of generated templates from corpus-scale counts.
+        if item.get("scale_eligible") is False:
+            prepared_record["scale_eligible"] = False
         for metadata_field in ("source_url", "license_evidence_url", "license_review_status", "attribution", "original_record_sha256", "source_record_id", "source_revision", "prompt", "expected_answer", "locale"):
             metadata_value = item.get(metadata_field)
             if isinstance(metadata_value, str) and metadata_value.strip():
