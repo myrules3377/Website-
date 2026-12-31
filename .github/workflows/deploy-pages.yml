@@ -1,7 +1,7 @@
 name: Deploy Studio website after Phase 6 acceptance
 on:
   workflow_run:
-    workflows: ["Phase 6 Model Verification"]
+    workflows: ["Curriculum Model Training Experiment"]
     types: [completed]
     branches: [main]
 permissions:
@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - name: Checkout the exact source commit verified by Phase 6 CI
+      - name: Checkout the exact source commit whose complete training and Phase 6 verification workflow succeeded
         uses: actions/checkout@v4
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
@@ -28,7 +28,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Download the exact model package selected by mandatory Phase 6 CI
+      - name: Download the exact model package selected by the same successful curriculum workflow
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
@@ -36,7 +36,7 @@ jobs:
           set -euo pipefail
           run_id="${{ github.event.workflow_run.id }}"
           echo "Using successful Phase 6 CI run: $run_id"
-          gh run download "$run_id" --name phase6-single-owned-model --dir /tmp/phase6-model
+          gh run download "$run_id" --name phase6-real-checkpoint-evidence --dir /tmp/phase6-model
           test -s /tmp/phase6-model/browser-model-package/own-model-phase6.zip
       - name: Bundle verified own-model for offline browser inference
         run: |
@@ -87,6 +87,6 @@ jobs:
     runs-on: ubuntu-latest
     needs: build
     steps:
-      - name: Deploy Pages only after Phase 6 CI passes
+      - name: Deploy Pages only after training, real-checkpoint acceptance, and offline bundle verification all pass
         id: deployment
         uses: actions/deploy-pages@v4
