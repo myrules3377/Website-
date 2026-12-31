@@ -56,7 +56,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CURRENT_SHA: ${{ github.sha }}
-          CURRENT_BRANCH: ${{ github.head_ref || github.ref_name }}
+          CURRENT_BRANCH: ${{ github.base_ref || github.head_ref || github.ref_name }}
         run: python -m own_model.wait_for_training_run --timeout-minutes 310
       - name: Download first snapshot from the sequential training run
         uses: actions/download-artifact@v4
