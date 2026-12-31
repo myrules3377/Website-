@@ -40,7 +40,8 @@ class DatasetEligibilityGateTests(unittest.TestCase):
         licence_rows = [dict(self.licence, repo_name=repo) for repo in self.repo_names]
         for repo in self.repo_names:
             safe_name = repo.replace("/", "_")
-            (self.licence_dir / f"{safe_name}.LICENSE").write_text("CC0 test licence text", encoding="utf-8")
+            repo_suffix = hashlib.sha256(repo.encode("utf-8")).hexdigest()[:16]
+            (self.licence_dir / f"{safe_name}-{repo_suffix}.LICENSE").write_text("CC0 test licence text", encoding="utf-8")
         self.licences.write_text(
             "".join(json.dumps(item) + "\n" for item in licence_rows), encoding="utf-8"
         )
@@ -128,7 +129,10 @@ class DatasetEligibilityGateTests(unittest.TestCase):
         self.assertFalse((self.output / "train.jsonl").exists())
 
     def test_missing_saved_licence_file_blocks(self):
-        (self.licence_dir / "owner_repo-0.LICENSE").unlink()
+        repo = self.repo_names[0]
+        safe_name = repo.replace("/", "_")
+        repo_suffix = hashlib.sha256(repo.encode("utf-8")).hexdigest()[:16]
+        (self.licence_dir / f"{safe_name}-{repo_suffix}.LICENSE").unlink()
         report = run_gate(self.records, self.licences, self.audit, self.output,
                           min_records=1, min_language_count=1, licence_dir=self.licence_dir)
         self.assertFalse(report["gates"]["2_licence_and_human_review"]["passed"])
