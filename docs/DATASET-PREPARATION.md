@@ -7,7 +7,7 @@ The Studio JSONL preparation tool validates records, removes normalized duplicat
 Use an explicit project-authored source prefix and a recognised project-original or CC0 licence declaration:
 
 ```json
-{"text":"def greet(name): return f'Hello {name}'","source":"MY OWN project-authored lesson set","license":"CC0-1.0"}
+{"text":"def greet(name): return f'Hello {name}'","source":"MY OWN VIP AI Code Studio original coding instruction examples, authored for this project","license":"Project-original educational content; authorized for this repository"}
 ```
 
 ## External records
