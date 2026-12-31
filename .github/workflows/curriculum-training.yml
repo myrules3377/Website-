@@ -2,7 +2,7 @@ name: Curriculum Model Training Experiment
 
 on:
   push:
-    branches: [main, fix/phase5-diverse-coding-drafts]
+    branches: [main, fix/phase5-diverse-coding-drafts, "phase-6/**"]
     paths:
       - "engine/own_model/curriculum/**"
       - "engine/own_model/train.py"
@@ -298,7 +298,7 @@ jobs:
     name: Train one model with sequential checkpoints
     needs: prepare-curriculum
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
