@@ -12,7 +12,7 @@ import random
 from pathlib import Path
 
 SOURCE = "MY OWN project-authored deterministic reasoning curriculum"
-LICENSE = "CC0-1.0"
+LICENSE = "Project-original synthetic educational examples; authorized for this repository"
 CATEGORIES = (
     "multi-step-arithmetic-en",
     "multi-step-arithmetic-roman-urdu",
