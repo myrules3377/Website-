@@ -79,6 +79,17 @@ def test_long_code_structure_rejects_too_few_or_duplicate_declarations():
     assert report["duplicate_names"] == ["helper_0"]
 
 
+def test_long_code_structure_rejects_nested_noop_methods():
+    declarations = [
+        f"class Helper_{index}:\n    def run(self): pass"
+        for index in range(32)
+    ]
+    report = validate_long_code_structure("\n".join(declarations))
+    assert report["status"] == "failed"
+    assert len(report["trivial_declarations"]) == 32
+    assert all(item["kind"] == "FunctionDef" for item in report["trivial_declarations"])
+
+
 def test_long_code_structure_rejects_noop_declarations():
     source = "\n".join(f"def helper_{index}(): pass" for index in range(32))
     report = validate_long_code_structure(source)
