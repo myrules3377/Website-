@@ -33,3 +33,12 @@ class MBPPImportTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_review_timestamp_must_include_timezone(self):
+        from own_model.import_mbpp import _valid_review_timestamp
+
+        self.assertTrue(_valid_review_timestamp("2026-12-31T12:30:00Z"))
+        self.assertTrue(_valid_review_timestamp("2026-12-31T12:30:00+05:00"))
+        self.assertFalse(_valid_review_timestamp("2026-12-31T12:30:00"))
+        self.assertFalse(_valid_review_timestamp("not-a-timestamp"))
+
