@@ -10,7 +10,6 @@ import argparse
 import hashlib
 import json
 import math
-import shutil
 from pathlib import Path
 from typing import Any
 
@@ -118,10 +117,10 @@ def select_checkpoint(artifact_root: Path, output_dir: Path, report_path: Path) 
     if output == root or root in output.parents:
         raise ValueError("Output directory must be outside the source artifact tree.")
     if output.exists():
-        if not output.is_dir():
-            raise ValueError("Output path exists and is not a regular directory.")
-        shutil.rmtree(output)
-    output.mkdir(parents=True)
+        raise FileExistsError(
+            f"Output path already exists; refusing to delete or overwrite it: {output}"
+        )
+    output.mkdir(parents=True, exist_ok=False)
     for name in BUNDLE_FILES:
         source = selected["model_dir"] / name
         if source.is_symlink() or not source.is_file():
