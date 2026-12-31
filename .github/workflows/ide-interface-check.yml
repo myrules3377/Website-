@@ -1,0 +1,48 @@
+name: IDE Interface Verification
+on:
+  push:
+    branches: ["ui/**"]
+    paths:
+      - "src/**"
+      - "package.json"
+      - "package-lock.json"
+      - "index.html"
+      - ".github/workflows/ide-interface-check.yml"
+  pull_request:
+    branches: ["phase-6/**"]
+    paths:
+      - "src/**"
+      - "package.json"
+      - "package-lock.json"
+      - "index.html"
+      - ".github/workflows/ide-interface-check.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ide-interface-check-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  frontend-verification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Verification pass 1
+        run: |
+          npm run typecheck
+          npm test
+          npm run build
+      - name: Verification pass 2
+        run: |
+          npm run typecheck
+          npm test
+          npm run build
