@@ -263,8 +263,13 @@ def multi_file_test(model, tokenizer) -> dict[str, Any]:
         report["injected_defect_validation"] = broken_validation
         if broken_validation.get("status") == "passed":
             raise ValueError("the deliberate add defect unexpectedly passed independent sandbox contracts")
-        if broken_validation.get("return_code") in (None, 0) or broken_validation.get("error"):
-            raise ValueError("the deliberate defect was not conclusively shown to fail in the sandbox; repair phase is blocked")
+        failure_output = str(broken_validation.get("stdout", "")) + "\\n" + str(broken_validation.get("stderr", ""))
+        if (
+            broken_validation.get("return_code") in (None, 0)
+            or broken_validation.get("error")
+            or not re.search(r"FAILED\\s*\\(", failure_output)
+        ):
+            raise ValueError("the deliberate defect was not conclusively shown to fail independent sandbox tests; repair phase is blocked")
         repair_prompt = (
             "Repair this two-file Python calculator project. The add function has a deliberate defect. "
             "Return ONLY JSON with schema {\"files\":[{\"path\":\"calculator.py\",\"content\":\"...\"},"
