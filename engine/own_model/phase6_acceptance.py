@@ -210,6 +210,7 @@ def multi_file_test(model, tokenizer) -> dict[str, Any]:
         "coverage_scope": "Two-file Python calculator generation, deliberate add-defect repair, and isolated contract execution; this is not a claim of general multi-language project competence.",
         "generation": {},
         "generation_execution_validation": {"status": "not_run"},
+        "injected_defect_validation": {"status": "not_run"},
         "repair": {},
         "files": [],
         "errors": [],
@@ -257,6 +258,13 @@ def multi_file_test(model, tokenizer) -> dict[str, Any]:
         # Introduce a controlled semantic defect using the generated function's AST,
         # then ask the same selected checkpoint to repair the broken project.
         broken = inject_add_defect(project["calculator.py"])
+        broken_project = {**project, "calculator.py": broken}
+        broken_validation = execute_python_tests_sandbox(broken_project)
+        report["injected_defect_validation"] = broken_validation
+        if broken_validation.get("status") == "passed":
+            raise ValueError("the deliberate add defect unexpectedly passed independent sandbox contracts")
+        if broken_validation.get("return_code") in (None, 0) or broken_validation.get("error"):
+            raise ValueError("the deliberate defect was not conclusively shown to fail in the sandbox; repair phase is blocked")
         repair_prompt = (
             "Repair this two-file Python calculator project. The add function has a deliberate defect. "
             "Return ONLY JSON with schema {\"files\":[{\"path\":\"calculator.py\",\"content\":\"...\"},"
