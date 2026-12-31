@@ -292,10 +292,10 @@ jobs:
           for split in ('train', 'validation', 'test'):
               rows = [json.loads(line) for line in (combined / f'{split}.jsonl').read_text(encoding='utf-8').splitlines() if line.strip()]
               unique_counts[split] = len({hashlib.sha256(' '.join(row['text'].split()).casefold().encode('utf-8')).hexdigest() for row in rows})
-          minimum_total = int(os.environ['PHASE6_MIN_UNIQUE_RECORDS'])
-          minimum_train = int(os.environ['PHASE6_MIN_TRAIN_RECORDS'])
-          minimum_validation = int(os.environ['PHASE6_MIN_VALIDATION_RECORDS'])
-          minimum_test = int(os.environ['PHASE6_MIN_TEST_RECORDS'])
+          minimum_total = max(100_000, int(os.environ['PHASE6_MIN_UNIQUE_RECORDS']))
+          minimum_train = max(80_000, int(os.environ['PHASE6_MIN_TRAIN_RECORDS']))
+          minimum_validation = max(10_000, int(os.environ['PHASE6_MIN_VALIDATION_RECORDS']))
+          minimum_test = max(10_000, int(os.environ['PHASE6_MIN_TEST_RECORDS']))
           print('REASONING_CURRICULUM_READY', all_counts)
           print('UNIQUE_RECORD_COUNTS', unique_counts)
           print('MINIMUM_UNIQUE_RECORD_GATES', {
