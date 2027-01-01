@@ -58,6 +58,9 @@ CASES=[
 ("decode_utf8_incremental","decode UTF-8 chunks across boundaries","Use incremental decoder and explicit error policy.","split multibyte character decodes correctly"),
 ("canonical_json_hash","hash canonical JSON representation","Normalize key order/separators and document unsupported values.","equivalent key order gives same digest"),
 ]
+# Keep the curated bank at exactly 50 distinct contracts for the 1,000-record target.
+CASES = CASES[:50]
+
 MODES=[
 ("implementation","Implement","Write complete executable Python code, a clear signature, validation, return behavior and a runnable example."),
 ("debugging","Debug","Diagnose a contract violation, isolate the root cause, correct it and add a regression test."),
