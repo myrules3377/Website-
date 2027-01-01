@@ -60,8 +60,7 @@ jobs:
             --output artifacts/phase6/curated-coding-seeds.jsonl
       - name: Generate hand-authored multilingual reasoning expansion
         run: |
-          PYTHONPATH=engine python -m own_model.reasoning_expansion_seed_bank \\
-            --output artifacts/phase6/reasoning-expansion-seeds.jsonl
+        run: PYTHONPATH=engine python -m own_model.reasoning_expansion_seed_bank --output artifacts/phase6/reasoning-expansion-seeds.jsonl
       - name: Generate advanced verification skill examples
         run: |
           PYTHONPATH=engine python -m own_model.advanced_verification_seed_bank \
@@ -70,6 +69,7 @@ jobs:
         run: |
           mkdir -p artifacts/phase6
           cat artifacts/phase6/curated-coding-seeds.jsonl \
+              artifacts/phase6/reasoning-expansion-seeds.jsonl \
               artifacts/phase6/advanced-verification-seeds.jsonl \
               artifacts/phase6/reasoning/train.jsonl \
               artifacts/phase6/reasoning/validation.jsonl \
