@@ -158,6 +158,11 @@ jobs:
           import sys
           sys.path.insert(0, "engine")
           from own_model.phase6_license_audit import collect_licences
+          token = os.environ.get("GH_TOKEN", "").strip()
+          if not token:
+              raise SystemExit("GH_TOKEN is unavailable; refusing incomplete repository licence audit.")
+          licence_dir = Path("artifacts/cc0-full-audit/licenses")
+          licence_dir.mkdir(parents=True, exist_ok=True)
           licence_rows = collect_licences(
               repo_names,
               licence_dir,
