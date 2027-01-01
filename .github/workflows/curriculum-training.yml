@@ -9,7 +9,9 @@ on:
       - "engine/own_model/reasoning_curriculum.py"
       - "engine/own_model/original_coding_data.py"
       - "engine/own_model/curated_coding_seed_bank.py"
+      - "engine/own_model/advanced_verification_seed_bank.py"
       - "engine/tests/test_curated_coding_seed_bank.py"
+      - "engine/tests/test_advanced_verification_seed_bank.py"
       - "engine/own_model/curriculum/ethical_cybersecurity.jsonl"
       - "engine/own_model/prepare_dataset.py"
       - "engine/own_model/skill_quota_audit.py"
@@ -54,10 +56,15 @@ jobs:
         run: |
           PYTHONPATH=engine python -m own_model.curated_coding_seed_bank \
             --output artifacts/phase6/curated-coding-seeds.jsonl
+      - name: Generate advanced verification skill examples
+        run: |
+          PYTHONPATH=engine python -m own_model.advanced_verification_seed_bank \
+            --output artifacts/phase6/advanced-verification-seeds.jsonl
       - name: Combine only project-authored CC0 candidate sources
         run: |
           mkdir -p artifacts/phase6
           cat artifacts/phase6/curated-coding-seeds.jsonl \
+              artifacts/phase6/advanced-verification-seeds.jsonl \
               artifacts/phase6/reasoning/train.jsonl \
               artifacts/phase6/reasoning/validation.jsonl \
               artifacts/phase6/reasoning/test.jsonl \
@@ -72,7 +79,7 @@ jobs:
           from pathlib import Path
           path = Path("artifacts/phase6/original-only.jsonl")
           rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
-          expected = 10085
+          expected = 10100
           assert len(rows) == expected, f"Expected {expected} records; found {len(rows)}"
           assert all(isinstance(row.get("text"), str) and row["text"].strip() for row in rows)
           assert all(row.get("license") == "CC0-1.0" for row in rows), "Non-CC0 or unclear licence found"
@@ -107,7 +114,7 @@ jobs:
           report = json.loads(Path("artifacts/phase6/prepared/dataset-report.json").read_text())
           assert report["rejected"] == 0, report
           assert report["duplicates"] == 0, report
-          assert report["accepted"] == 10085, report
+          assert report["accepted"] == 10100, report
           assert set(report["license_counts"]) == {"CC0-1.0"}
           assert all(report["split_counts"].get(k, 0) > 0 for k in ("train", "validation", "test"))
           print("PHASE6_ORIGINAL_CORPUS_VALIDATION_PASS")
@@ -131,7 +138,7 @@ jobs:
       - name: Install test runner
         run: python -m pip install --disable-pip-version-check pytest
       - name: Run complete own-model data tests
-        run: PYTHONPATH=engine python -m pytest -q engine/tests/test_prepare_dataset.py engine/tests/test_original_coding_data.py engine/tests/test_curated_coding_seed_bank.py engine/tests/test_skill_quota_audit.py engine/tests/test_skill_quality_audit.py engine/tests/test_reasoning_curriculum.py
+        run: PYTHONPATH=engine python -m pytest -q engine/tests/test_prepare_dataset.py engine/tests/test_original_coding_data.py engine/tests/test_curated_coding_seed_bank.py engine/tests/test_advanced_verification_seed_bank.py engine/tests/test_skill_quota_audit.py engine/tests/test_skill_quality_audit.py engine/tests/test_reasoning_curriculum.py
       - name: Write SHA-256 manifest
         run: |
           find artifacts/phase6 -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > artifacts/phase6/SHA256SUMS
