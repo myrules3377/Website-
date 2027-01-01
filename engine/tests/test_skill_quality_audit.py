@@ -35,3 +35,21 @@ def test_quality_audit_counts_unknown_categories_separately():
     )
     assert report["unrecognized_records"] == 1
     assert report["skills"]["alpha"]["records"] == 0
+
+
+def test_quality_audit_reads_category_from_legacy_curriculum_text():
+    profiles = {
+        "profile_version": "test",
+        "minimum_distinct_prompt_archetypes_per_skill": 1,
+        "minimum_distinct_solution_structures_per_skill": 1,
+        "skills": {"ethical-cybersecurity-defensive": ["defensive review"]},
+    }
+    row = {
+        "text": "Category: ethical-cybersecurity-defensive\nLesson: safe-review\nTask: Review a local configuration.",
+        "prompt": "Review a local configuration.",
+        "solution": "Document defensive findings.",
+        "solution_language": "text",
+    }
+    report = audit_quality([row], profiles)
+    assert report["unrecognized_records"] == 0
+    assert report["skills"]["ethical-cybersecurity-defensive"]["records"] == 1
