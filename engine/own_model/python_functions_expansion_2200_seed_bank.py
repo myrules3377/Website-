@@ -12,11 +12,11 @@ def build_examples():
             prompt=f"{verb} a Python function to {objective}. Contract: {contract} Task: {instruction}."
             solution=(f"Objective: {objective}. Contract invariant: {contract} Expected behavior: {expected}. "
                       f"The {mode} response must address this contract, validate applicable inputs and provide evidence.")
-            canonical="\\n".join((name,mode,prompt,solution,expected))
+            canonical="\n".join((name,mode,prompt,solution,expected))
             task_id="vip-python-functions-2200-"+hashlib.sha256(canonical.encode()).hexdigest()[:24]
             rows.append({"task_id":task_id,"category":"python-functions","dimension":name,"scenario":name,
              "task_mode":"python-function-"+mode,"locale":"en","language":"english","prompt":prompt,
-             "text":"Category: python-functions\\nPrompt: "+prompt+"\\nContract: "+contract+"\\nExpected result: "+expected,
+             "text":"Category: python-functions\nPrompt: "+prompt+"\nContract: "+contract+"\nExpected result: "+expected,
              "solution":solution,"expected_answer":expected,
              "explanation":"A valid answer must satisfy this task-specific contract; generic advice without evidence is insufficient.",
              "source":SOURCE,"source_type":"project-authored-synthetic","license":"CC0-1.0",
@@ -29,6 +29,6 @@ def main():
     parser=argparse.ArgumentParser(); parser.add_argument("--output",required=True); args=parser.parse_args()
     path=Path(args.output); path.parent.mkdir(parents=True,exist_ok=True)
     rows=build_examples()
-    path.write_text("".join(json.dumps(r,ensure_ascii=False)+"\\n" for r in rows),encoding="utf-8")
+    path.write_text("".join(json.dumps(r,ensure_ascii=False)+"\n" for r in rows),encoding="utf-8")
     print(json.dumps({"generated":len(rows),"contracts":len(CASES),"modes":len(MODES),"category":"python-functions"}))
 if __name__=="__main__": main()
