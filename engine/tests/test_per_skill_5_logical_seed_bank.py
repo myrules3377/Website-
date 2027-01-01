@@ -26,4 +26,4 @@ def test_all_skills_have_skill_specific_focus_and_locale():
 
 def test_text_records_expose_category_header_for_quota_audit():
     rows = build_seed_bank()
-    assert all(row["text"].startswith(f"Category: {row['category']}\\n") for row in rows)
+    assert all(row["text"].startswith(f"Category: {row['category']}\n") for row in rows)
