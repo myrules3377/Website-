@@ -1,5 +1,6 @@
 name: Phase 6 Original-Only Dataset Build
-# Workflow includes project-authored coding curriculum; training remains disabled.\n# Python Functions expansion: exactly 10,000 new candidate examples.
+# Workflow includes project-authored coding curriculum; training remains disabled.
+# Python Functions expansion: exactly 10,000 new candidate examples.
 
 on:
   workflow_dispatch:
