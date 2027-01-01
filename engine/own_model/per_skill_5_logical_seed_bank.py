@@ -69,7 +69,7 @@ def build_seed_bank():
                 "language": "roman-urdu" if skill.endswith("roman-urdu") else ("urdu-script" if skill.endswith("urdu") else "english-or-other"),
                 "task_mode": "logical-reasoning",
                 "prompt": prompt,
-                "text": f"Category: {skill}\\n" + prompt + "\\n" + expected,
+                "text": f"Category: {skill}\n" + prompt + "\n" + expected,
                 "solution": expected,
                 "expected_answer": expected,
                 "explanation": explanation,
