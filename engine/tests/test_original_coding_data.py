@@ -1,4 +1,4 @@
-from own_model.original_coding_data import CATEGORIES, generate_examples, validate_record
+from own_model.original_coding_data import CATEGORIES, _semantic_check_generated, generate_examples, validate_record
 
 
 def test_original_coding_generator_is_deterministic_balanced_and_unique():
@@ -33,3 +33,21 @@ def test_advanced_original_curriculum_covers_architecture_and_workflows():
     advanced = {"state-machines", "file-processing", "api-design", "plugin-architecture"}
     assert advanced.issubset({row["category"] for row in rows})
     assert all(validate_record(row) == [] for row in rows)
+
+
+def test_generated_python_reference_solutions_execute_and_match_expected_answers():
+    rows = generate_examples(9, seed=20270103)
+    python_rows = [row for row in rows if row["solution_language"] == "python"]
+    sql_rows = [row for row in rows if row["solution_language"] == "sql"]
+    assert len(python_rows) == 99
+    assert len(sql_rows) == 9
+    assert all(_semantic_check_generated(row) for row in rows)
+
+
+def test_semantic_check_rejects_a_wrong_expected_answer():
+    row = next(
+        item for item in generate_examples(3, seed=20270104)
+        if item["category"] == "python-functions"
+    ).copy()
+    row["expected_answer"] = "not-the-calculated-result"
+    assert not _semantic_check_generated(row)
