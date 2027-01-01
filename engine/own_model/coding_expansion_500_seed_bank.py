@@ -122,8 +122,9 @@ TASK_FORMS = [
 
 def build_seed_bank():
     rows=[]
-    for skill, archetypes in ARCHETYPES.items():
-        for archetype, guidance in archetypes:
+    for skill_index, (skill, archetypes) in enumerate(ARCHETYPES.items()):
+        selected = archetypes if skill_index < 2 else archetypes[:3]
+        for archetype, guidance in selected:
             for form, task in TASK_FORMS:
                 idx=len(rows)
                 prompt=(f"Skill: {skill}. Focus: {archetype}. Task mode: {form}. "
