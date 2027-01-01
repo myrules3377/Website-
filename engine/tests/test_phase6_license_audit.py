@@ -89,6 +89,36 @@ class Phase6LicenceAuditTests(unittest.TestCase):
             self.assertEqual(again[0]["status"], "NO_LICENSE_FOUND")
             self.assertEqual(fetch.call_count, 1)
 
+    def test_transient_http_error_is_retried_and_recovers(self):
+        body = "SPDX-License-Identifier: CC0-1.0"
+        payload = {
+            "license": {"spdx_id": "CC0-1.0", "name": "CC0"},
+            "content": base64.b64encode(body.encode()).decode(),
+            "html_url": "https://github.com/a/b/blob/HEAD/LICENSE",
+        }
+        transient = HTTPError("https://api.github.com/repos/a/b/license", 500, "server error", {}, BytesIO(b""))
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch(
+                "own_model.phase6_license_audit.urllib.request.urlopen",
+                side_effect=[transient, _Response(payload)],
+            ) as fetch, patch("own_model.phase6_license_audit.time.sleep"):
+                rows = collect_licences(["a/b"], Path(tmp), "token", request_delay_seconds=0)
+            self.assertEqual(rows[0]["status"], "LICENSE_FOUND")
+            self.assertEqual(fetch.call_count, 2)
+            self.assertEqual(rows[0]["transient_attempts"], 1)
+
+    def test_transient_failures_stop_after_three_attempts_and_remain_retryable(self):
+        transient = HTTPError("https://api.github.com/repos/a/b/license", 500, "server error", {}, BytesIO(b""))
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch(
+                "own_model.phase6_license_audit.urllib.request.urlopen",
+                side_effect=[transient, transient, transient],
+            ) as fetch, patch("own_model.phase6_license_audit.time.sleep"):
+                rows = collect_licences(["a/b"], Path(tmp), "token", request_delay_seconds=0)
+            self.assertEqual(rows[0]["status"], "HTTP_ERROR")
+            self.assertEqual(rows[0]["transient_attempts"], 3)
+            self.assertEqual(fetch.call_count, 3)
+
 
 if __name__ == "__main__":
     unittest.main()
