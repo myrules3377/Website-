@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from own_model.dataset_eligibility import _language, _verify_shard_checksums, main, run_gate
+from own_model.dataset_eligibility import _language, _private_or_pii, _verify_shard_checksums, main, run_gate
 
 
 class DatasetEligibilityGateTests(unittest.TestCase):
@@ -212,3 +212,15 @@ class DatasetEligibilityGateTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_privacy_scanner_catches_urls_handles_unicode_and_nested_metadata(self):
+        cases = [
+            ({"text": "clean text", "meta": {"nested": ["visit https://example.org"]}}, "url"),
+            ({"text": "clean text", "meta": {"contact": {"handle": "@sample_user"}}}, "social_handle"),
+            ({"text": "damaged \\ufffd text", "meta": {}}, "unicode_replacement_character"),
+            ({"text": "clean text", "meta": {"items": ["person@example.org"]}}, "email"),
+        ]
+        for value, expected in cases:
+            with self.subTest(expected=expected):
+                self.assertEqual(_private_or_pii(value), expected)
+\n
