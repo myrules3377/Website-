@@ -1,6 +1,8 @@
 name: Phase 6 full CC0 candidate audit (2.53 GB)
 
 on:
+  push:
+    branches: [phase6/dataset-eligibility-gates]
   workflow_dispatch:
 
 permissions:
@@ -255,7 +257,9 @@ jobs:
               "repository_level_licence_evidence_in_records": False,
               "training_eligible": False,
               "all_records_training_eligible": False,
-              "raw_shards_retained": False,\n              "raw_shards_reproducible": True,\n              "raw_shards_retention_note": "Pinned immutable revision and per-shard SHA-256 manifest are retained; raw corpus shards are not copied into Actions artifacts.",
+              "raw_shards_retained": False,
+              "raw_shards_reproducible": True,
+              "raw_shards_retention_note": "Pinned immutable revision and per-shard SHA-256 manifest are retained; raw corpus shards are not copied into Actions artifacts.",
               "training_started": False,
               "decision": "AUDIT_ONLY_PENDING_REPOSITORY_LEVEL_LICENCE_AND_PRIVACY_REVIEW"
           }
