@@ -6,8 +6,10 @@ on:
     branches: [phase6/original-only-data-pipeline]
     paths:
       - "engine/own_model/reasoning_curriculum.py"
+      - "engine/own_model/original_coding_data.py"
       - "engine/own_model/curriculum/ethical_cybersecurity.jsonl"
       - "engine/own_model/prepare_dataset.py"
+      - "engine/tests/test_original_coding_data.py"
       - ".github/workflows/curriculum-training.yml"
 
 permissions:
@@ -19,7 +21,7 @@ concurrency:
 
 jobs:
   build-and-validate:
-    name: Generate and validate original CC0-only corpus (no training)
+    name: Generate and validate original-only reasoning and coding data (no training)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -27,18 +29,27 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Generate project-authored reasoning examples
+      - name: Generate original reasoning examples
         run: |
           PYTHONPATH=engine python -m own_model.reasoning_curriculum \
             --output-dir artifacts/phase6/reasoning \
             --per-category 1000 \
             --seed 20270101
-      - name: Combine only explicitly CC0 project-authored sources
+      - name: Generate original coding examples
+        run: |
+          PYTHONPATH=engine python -m own_model.original_coding_data \
+            --output-dir artifacts/phase6/coding \
+            --per-category 250 \
+            --seed 20270101
+      - name: Combine only project-authored CC0 candidate sources
         run: |
           mkdir -p artifacts/phase6
           cat artifacts/phase6/reasoning/train.jsonl \
               artifacts/phase6/reasoning/validation.jsonl \
               artifacts/phase6/reasoning/test.jsonl \
+              artifacts/phase6/coding/train.jsonl \
+              artifacts/phase6/coding/validation.jsonl \
+              artifacts/phase6/coding/test.jsonl \
               engine/own_model/curriculum/ethical_cybersecurity.jsonl \
               > artifacts/phase6/original-only.jsonl
           python - <<'PY'
@@ -47,24 +58,25 @@ jobs:
           from pathlib import Path
           path = Path("artifacts/phase6/original-only.jsonl")
           rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
-          assert len(rows) == 7025, f"Expected 7,025 records; found {len(rows)}"
+          expected = 9025
+          assert len(rows) == expected, f"Expected {expected} records; found {len(rows)}"
           assert all(isinstance(row.get("text"), str) and row["text"].strip() for row in rows)
           assert all(row.get("license") == "CC0-1.0" for row in rows), "Non-CC0 or unclear licence found"
           assert all(row.get("source") for row in rows), "Missing provenance source"
           counts = Counter(row.get("category", "uncategorized") for row in rows)
           report = {
               "phase": "phase_6",
-              "dataset_version": "0.1.0-phase6-original-only",
+              "dataset_version": "0.2.0-phase6-original-only",
               "source_policy": "project-authored-only; CC0-1.0 declaration required; no external dataset imports",
               "total_records": len(rows),
               "category_counts": dict(sorted(counts.items())),
               "license_counts": dict(Counter(row["license"] for row in rows)),
               "training_started": False,
               "model_learning_claim": False,
-              "note": "Generated corpus candidate only. Successful generation and schema/licence-field checks do not prove semantic correctness or model capability."
+              "note": "Generated candidate data only. Schema and syntax checks do not prove semantic correctness or model capability."
           }
           Path("artifacts/phase6/generation-report.json").write_text(
-              json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+              json.dumps(report, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8"
           )
           print(json.dumps(report, ensure_ascii=False, indent=2))
           PY
@@ -79,7 +91,8 @@ jobs:
           report = json.loads(Path("artifacts/phase6/prepared/dataset-report.json").read_text())
           assert report["rejected"] == 0, report
           assert report["duplicates"] == 0, report
-          assert report["accepted"] == 7025, report
+          assert report["accepted"] == 9025, report
+          assert set(report["license_counts"]) == {"CC0-1.0"}
           assert all(report["split_counts"].get(k, 0) > 0 for k in ("train", "validation", "test"))
           print("PHASE6_ORIGINAL_CORPUS_VALIDATION_PASS")
           print("Accepted records:", report["accepted"])
@@ -89,8 +102,8 @@ jobs:
           PY
       - name: Install test runner
         run: python -m pip install --disable-pip-version-check pytest
-      - name: Run dataset preparation tests
-        run: PYTHONPATH=engine python -m pytest -q engine/tests/test_prepare_dataset.py
+      - name: Run complete own-model data tests
+        run: PYTHONPATH=engine python -m pytest -q engine/tests
       - name: Write SHA-256 manifest
         run: |
           find artifacts/phase6 -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > artifacts/phase6/SHA256SUMS
