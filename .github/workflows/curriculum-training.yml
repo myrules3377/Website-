@@ -146,7 +146,7 @@ jobs:
           # fragile shell line continuations and stale/missing manually-listed paths.
           sources = sorted(
               p for p in root.rglob("*.jsonl")
-              if p != output and p.is_file()
+              if p != output and p.is_file() and not p.name.endswith("-benchmark.jsonl")
           )
           curriculum = Path("engine/own_model/curriculum/ethical_cybersecurity.jsonl")
           if curriculum.is_file():
