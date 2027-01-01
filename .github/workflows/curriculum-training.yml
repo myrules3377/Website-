@@ -1,5 +1,5 @@
 name: Phase 6 Original-Only Dataset Build
-# Workflow includes project-authored coding curriculum; training remains disabled.
+# Workflow includes project-authored coding curriculum; training remains disabled.\n# Python Functions expansion is fixed at 1,000 unique generated records.
 
 on:
   workflow_dispatch:
