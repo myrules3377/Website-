@@ -128,35 +128,11 @@ jobs:
       - name: Combine only project-authored CC0 candidate sources
         run: |
           mkdir -p artifacts/phase6
-          cat artifacts/phase6/curated-coding-seeds.jsonl \
-              artifacts/phase6/large-code-generation-seeds.jsonl \
-              artifacts/phase6/coding-expansion-500.jsonl \
-              artifacts/phase6/per-skill-200-expansion.jsonl \
-              artifacts/phase6/per-skill-5-logical-seeds.jsonl \
-              artifacts/phase6/self-verification-500.jsonl \
-              artifacts/phase6/python-functions-minimum.jsonl \
-              artifacts/phase6/python-functions-expansion-255.jsonl \
-              artifacts/phase6/python-functions-expansion-1000.jsonl \
-              artifacts/phase6/python-functions-expansion-1500.jsonl \
-              artifacts/phase6/python-functions-expansion-2200.jsonl \
-              artifacts/phase6/python-functions-expansion-3000.jsonl \
-              artifacts/phase6/priority-expansion-seeds.jsonl \
-              artifacts/phase6/reasoning-expansion-seeds.jsonl \
-              artifacts/phase6/advanced-verification-seeds.jsonl \
-              artifacts/phase6/reasoning/train.jsonl \
-              artifacts/phase6/reasoning/validation.jsonl \
-              artifacts/phase6/reasoning/test.jsonl \
-              artifacts/phase6/coding/train.jsonl \
-              artifacts/phase6/coding/validation.jsonl \
-              artifacts/phase6/coding/test.jsonl \
-              engine/own_model/curriculum/ethical_cybersecurity.jsonl \
-              > artifacts/phase6/original-only.jsonl
           python - <<'PY'
           import json
           from collections import Counter
           from pathlib import Path
           path = Path("artifacts/phase6/original-only.jsonl")
-          rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
           source_files = [
               "artifacts/phase6/curated-coding-seeds.jsonl",
               "artifacts/phase6/large-code-generation-seeds.jsonl",
@@ -181,6 +157,19 @@ jobs:
               "artifacts/phase6/coding/test.jsonl",
               "engine/own_model/curriculum/ethical_cybersecurity.jsonl",
           ]
+          # Build the combined JSONL in Python instead of shell line continuations.
+          # This avoids a stray backslash being interpreted as a filename by `cat`.
+          combined_lines = []
+          for source in source_files:
+              source_path = Path(source)
+              if not source_path.is_file():
+                  raise FileNotFoundError(f"Required dataset source is missing: {source}")
+              combined_lines.extend(
+                  line for line in source_path.read_text(encoding="utf-8").splitlines()
+                  if line.strip()
+              )
+          path.write_text("\\n".join(combined_lines) + "\\n", encoding="utf-8")
+          rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
           expected = sum(
               1 for source in source_files
               for line in Path(source).read_text(encoding="utf-8").splitlines()
