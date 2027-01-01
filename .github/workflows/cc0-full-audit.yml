@@ -79,14 +79,20 @@ jobs:
           data_8_time1692145921_default.jsonl.zst
           data_9_time1692146645_default.jsonl.zst
           EOF
+          : > artifacts/cc0-full-audit/shards.sha256
           while IFS= read -r shard; do
             [ -n "$shard" ] || continue
-            echo "Downloading $shard"
-            curl --fail --location --retry 4 --retry-all-errors --connect-timeout 20 --max-time 1200 \
-              "https://huggingface.co/datasets/KoalaAI/GitHub-CC0/resolve/${DATASET_REVISION}/${shard}" \
-              --output "artifacts/cc0-full-audit/shards/${shard}"
-            sha256sum "artifacts/cc0-full-audit/shards/${shard}" >> artifacts/cc0-full-audit/shards.sha256
-            du -h "artifacts/cc0-full-audit/shards/${shard}"
+            target="artifacts/cc0-full-audit/shards/${shard}"
+            if [ ! -s "$target" ]; then
+              echo "Downloading $shard"
+              curl --fail --location --retry 4 --retry-all-errors --connect-timeout 20 --max-time 1200 \
+                "https://huggingface.co/datasets/KoalaAI/GitHub-CC0/resolve/${DATASET_REVISION}/${shard}" \
+                --output "$target"
+            else
+              echo "Using cached shard $shard"
+            fi
+            sha256sum "$target" >> artifacts/cc0-full-audit/shards.sha256
+            du -h "$target"
           done < /tmp/shards.txt
           python - <<'PY'
           import io, json, re, os, time, urllib.request, urllib.error, base64, hashlib
@@ -175,7 +181,7 @@ jobs:
               "licence_collection_complete": (
                   len(licence_rows) == len(repo_names)
                   and not any(item.get("status") in {
-                      "RATE_LIMITED", "RATE_LIMITED_OR_RETRY_FAILED", "HTTP_ERROR", "FETCH_ERROR"
+                      "RATE_LIMITED", "RATE_LIMITED_OR_RETRY_FAILED", "PENDING_RATE_LIMIT", "HTTP_ERROR", "FETCH_ERROR"
                   } for item in licence_rows)
               ),
               "records_missing_text": missing_text,
