@@ -94,8 +94,8 @@ def build_seed_bank():
                     "task_id":hashlib.sha256(canonical.encode("utf-8")).hexdigest(),
                     "prompt":prompt,"text":f"Category: {skill}\nPrompt: {prompt}\nExpected approach: {solution}\nExpected result: {expected}",
                     "solution":solution,"expected_answer":expected,"explanation":context,
-                    "category":skill,"locale":"en" if not skill.endswith(("urdu","roman-urdu")) else ("ur" if skill.endswith("urdu") else "roman-ur"),
-                    "language":"en" if not skill.endswith(("urdu","roman-urdu")) else ("ur" if skill.endswith("urdu") else "roman-ur"),
+                    "category":skill,"locale":("roman-ur" if skill == "multi-step-arithmetic-roman-urdu" else "ur" if skill == "multi-step-arithmetic-urdu" else "en"),
+                    "language":("roman-ur" if skill == "multi-step-arithmetic-roman-urdu" else "ur" if skill == "multi-step-arithmetic-urdu" else "en"),
                     "source":SOURCE,"license":LICENSE,"source_type":"project-authored-synthetic",
                     "dimension":dimension,"scenario":scenario,"task_mode":mode,
                     "generator_version":"1.0.0-per-skill-200"
