@@ -271,11 +271,24 @@ jobs:
               raise SystemExit("Full audit report missing; cannot safely schedule a retry.")
           report = json.loads(path.read_text(encoding="utf-8"))
           counts = report.get("repository_licence_status_counts", {})
-          pending = int(counts.get("PENDING_RATE_LIMIT", 0)) > 0
-          print("pending=" + str(pending).lower())
+          pending_rate_limit = int(counts.get("PENDING_RATE_LIMIT", 0)) > 0
+          index_path = Path("artifacts/cc0-full-audit/licenses/repository-licence-index.jsonl")
+          retryable_transient = False
+          if index_path.is_file():
+              for line in index_path.read_text(encoding="utf-8").splitlines():
+                  if not line.strip():
+                      continue
+                  item = json.loads(line)
+                  if item.get("status") in {"HTTP_ERROR", "FETCH_ERROR"} and int(item.get("transient_attempts", 0)) < 3:
+                      retryable_transient = True
+                      break
+          retry = pending_rate_limit or retryable_transient
+          print("retry=" + str(retry).lower())
+          print("pending_rate_limit=" + str(pending_rate_limit).lower())
+          print("retryable_transient=" + str(retryable_transient).lower())
           PY
       - name: Automatically resume incomplete licence collection
-        if: steps.licence-status.outputs.pending == 'true'
+        if: steps.licence-status.outputs.retry == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run .github/workflows/cc0-full-audit.yml --ref "$GITHUB_REF_NAME"
