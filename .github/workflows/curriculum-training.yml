@@ -77,7 +77,7 @@ jobs:
               "note": "Generated candidate data only. Schema and syntax checks do not prove semantic correctness or model capability."
           }
           Path("artifacts/phase6/generation-report.json").write_text(
-              json.dumps(report, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8"
+              json.dumps(report, ensure_ascii=False, indent=2) + chr(10), encoding="utf-8"
           )
           print(json.dumps(report, ensure_ascii=False, indent=2))
           PY
@@ -85,7 +85,8 @@ jobs:
         run: |
           PYTHONPATH=engine python -m own_model.prepare_dataset \
             --input artifacts/phase6/original-only.jsonl \
-            --output artifacts/phase6/prepared
+            --output artifacts/phase6/prepared \\
+            --min-records 10000
           python - <<'PY'
           import json
           from pathlib import Path
