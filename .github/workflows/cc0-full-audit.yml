@@ -25,6 +25,28 @@ jobs:
           python-version: "3.11"
       - name: Install streaming decompressor
         run: python -m pip install --disable-pip-version-check zstandard
+      - name: Verify GitHub API budget for complete licence collection
+        run: |
+          python - <<'PY'
+          import json, os, urllib.request
+          token = os.environ.get("GH_TOKEN", "")
+          request = urllib.request.Request(
+              "https://api.github.com/rate_limit",
+              headers={"Accept": "application/vnd.github+json",
+                       "Authorization": "Bearer " + token}
+          )
+          with urllib.request.urlopen(request, timeout=20) as response:
+              data = json.loads(response.read().decode("utf-8"))
+          core = data.get("resources", {}).get("core", {})
+          limit = int(core.get("limit", 0))
+          remaining = int(core.get("remaining", 0))
+          print("GitHub core API budget:", {"limit": limit, "remaining": remaining})
+          if limit < 5000:
+              raise SystemExit(
+                  "A dedicated read-only PHASE6_AUDIT_GITHUB_TOKEN secret is required "
+                  "for the 9,013-repository licence audit. Do not paste tokens into chat."
+              )
+          PY
       - name: Download and inspect all pinned shards
         run: |
           set -euo pipefail
@@ -160,12 +182,12 @@ jobs:
                           wait_seconds = max(2, int(reset_at) - int(time.time()) + 2)
                       else:
                           wait_seconds = min(300, 15 * (1 + index % 20))
-                      if wait_seconds > 900:
+                      if wait_seconds > 3600:
                           licence_rows.append({"repo_name": repo, "status": "RATE_LIMITED",
                                                "http_status": exc.code})
                           for remaining_repo in sorted(repo_names)[index + 1:]:
                               licence_rows.append({"repo_name": remaining_repo, "status": "RATE_LIMITED"})
-                          print("Stopping licence lookups safely; remaining repositories are explicitly marked rate-limited.")
+                          print("Rate-limit reset exceeds the six-hour job budget; remaining repositories are explicitly marked rate-limited.")
                           break
                       print(f"GitHub API rate limit reached; waiting {wait_seconds}s before retrying {repo}.")
                       time.sleep(wait_seconds)
@@ -233,7 +255,7 @@ jobs:
               "repository_level_licence_evidence_in_records": False,
               "training_eligible": False,
               "all_records_training_eligible": False,
-              "raw_shards_retained": True,
+              "raw_shards_retained": False,\n              "raw_shards_reproducible": True,\n              "raw_shards_retention_note": "Pinned immutable revision and per-shard SHA-256 manifest are retained; raw corpus shards are not copied into Actions artifacts.",
               "training_started": False,
               "decision": "AUDIT_ONLY_PENDING_REPOSITORY_LEVEL_LICENCE_AND_PRIVACY_REVIEW"
           }
@@ -243,11 +265,34 @@ jobs:
           if rows == 0 or malformed:
               raise SystemExit("Full dataset audit failed structural validation")
           PY
-      - name: Upload full audit evidence (shards, checksums, licences, and report)
+      - name: Run six-gate eligibility validator (audit only; never trains)
+        if: success()
+        shell: bash
+        run: |
+          set +e
+          PYTHONPATH=engine python engine/own_model/dataset_eligibility.py \\
+            --records artifacts/cc0-full-audit/shards \\
+            --licence-index artifacts/cc0-full-audit/licenses/repository-licence-index.jsonl \\
+            --licence-dir artifacts/cc0-full-audit/licenses \\
+            --shard-checksums artifacts/cc0-full-audit/shards.sha256 \\
+            --audit-report artifacts/cc0-full-audit/full-dataset-report.json \\
+            --output artifacts/cc0-full-audit/eligibility
+          result=$?
+          set -e
+          if [ "$result" -eq 2 ]; then
+            echo "Eligibility correctly BLOCKED; inspect eligibility-report.json. Training was not started."
+          elif [ "$result" -ne 0 ]; then
+            exit "$result"
+          fi
+      - name: Upload audit evidence (manifest, licences, and reports; no raw corpus)
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: phase6-cc0-full-dataset-audit
-          path: artifacts/cc0-full-audit/
+          path: |
+            artifacts/cc0-full-audit/full-dataset-report.json
+            artifacts/cc0-full-audit/shards.sha256
+            artifacts/cc0-full-audit/licenses/
+            artifacts/cc0-full-audit/eligibility/
           if-no-files-found: warn
           retention-days: 30
