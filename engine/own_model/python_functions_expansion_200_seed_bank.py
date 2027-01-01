@@ -98,10 +98,10 @@ def build_examples():
                 "source": SOURCE,
                 "source_type": "project-authored-synthetic",
                 "license": "CC0-1.0",
-                "generator_version": "1.0.0-python-functions-200"
+                "generator_version": "1.0.0-python-functions-255"
             })
-    if len(rows) != 200 or len({row["task_id"] for row in rows}) != 200:
-        raise ValueError("Expected 200 unique Python Functions examples")
+    if len(rows) != 255 or len({row["task_id"] for row in rows}) != 255:
+        raise ValueError("Expected 255 unique Python Functions examples")
     return rows
 
 def main():
