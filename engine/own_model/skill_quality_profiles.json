@@ -1,5 +1,5 @@
 {
-  "profile_version": "1.1.0",
+  "profile_version": "1.2.0",
   "policy": "Project-authored synthetic examples only; no external websites, datasets, or cloud AI generation.",
   "minimum_distinct_prompt_archetypes_per_skill": 5,
   "minimum_distinct_solution_structures_per_skill": 3,
@@ -164,6 +164,13 @@
       "cross-implementation checks",
       "consistency and completeness checks",
       "evidence-aware status reporting"
+    ],
+    "large-code-generation": [
+      "multi-file application generation",
+      "repository architecture and module contracts",
+      "large-project decomposition and file manifests",
+      "complete tests and documentation",
+      "output continuation and context management"
     ]
   },
   "required_record_fields": [
