@@ -1,9 +1,9 @@
 name: Studio Frontend + Project Validator CI
 on:
   push:
-    branches: [main, "phase-2/**", "phase-3/**", "phase-4/**", "phase-5/**", "phase-6/**", "fix/**", "remove-local-http-engine"]
+    branches: [main, "phase-2/**", "phase-3/**", "phase-4/**", "phase-5/**", "phase-6/**", "phase6/**", "fix/**", "remove-local-http-engine"]
   pull_request:
-    branches: [main, "phase-2/**", "phase-3/**", "phase-4/**", "phase-5/**", "phase-6/**", "fix/**", "remove-local-http-engine"]
+    branches: [main, "phase-2/**", "phase-3/**", "phase-4/**", "phase-5/**", "phase-6/**", "phase6/**", "fix/**", "remove-local-http-engine"]
   workflow_dispatch:
 permissions:
   contents: read
