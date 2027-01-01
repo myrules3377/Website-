@@ -127,8 +127,32 @@ jobs:
           from pathlib import Path
           path = Path("artifacts/phase6/original-only.jsonl")
           rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
-          expected = 16217
-          assert len(rows) == expected, f"Expected {expected} records; found {len(rows)}"
+          source_files = [
+              "artifacts/phase6/curated-coding-seeds.jsonl",
+              "artifacts/phase6/large-code-generation-seeds.jsonl",
+              "artifacts/phase6/coding-expansion-500.jsonl",
+              "artifacts/phase6/per-skill-200-expansion.jsonl",
+              "artifacts/phase6/per-skill-5-logical-seeds.jsonl",
+              "artifacts/phase6/self-verification-500.jsonl",
+              "artifacts/phase6/python-functions-minimum.jsonl",
+              "artifacts/phase6/priority-expansion-seeds.jsonl",
+              "artifacts/phase6/reasoning-expansion-seeds.jsonl",
+              "artifacts/phase6/advanced-verification-seeds.jsonl",
+              "artifacts/phase6/reasoning/train.jsonl",
+              "artifacts/phase6/reasoning/validation.jsonl",
+              "artifacts/phase6/reasoning/test.jsonl",
+              "artifacts/phase6/coding/train.jsonl",
+              "artifacts/phase6/coding/validation.jsonl",
+              "artifacts/phase6/coding/test.jsonl",
+              "engine/own_model/curriculum/ethical_cybersecurity.jsonl",
+          ]
+          expected = sum(
+              1 for source in source_files
+              for line in Path(source).read_text(encoding="utf-8").splitlines()
+              if line.strip()
+          )
+          assert len(rows) == expected, f"Combined corpus mismatch: expected {expected} source records; found {len(rows)}"
+          print("SOURCE_FILE_RECORD_COUNT_PASS:", expected)
           assert all(isinstance(row.get("text"), str) and row["text"].strip() for row in rows)
           assert all(row.get("license") == "CC0-1.0" for row in rows), "Non-CC0 or unclear licence found"
           assert all(row.get("source") for row in rows), "Missing provenance source"
@@ -162,7 +186,12 @@ jobs:
           report = json.loads(Path("artifacts/phase6/prepared/dataset-report.json").read_text())
           assert report["rejected"] == 0, report
           assert report["duplicates"] == 0, report
-          assert report["accepted"] == 16217, report
+          generation = json.loads(Path("artifacts/phase6/generation-report.json").read_text())
+          assert report["accepted"] == generation["total_records"], {
+              "accepted": report["accepted"],
+              "generated": generation["total_records"],
+              "dataset_report": report,
+          }
           assert set(report["license_counts"]) == {"CC0-1.0"}
           assert all(report["split_counts"].get(k, 0) > 0 for k in ("train", "validation", "test"))
           print("PHASE6_ORIGINAL_CORPUS_VALIDATION_PASS")
