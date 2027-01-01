@@ -1,5 +1,5 @@
 {
-  "policy_version": "1.1.0",
+  "policy_version": "1.2.0",
   "source_policy": "project-authored-synthetic-only; no websites, external datasets, cloud AI, or third-party model calls",
   "minimum_records_per_skill": 25000,
   "target_records_per_skill": 30000,
@@ -96,6 +96,10 @@
     {
       "id": "self-verification",
       "group": "coding"
+    },
+    {
+      "id": "large-code-generation",
+      "group": "coding"
     }
   ],
   "quality_gates": [
@@ -105,6 +109,7 @@
     "secret and sensitive-data scan",
     "English, Urdu-script, and Roman Urdu quality review where applicable",
     "record-level provenance and CC0-1.0 project-authorship declaration",
-    "no training until all skill quotas and quality gates pass"
+    "no training until all skill quotas and quality gates pass",
+    "large-code-generation prompts require complete multi-file deliverable contracts, tests, and no artificial line-count padding"
   ]
 }
