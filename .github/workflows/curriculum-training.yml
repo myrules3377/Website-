@@ -79,13 +79,14 @@ jobs:
           Path("artifacts/phase6/generation-report.json").write_text(
               json.dumps(report, ensure_ascii=False, indent=2) + chr(10), encoding="utf-8"
           )
+          json.loads(Path("artifacts/phase6/generation-report.json").read_text(encoding="utf-8"))
           print(json.dumps(report, ensure_ascii=False, indent=2))
           PY
       - name: Validate, deduplicate and split corpus
         run: |
           PYTHONPATH=engine python -m own_model.prepare_dataset \
             --input artifacts/phase6/original-only.jsonl \
-            --output artifacts/phase6/prepared \\
+            --output artifacts/phase6/prepared \
             --min-records 10000
           python - <<'PY'
           import json
