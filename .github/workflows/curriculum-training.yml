@@ -88,7 +88,7 @@ jobs:
           print("Language counts:", report["language_counts"])
           PY
       - name: Run dataset preparation tests
-        run: PYTHONPATH=engine python -m unittest engine.tests.test_prepare_dataset -v
+        run: PYTHONPATH=engine python -m unittest discover -s engine/tests -p 'test_prepare_dataset.py' -v
       - name: Write SHA-256 manifest
         run: |
           find artifacts/phase6 -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > artifacts/phase6/SHA256SUMS
