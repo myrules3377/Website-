@@ -59,6 +59,26 @@ class Phase6LicenceAuditTests(unittest.TestCase):
             self.assertTrue(all(row["status"] == "LICENSE_FOUND" for row in second))
             self.assertEqual(fetch.call_count, 2)
 
+    def test_waits_for_rate_limit_reset_within_budget(self):
+        import time
+        with tempfile.TemporaryDirectory() as tmp:
+            headers = {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": str(int(time.time()) + 1)}
+            error = HTTPError("https://api.github.com/repos/a/b/license", 403, "rate limited", headers, BytesIO(b""))
+            body = "SPDX-License-Identifier: CC0-1.0"
+            payload = {
+                "license": {"spdx_id": "CC0-1.0", "name": "CC0"},
+                "content": base64.b64encode(body.encode()).decode(),
+                "html_url": "https://github.com/a/b/blob/HEAD/LICENSE",
+            }
+            with patch("own_model.phase6_license_audit.urllib.request.urlopen", side_effect=[error, _Response(payload)]) as fetch:
+                with patch("own_model.phase6_license_audit.time.sleep"):
+                    rows = collect_licences(
+                        ["a/b"], Path(tmp), "token", request_delay_seconds=0,
+                        max_total_rate_limit_wait_seconds=10,
+                    )
+            self.assertEqual(rows[0]["status"], "LICENSE_FOUND")
+            self.assertEqual(fetch.call_count, 2)
+
     def test_missing_license_is_terminal_not_approved(self):
         with tempfile.TemporaryDirectory() as tmp:
             error = HTTPError("https://api.github.com/repos/a/b/license", 404, "missing", {}, BytesIO(b""))
