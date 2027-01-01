@@ -68,14 +68,14 @@
     }
   },
   "review_attestation": {
-    "reported_decision": "approved",
-    "reported_scope": "all three external dataset sources listed in this registry",
-    "reported_by": "repository owner via ChatGPT conversation",
-    "verification_status": "unverified_attestation",
+    "reported_decision": "repository_owner_reports_review_complete",
+    "reported_scope": "all three external dataset sources listed in this registry: UCI 458, RUSAD 854, and MBPP",
+    "reported_by": "repository owner, self-reported in ChatGPT conversation",
+    "verification_status": "user_attested_not_independently_verifiable",
     "reviewer_identity": null,
     "reviewed_at": null,
-    "review_notes": null,
+    "review_notes": "The repository owner explicitly states that they personally reviewed all three listed dataset sources and their licence/review materials, and understands the review. This records the owner's statement only; it does not invent a reviewer identity, timestamp, signed evidence, or legal certification. Keep each source review_status at pending_human_review until the repository's required authorized reviewer fields and evidence are entered directly and verified.",
     "training_eligibility": "blocked_pending_verifiable_reviewer_record",
-    "note": "The repository owner reports that an adult reviewed all listed licence items and approved them. The reviewer's verifiable identity, actual review timestamp, source-by-source findings, and durable evidence have not been supplied or independently verified. Do not change any source review_status from pending_human_review until those fields are recorded."
+    "note": "A conversational statement is not a substitute for source-by-source durable review evidence or any required authorized reviewer sign-off. Automated technical checks must also pass before eligibility can be evaluated."
   }
 }
