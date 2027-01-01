@@ -65,32 +65,32 @@ def _build(category, r, locale):
                        "published": {"approve": "published", "reject": "published", "cancel": "cancelled"},
                        "cancelled": {"approve": "cancelled", "reject": "cancelled", "cancel": "cancelled"}}
         target = transitions["draft"][event]
-        code = ("TRANSITIONS = " + repr(transitions) + "\\n\\ndef transition(state: str, event: str) -> str:\\n    return TRANSITIONS.get(state, {}).get(event, state)\\n\\n" +
+        code = ("TRANSITIONS = " + repr(transitions) + "\n\ndef transition(state: str, event: str) -> str:\n    return TRANSITIONS.get(state, {}).get(event, state)\n\n" +
                 f"print(transition('draft', {event!r}))")
         return _python_task(category, locale, f"Implement a safe state transition table for a workflow; apply event {event!r} to state 'draft'.", code,
                             "A transition table makes allowed state changes explicit; unknown events preserve the current state.", target)
     if category == "file-processing":
         values = [r.randint(-100, 100) for _ in range(8)]
         expected = sorted(set(values))
-        code = ("def normalize_values(values: list[int]) -> list[int]:\\n    return sorted(set(values))\\n\\n" +
+        code = ("def normalize_values(values: list[int]) -> list[int]:\n    return sorted(set(values))\n\n" +
                 f"print(normalize_values({values!r}))")
         return _python_task(category, locale, f"Write a deterministic data-cleaning function that removes duplicates and sorts {values}.", code,
                             "A set removes duplicates and sorted returns a stable ascending list.", repr(expected))
     if category == "api-design":
         minimum = r.randint(1, 100); amount = r.randint(0, 200)
         expected = {"ok": amount >= minimum, "amount": amount}
-        code = ("def validate_request(payload: dict[str, int], minimum: int) -> dict[str, object]:\\n"
-                "    amount = payload.get('amount')\\n"
-                "    if not isinstance(amount, int) or isinstance(amount, bool) or amount < 0:\\n"
-                "        return {'ok': False, 'error': 'invalid_amount'}\\n"
-                "    return {'ok': amount >= minimum, 'amount': amount}\\n\\n" +
+        code = ("def validate_request(payload: dict[str, int], minimum: int) -> dict[str, object]:\n"
+                "    amount = payload.get('amount')\n"
+                "    if not isinstance(amount, int) or isinstance(amount, bool) or amount < 0:\n"
+                "        return {'ok': False, 'error': 'invalid_amount'}\n"
+                "    return {'ok': amount >= minimum, 'amount': amount}\n\n" +
                 f"print(validate_request({{'amount': {amount}}}, {minimum}))")
         return _python_task(category, locale, f"Design a request validator for amount={amount} with minimum={minimum}; reject missing, non-integer, boolean and negative values.", code,
                             "Validate input types and range before applying business rules.", repr(expected))
     if category == "plugin-architecture":
         plugin = r.choice(["exporter", "validator", "formatter", "notifier"])
-        code = ("from typing import Protocol\\n\\nclass Plugin(Protocol):\\n    def run(self, value: str) -> str: ...\\n\\ndef execute(plugin: Plugin, value: str) -> str:\\n"
-                "    return plugin.run(value)\\n\\nclass UppercasePlugin:\\n    def run(self, value: str) -> str:\\n        return value.upper()\\n\\n"
+        code = ("from typing import Protocol\n\nclass Plugin(Protocol):\n    def run(self, value: str) -> str: ...\n\ndef execute(plugin: Plugin, value: str) -> str:\n"
+                "    return plugin.run(value)\n\nclass UppercasePlugin:\n    def run(self, value: str) -> str:\n        return value.upper()\n\n"
                 "print(execute(UppercasePlugin(), 'vip'))")
         return _python_task(category, locale, f"Create an extensible plugin interface for a {plugin} component using a Protocol and a small implementation.", code,
                             "The host depends on a protocol rather than a concrete plugin, allowing implementations to be swapped.", "VIP")
