@@ -6,7 +6,7 @@ from pathlib import Path
 SOURCE = "MY OWN VIP AI CODE STUDIO original authored coding curriculum"
 LICENSE = "CC0-1.0"
 VERSION = "1.0.1"
-CATEGORIES = ("python-functions", "debugging", "algorithms", "data-structures", "unit-testing", "code-review", "software-design", "sql-data-modeling")
+CATEGORIES = ("python-functions", "debugging", "algorithms", "data-structures", "unit-testing", "code-review", "software-design", "sql-data-modeling", "state-machines", "file-processing", "api-design", "plugin-architecture")
 LOCALE_WRAPPERS = {"en": "Task: {task}", "roman-ur": "Kaam: {task}", "ur": "کام: {task}"}
 SECRET_RE = re.compile(r"-----BEGIN .*PRIVATE KEY-----|\bgh[pousr]_[A-Za-z0-9]{20,}\b|\bAKIA[0-9A-Z]{16}\b")
 
@@ -59,6 +59,41 @@ def _build(category, r, locale):
         threshold = r.randint(10, 5000); subtotal = r.randint(threshold, threshold + 10000)
         code = ("def eligible_for_free_shipping(subtotal: float, threshold: float) -> bool:\n    if subtotal < 0 or threshold < 0:\n        raise ValueError('amounts must be non-negative')\n    return subtotal >= threshold\n\n" + f"print(eligible_for_free_shipping({subtotal}, {threshold}))")
         return _python_task(category, locale, f"Design a pure shipping eligibility function. Reject negative amounts; threshold={threshold}, subtotal={subtotal}.", code, "The function validates inputs, has no I/O or global state, and returns a boolean.", "True")
+    if category == "state-machines":
+        initial = r.randint(1, 5); event = r.choice(["approve", "reject", "cancel"])
+        transitions = {"draft": {"approve": "published", "reject": "draft", "cancel": "cancelled"},
+                       "published": {"approve": "published", "reject": "published", "cancel": "cancelled"},
+                       "cancelled": {"approve": "cancelled", "reject": "cancelled", "cancel": "cancelled"}}
+        target = transitions["draft"][event]
+        code = ("TRANSITIONS = " + repr(transitions) + "\\n\\ndef transition(state: str, event: str) -> str:\\n    return TRANSITIONS.get(state, {}).get(event, state)\\n\\n" +
+                f"print(transition('draft', {event!r}))")
+        return _python_task(category, locale, f"Implement a safe state transition table for a workflow; apply event {event!r} to state 'draft'.", code,
+                            "A transition table makes allowed state changes explicit; unknown events preserve the current state.", target)
+    if category == "file-processing":
+        values = [r.randint(-100, 100) for _ in range(8)]
+        expected = sorted(set(values))
+        code = ("def normalize_values(values: list[int]) -> list[int]:\\n    return sorted(set(values))\\n\\n" +
+                f"print(normalize_values({values!r}))")
+        return _python_task(category, locale, f"Write a deterministic data-cleaning function that removes duplicates and sorts {values}.", code,
+                            "A set removes duplicates and sorted returns a stable ascending list.", repr(expected))
+    if category == "api-design":
+        minimum = r.randint(1, 100); amount = r.randint(0, 200)
+        expected = {"ok": amount >= minimum, "amount": amount}
+        code = ("def validate_request(payload: dict[str, int], minimum: int) -> dict[str, object]:\\n"
+                "    amount = payload.get('amount')\\n"
+                "    if not isinstance(amount, int) or isinstance(amount, bool) or amount < 0:\\n"
+                "        return {'ok': False, 'error': 'invalid_amount'}\\n"
+                "    return {'ok': amount >= minimum, 'amount': amount}\\n\\n" +
+                f"print(validate_request({{'amount': {amount}}}, {minimum}))")
+        return _python_task(category, locale, f"Design a request validator for amount={amount} with minimum={minimum}; reject missing, non-integer, boolean and negative values.", code,
+                            "Validate input types and range before applying business rules.", repr(expected))
+    if category == "plugin-architecture":
+        plugin = r.choice(["exporter", "validator", "formatter", "notifier"])
+        code = ("from typing import Protocol\\n\\nclass Plugin(Protocol):\\n    def run(self, value: str) -> str: ...\\n\\ndef execute(plugin: Plugin, value: str) -> str:\\n"
+                "    return plugin.run(value)\\n\\nclass UppercasePlugin:\\n    def run(self, value: str) -> str:\\n        return value.upper()\\n\\n"
+                "print(execute(UppercasePlugin(), 'vip'))")
+        return _python_task(category, locale, f"Create an extensible plugin interface for a {plugin} component using a Protocol and a small implementation.", code,
+                            "The host depends on a protocol rather than a concrete plugin, allowing implementations to be swapped.", "VIP")
     raise ValueError(f"Unsupported category: {category}")
 
 def _build_sql(r, locale):
