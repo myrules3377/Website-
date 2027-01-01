@@ -1,5 +1,5 @@
 {
-  "profile_version": "1.0.0",
+  "profile_version": "1.1.0",
   "policy": "Project-authored synthetic examples only; no external websites, datasets, or cloud AI generation.",
   "minimum_distinct_prompt_archetypes_per_skill": 5,
   "minimum_distinct_solution_structures_per_skill": 3,
@@ -143,6 +143,27 @@
       "access control",
       "logging and incident response",
       "defensive threat modeling"
+    ],
+    "mutation-testing": [
+      "boundary mutants",
+      "condition and operator mutants",
+      "collection and state mutants",
+      "mutation score interpretation",
+      "equivalent mutant handling"
+    ],
+    "fault-injection": [
+      "transient dependency failures",
+      "fallback behavior",
+      "invalid and malformed inputs",
+      "timeout simulation",
+      "transaction rollback and invariants"
+    ],
+    "self-verification": [
+      "independent recomputation",
+      "schema and type invariants",
+      "cross-implementation checks",
+      "consistency and completeness checks",
+      "evidence-aware status reporting"
     ]
   },
   "required_record_fields": [
