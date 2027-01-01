@@ -48,7 +48,7 @@ def test_review_timestamp_must_include_timezone():
 def test_importer_redacts_email_url_phone_and_social_handles(tmp_path):
     source = tmp_path / "uci-458-contact-data.csv"
     source.write_text(
-        '"Contact person@example.com, visit https://example.com, @sample_user or call 03001234567",positive\\n',
+        '"Contact person@example.com, visit https://example.com, @sample_user or call 03001234567",positive\n',
         encoding="utf-8",
     )
     output = tmp_path / "sanitized.jsonl"
@@ -68,8 +68,8 @@ def test_importer_redacts_email_url_phone_and_social_handles(tmp_path):
 def test_importer_rejects_unicode_replacement_character_rows(tmp_path):
     source = tmp_path / "uci-458-corrupt.csv"
     source.write_text(
-        '"Broken \\ufffd text",positive\\n'
-        '"Clean review",negative\\n',
+        '"Broken \ufffd text",positive\n'
+        '"Clean review",negative\n',
         encoding="utf-8",
     )
     output = tmp_path / "clean.jsonl"
@@ -77,4 +77,4 @@ def test_importer_rejects_unicode_replacement_character_rows(tmp_path):
     rows = [json.loads(line) for line in output.read_text(encoding="utf-8").splitlines()]
     assert report["accepted"] == 1
     assert report["privacy_rejected_unicode_rows"] == 1
-    assert all("\\ufffd" not in row["text"] for row in rows)
+    assert all("\ufffd" not in row["text"] for row in rows)
