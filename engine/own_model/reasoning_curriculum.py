@@ -31,7 +31,7 @@ def _make(category: str, locale: str, question: str, explanation: str, answer: s
     )
     # Train on the exact same instruction/question prefix used by the benchmark,
     # so the model learns to continue with a concise reasoning summary and answer.
-    training_text = f"{prompt} {explanation}\nFinal answer: {answer}"
+    training_text = f"Category: {category}\n{prompt} {explanation}\nFinal answer: {answer}"
     return {
         "prompt": prompt,
         "text": training_text,
