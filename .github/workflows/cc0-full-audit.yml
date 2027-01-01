@@ -164,6 +164,7 @@ jobs:
               checkpoint_every=25,
               request_delay_seconds=0.2,
               timeout_seconds=20,
+              max_total_rate_limit_wait_seconds=10800,
           )
           licence_counts = Counter(item["status"] for item in licence_rows)
           report = {
