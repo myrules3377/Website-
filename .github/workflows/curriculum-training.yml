@@ -15,7 +15,7 @@ on:
       - "engine/own_model/coding_expansion_500_seed_bank.py"
       - "engine/own_model/per_skill_200_expansion_seed_bank.py"
       - "engine/own_model/per_skill_5_logical_seed_bank.py"
-      - "engine/own_model/self_verification_500_seed_bank.py"
+      - "engine/own_model/self_verification_500_seed_bank.py"\n      - "engine/own_model/python_functions_minimum_seed_bank.py"
       - "engine/own_model/reasoning_expansion_seed_bank.py"
       - "engine/tests/test_curated_coding_seed_bank.py"
       - "engine/tests/test_advanced_verification_seed_bank.py"
@@ -24,7 +24,7 @@ on:
       - "engine/tests/test_coding_expansion_500_seed_bank.py"
       - "engine/tests/test_per_skill_200_expansion_seed_bank.py"
       - "engine/tests/test_per_skill_5_logical_seed_bank.py"
-      - "engine/tests/test_self_verification_500_seed_bank.py"
+      - "engine/tests/test_self_verification_500_seed_bank.py"\n      - "engine/tests/test_python_functions_minimum_seed_bank.py"
       - "engine/tests/test_reasoning_expansion_seed_bank.py"
       - "engine/own_model/curriculum/ethical_cybersecurity.jsonl"
       - "engine/own_model/prepare_dataset.py"
@@ -85,7 +85,7 @@ jobs:
       - name: Generate five new logical examples for every skill (120 total)
         run: |
           PYTHONPATH=engine python -m own_model.per_skill_5_logical_seed_bank --output artifacts/phase6/per-skill-5-logical-seeds.jsonl
-      - name: Generate 500 self-verification examples (50 scenarios x 10 methods)
+      - name: Generate five focused Python Functions examples\n        run: |\n          PYTHONPATH=engine python -m own_model.python_functions_minimum_seed_bank --output artifacts/phase6/python-functions-minimum.jsonl\n      - name: Generate 500 self-verification examples (50 scenarios x 10 methods)
         run: |
           PYTHONPATH=engine python -m own_model.self_verification_500_seed_bank --output artifacts/phase6/self-verification-500.jsonl
       - name: Generate priority coding and reasoning examples
@@ -121,7 +121,7 @@ jobs:
           from pathlib import Path
           path = Path("artifacts/phase6/original-only.jsonl")
           rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
-          expected = 16212
+          expected = 16217
           assert len(rows) == expected, f"Expected {expected} records; found {len(rows)}"
           assert all(isinstance(row.get("text"), str) and row["text"].strip() for row in rows)
           assert all(row.get("license") == "CC0-1.0" for row in rows), "Non-CC0 or unclear licence found"
@@ -156,7 +156,7 @@ jobs:
           report = json.loads(Path("artifacts/phase6/prepared/dataset-report.json").read_text())
           assert report["rejected"] == 0, report
           assert report["duplicates"] == 0, report
-          assert report["accepted"] == 16212, report
+          assert report["accepted"] == 16217, report
           assert set(report["license_counts"]) == {"CC0-1.0"}
           assert all(report["split_counts"].get(k, 0) > 0 for k in ("train", "validation", "test"))
           print("PHASE6_ORIGINAL_CORPUS_VALIDATION_PASS")
@@ -180,7 +180,7 @@ jobs:
       - name: Install test runner
         run: python -m pip install --disable-pip-version-check pytest
       - name: Run complete own-model data tests
-        run: PYTHONPATH=engine python -m pytest -q engine/tests/test_prepare_dataset.py engine/tests/test_original_coding_data.py engine/tests/test_curated_coding_seed_bank.py engine/tests/test_advanced_verification_seed_bank.py engine/tests/test_priority_skill_expansion_seed_bank.py engine/tests/test_large_code_generation_seed_bank.py engine/tests/test_coding_expansion_500_seed_bank.py engine/tests/test_per_skill_200_expansion_seed_bank.py engine/tests/test_per_skill_5_logical_seed_bank.py engine/tests/test_self_verification_500_seed_bank.py engine/tests/test_reasoning_expansion_seed_bank.py engine/tests/test_skill_quota_audit.py engine/tests/test_skill_quality_audit.py engine/tests/test_reasoning_curriculum.py
+        run: PYTHONPATH=engine python -m pytest -q engine/tests/test_prepare_dataset.py engine/tests/test_original_coding_data.py engine/tests/test_curated_coding_seed_bank.py engine/tests/test_advanced_verification_seed_bank.py engine/tests/test_priority_skill_expansion_seed_bank.py engine/tests/test_large_code_generation_seed_bank.py engine/tests/test_coding_expansion_500_seed_bank.py engine/tests/test_per_skill_200_expansion_seed_bank.py engine/tests/test_per_skill_5_logical_seed_bank.py engine/tests/test_self_verification_500_seed_bank.py engine/tests/test_python_functions_minimum_seed_bank.py engine/tests/test_reasoning_expansion_seed_bank.py engine/tests/test_skill_quota_audit.py engine/tests/test_skill_quality_audit.py engine/tests/test_reasoning_curriculum.py
       - name: Write SHA-256 manifest
         run: |
           find artifacts/phase6 -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > artifacts/phase6/SHA256SUMS
