@@ -1,16 +1,57 @@
 name: Phase 6 Original-Only Dataset Build
 # Workflow includes project-authored coding curriculum; training remains disabled.
+# Python Functions expansion: exactly 10,000 new candidate examples.
 
 on:
   workflow_dispatch:
   push:
-    branches: [phase6/original-only-data-pipeline]
+    branches: [phase6/original-only-data-pipeline, phase6/per-skill-25k-quota-audit]
     paths:
       - "engine/own_model/reasoning_curriculum.py"
       - "engine/own_model/original_coding_data.py"
+      - "engine/own_model/curated_coding_seed_bank.py"
+      - "engine/own_model/advanced_verification_seed_bank.py"
+      - "engine/own_model/priority_skill_expansion_seed_bank.py"
+      - "engine/own_model/large_code_generation_seed_bank.py"
+      - "engine/own_model/coding_expansion_500_seed_bank.py"
+      - "engine/own_model/per_skill_200_expansion_seed_bank.py"
+      - "engine/own_model/per_skill_5_logical_seed_bank.py"
+      - "engine/own_model/self_verification_500_seed_bank.py"
+      - "engine/own_model/python_functions_minimum_seed_bank.py"
+      - "engine/own_model/python_functions_expansion_200_seed_bank.py"
+      - "engine/own_model/python_functions_expansion_1000_seed_bank.py"
+      - "engine/own_model/python_functions_expansion_1500_seed_bank.py"
+      - "engine/own_model/python_functions_expansion_2200_seed_bank.py"
+      - "engine/own_model/python_functions_expansion_3000_seed_bank.py"
+      - "engine/own_model/python_functions_expansion_10000_seed_bank.py"
+      - "engine/own_model/python_functions_quality_6537_seed_bank.py"
+      - "engine/tests/test_python_functions_quality_6537_seed_bank.py"
+      - "engine/own_model/reasoning_expansion_seed_bank.py"
+      - "engine/tests/test_curated_coding_seed_bank.py"
+      - "engine/tests/test_advanced_verification_seed_bank.py"
+      - "engine/tests/test_priority_skill_expansion_seed_bank.py"
+      - "engine/tests/test_large_code_generation_seed_bank.py"
+      - "engine/tests/test_coding_expansion_500_seed_bank.py"
+      - "engine/tests/test_per_skill_200_expansion_seed_bank.py"
+      - "engine/tests/test_per_skill_5_logical_seed_bank.py"
+      - "engine/tests/test_self_verification_500_seed_bank.py"
+      - "engine/tests/test_python_functions_minimum_seed_bank.py"
+      - "engine/tests/test_python_functions_expansion_200_seed_bank.py"
+      - "engine/tests/test_python_functions_expansion_1000_seed_bank.py"
+      - "engine/tests/test_python_functions_expansion_1500_seed_bank.py"
+      - "engine/tests/test_python_functions_expansion_2200_seed_bank.py"
+      - "engine/tests/test_python_functions_expansion_3000_seed_bank.py"
+      - "engine/tests/test_python_functions_expansion_10000_seed_bank.py"
+      - "engine/tests/test_reasoning_expansion_seed_bank.py"
       - "engine/own_model/curriculum/ethical_cybersecurity.jsonl"
       - "engine/own_model/prepare_dataset.py"
+      - "engine/own_model/skill_quota_audit.py"
+      - "engine/own_model/skill_quota_policy.json"
+      - "engine/own_model/skill_quality_audit.py"
+      - "engine/own_model/skill_quality_profiles.json"
+      - "engine/tests/test_skill_quality_audit.py"
       - "engine/tests/test_original_coding_data.py"
+      - "engine/tests/test_skill_quota_audit.py"
       - ".github/workflows/curriculum-training.yml"
 
 permissions:
@@ -42,44 +83,135 @@ jobs:
             --output-dir artifacts/phase6/coding \
             --per-category 250 \
             --seed 20270101
-      - name: Combine only project-authored CC0 candidate sources
+      - name: Generate hand-authored diverse coding seed bank
         run: |
-          mkdir -p artifacts/phase6
-          cat artifacts/phase6/reasoning/train.jsonl \
-              artifacts/phase6/reasoning/validation.jsonl \
-              artifacts/phase6/reasoning/test.jsonl \
-              artifacts/phase6/coding/train.jsonl \
-              artifacts/phase6/coding/validation.jsonl \
-              artifacts/phase6/coding/test.jsonl \
-              engine/own_model/curriculum/ethical_cybersecurity.jsonl \
-              > artifacts/phase6/original-only.jsonl
+          PYTHONPATH=engine python -m own_model.curated_coding_seed_bank \
+            --output artifacts/phase6/curated-coding-seeds.jsonl
+      - name: Generate hand-authored multilingual reasoning expansion
+        run: |
+          PYTHONPATH=engine python -m own_model.reasoning_expansion_seed_bank --output artifacts/phase6/reasoning-expansion-seeds.jsonl
+      - name: Generate large-code-generation skill examples
+        run: |
+          PYTHONPATH=engine python -m own_model.large_code_generation_seed_bank --output artifacts/phase6/large-code-generation-seeds.jsonl
+      - name: Generate 500 coding examples across 50 archetypes
+        run: |
+          PYTHONPATH=engine python -m own_model.coding_expansion_500_seed_bank --output artifacts/phase6/coding-expansion-500.jsonl
+      - name: Generate 200 new examples for every policy skill (4,800 total)
+        run: |
+          PYTHONPATH=engine python -m own_model.per_skill_200_expansion_seed_bank --output artifacts/phase6/per-skill-200-expansion.jsonl
+      - name: Generate five new logical examples for every skill (120 total)
+        run: |
+          PYTHONPATH=engine python -m own_model.per_skill_5_logical_seed_bank --output artifacts/phase6/per-skill-5-logical-seeds.jsonl
+      - name: Generate five focused Python Functions examples
+        run: |
+          PYTHONPATH=engine python -m own_model.python_functions_minimum_seed_bank --output artifacts/phase6/python-functions-minimum.jsonl
+      - name: Generate 255 diverse Python Functions examples across 51 contracts
+        run: |
+          PYTHONPATH=engine python -m own_model.python_functions_expansion_200_seed_bank --output artifacts/phase6/python-functions-expansion-255.jsonl
+      - name: Generate 1,000 new Python Functions examples (50 contracts x 20 modes)
+        run: |
+          PYTHONPATH=engine python -m own_model.python_functions_expansion_1000_seed_bank --output artifacts/phase6/python-functions-expansion-1000.jsonl
+      - name: Generate 1,500 additional Python Functions examples (75 contracts x 20 modes)
+        run: |
+          PYTHONPATH=engine python -m own_model.python_functions_expansion_1500_seed_bank --output artifacts/phase6/python-functions-expansion-1500.jsonl
+      - name: Generate 2,200 additional Python Functions examples (110 contracts x 20 modes)
+        run: |
+          PYTHONPATH=engine python -m own_model.python_functions_expansion_2200_seed_bank --output artifacts/phase6/python-functions-expansion-2200.jsonl
+      - name: Generate 3,000 additional Python Functions examples (150 contracts x 20 modes)
+        run: |
+          PYTHONPATH=engine python -m own_model.python_functions_expansion_3000_seed_bank --output artifacts/phase6/python-functions-expansion-3000.jsonl
+      - name: Generate 10,000 new Python Functions examples (250 contracts x 40 modes)
+        run: |
+          PYTHONPATH=engine python -m own_model.python_functions_expansion_10000_seed_bank --output artifacts/phase6/python-functions-expansion-10000.jsonl
+      - name: Generate 500 self-verification examples (50 scenarios x 10 methods)
+        run: |
+          PYTHONPATH=engine python -m own_model.self_verification_500_seed_bank --output artifacts/phase6/self-verification-500.jsonl
+      - name: Generate priority coding and reasoning examples
+        run: |
+          PYTHONPATH=engine python -m own_model.priority_skill_expansion_seed_bank --output artifacts/phase6/priority-expansion-seeds.jsonl
+      - name: Generate 6,537 high-quality Python Functions examples
+        run: |
+          PYTHONPATH=engine python -m own_model.python_functions_quality_6537_seed_bank \
+            --output artifacts/phase6/python-functions-quality-6537.jsonl
+      - name: Generate advanced verification skill examples
+        run: |
+          PYTHONPATH=engine python -m own_model.advanced_verification_seed_bank \
+            --output artifacts/phase6/advanced-verification-seeds.jsonl
+      - name: Combine only project-authored CC0 candidate sources
+        shell: bash
+        run: |
+          set -euo pipefail
           python - <<'PY'
           import json
           from collections import Counter
           from pathlib import Path
-          path = Path("artifacts/phase6/original-only.jsonl")
-          rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
-          expected = 10025
-          assert len(rows) == expected, f"Expected {expected} records; found {len(rows)}"
-          assert all(isinstance(row.get("text"), str) and row["text"].strip() for row in rows)
-          assert all(row.get("license") == "CC0-1.0" for row in rows), "Non-CC0 or unclear licence found"
-          assert all(row.get("source") for row in rows), "Missing provenance source"
-          counts = Counter(row.get("category", "uncategorized") for row in rows)
+
+          root = Path("artifacts/phase6")
+          output = root / "original-only.jsonl"
+          # Collect generated JSONL files from this run automatically. This avoids
+          # fragile shell line continuations and stale/missing manually-listed paths.
+          sources = sorted(
+              p for p in root.rglob("*.jsonl")
+              if p != output and p.is_file() and not p.name.endswith("-benchmark.jsonl")
+          )
+          curriculum = Path("engine/own_model/curriculum/ethical_cybersecurity.jsonl")
+          if curriculum.is_file():
+              sources.append(curriculum)
+          if not sources:
+              raise SystemExit("No generated JSONL sources were found.")
+
+          rows = []
+          source_report = {}
+          for source in sources:
+              count = 0
+              with source.open("r", encoding="utf-8") as handle:
+                  for line_number, line in enumerate(handle, 1):
+                      if not line.strip():
+                          continue
+                      try:
+                          row = json.loads(line)
+                      except json.JSONDecodeError as exc:
+                          raise SystemExit(f"Invalid JSONL at {source}:{line_number}: {exc}") from exc
+                      if not isinstance(row, dict):
+                          raise SystemExit(f"Expected JSON object at {source}:{line_number}")
+                      if row.get("license") != "CC0-1.0":
+                          raise SystemExit(f"Non-CC0 or unclear licence at {source}:{line_number}")
+                      if not row.get("source"):
+                          raise SystemExit(f"Missing provenance source at {source}:{line_number}")
+                      if not isinstance(row.get("text"), str) or not row["text"].strip():
+                          raise SystemExit(f"Missing text at {source}:{line_number}")
+                      rows.append(row)
+                      count += 1
+              source_report[str(source)] = count
+
+          if not rows:
+              raise SystemExit("All generated JSONL sources were empty.")
+          output.write_text(
+              "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows),
+              encoding="utf-8",
+          )
+          reread = [json.loads(line) for line in output.read_text(encoding="utf-8").splitlines() if line.strip()]
+          if len(reread) != len(rows):
+              raise SystemExit(f"Combined count mismatch: wrote {len(rows)}, read {len(reread)}")
+
+          counts = Counter(row.get("category", "uncategorized") for row in reread)
           report = {
               "phase": "phase_6",
-              "dataset_version": "0.2.0-phase6-original-only",
+              "dataset_version": "0.2.1-phase6-original-only",
               "source_policy": "project-authored-only; CC0-1.0 declaration required; no external dataset imports",
-              "total_records": len(rows),
+              "source_files": source_report,
+              "total_records": len(reread),
               "category_counts": dict(sorted(counts.items())),
-              "license_counts": dict(Counter(row["license"] for row in rows)),
+              "license_counts": dict(Counter(row["license"] for row in reread)),
               "training_started": False,
               "model_learning_claim": False,
-              "note": "Generated candidate data only. Schema and syntax checks do not prove semantic correctness or model capability."
+              "note": "Generated candidate data only. Metadata declarations do not independently prove ownership, semantic quality, or model capability.",
           }
-          Path("artifacts/phase6/generation-report.json").write_text(
-              json.dumps(report, ensure_ascii=False, indent=2) + chr(10), encoding="utf-8"
+          (root / "generation-report.json").write_text(
+              json.dumps(report, ensure_ascii=False, indent=2) + "\n",
+              encoding="utf-8",
           )
-          json.loads(Path("artifacts/phase6/generation-report.json").read_text(encoding="utf-8"))
+          print("CORPUS_COMBINE_PASS:", len(reread))
           print(json.dumps(report, ensure_ascii=False, indent=2))
           PY
       - name: Validate, deduplicate and split corpus
@@ -94,7 +226,12 @@ jobs:
           report = json.loads(Path("artifacts/phase6/prepared/dataset-report.json").read_text())
           assert report["rejected"] == 0, report
           assert report["duplicates"] == 0, report
-          assert report["accepted"] == 10025, report
+          generation = json.loads(Path("artifacts/phase6/generation-report.json").read_text())
+          assert report["accepted"] == generation["total_records"], {
+              "accepted": report["accepted"],
+              "generated": generation["total_records"],
+              "dataset_report": report,
+          }
           assert set(report["license_counts"]) == {"CC0-1.0"}
           assert all(report["split_counts"].get(k, 0) > 0 for k in ("train", "validation", "test"))
           print("PHASE6_ORIGINAL_CORPUS_VALIDATION_PASS")
@@ -103,10 +240,22 @@ jobs:
           print("Category counts:", report["category_counts"])
           print("Language counts:", report["language_counts"])
           PY
+      - name: Audit every skill against the 25k minimum and 30k target
+        run: |
+          PYTHONPATH=engine python -m own_model.skill_quota_audit \
+            --input artifacts/phase6/original-only.jsonl \
+            --policy engine/own_model/skill_quota_policy.json \
+            --report artifacts/phase6/skill-quota-report.json
+      - name: Audit prompt and solution diversity for every skill
+        run: |
+          PYTHONPATH=engine python -m own_model.skill_quality_audit \
+            --input artifacts/phase6/original-only.jsonl \
+            --profiles engine/own_model/skill_quality_profiles.json \
+            --report artifacts/phase6/skill-quality-report.json
       - name: Install test runner
         run: python -m pip install --disable-pip-version-check pytest
       - name: Run complete own-model data tests
-        run: PYTHONPATH=engine python -m pytest -q engine/tests/test_prepare_dataset.py engine/tests/test_original_coding_data.py
+        run: PYTHONPATH=engine python -m pytest -q engine/tests/test_prepare_dataset.py engine/tests/test_original_coding_data.py engine/tests/test_curated_coding_seed_bank.py engine/tests/test_advanced_verification_seed_bank.py engine/tests/test_priority_skill_expansion_seed_bank.py engine/tests/test_large_code_generation_seed_bank.py engine/tests/test_coding_expansion_500_seed_bank.py engine/tests/test_per_skill_200_expansion_seed_bank.py engine/tests/test_per_skill_5_logical_seed_bank.py engine/tests/test_self_verification_500_seed_bank.py engine/tests/test_python_functions_minimum_seed_bank.py engine/tests/test_python_functions_expansion_200_seed_bank.py engine/tests/test_python_functions_expansion_1000_seed_bank.py engine/tests/test_reasoning_expansion_seed_bank.py engine/tests/test_skill_quota_audit.py engine/tests/test_skill_quality_audit.py engine/tests/test_python_functions_expansion_2200_seed_bank.py engine/tests/test_python_functions_expansion_3000_seed_bank.py engine/tests/test_python_functions_expansion_10000_seed_bank.py engine/tests/test_python_functions_quality_6537_seed_bank.py engine/tests/test_reasoning_curriculum.py
       - name: Write SHA-256 manifest
         run: |
           find artifacts/phase6 -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > artifacts/phase6/SHA256SUMS
