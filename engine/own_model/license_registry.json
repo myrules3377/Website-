@@ -10,7 +10,26 @@
       "review_status": "pending_human_review",
       "reviewed_by": null,
       "reviewed_at": null,
-      "review_notes": null
+      "review_notes": "PRELIMINARY EVIDENCE NOTES (not final privacy approval or reviewer attestation): Official UCI page identifies CC BY 4.0, creator Zareen Sharf, DOI 10.24432/C58325. Attribution: Sharf, Z. (2017), Roman Urdu Data Set [Dataset], UCI Machine Learning Repository, DOI 10.24432/C58325. Uploaded archive member Roman Urdu DataSet.csv was parsed locally as 20,229 CSV records, 3 columns; SHA256 d9b54d3685b6ef691cb4a2cc0783fc189dcfa0560cca9afec1099b015c798c7c. Aggregate pre-clean scan: 113 empty-text rows, 543 duplicate full rows, 159 Unicode replacement characters, 1 email match, 3 URL matches, 14 phone-like matches, 12 social-handle matches; one source label spelling 'Neative' is normalized by the existing importer. These are pattern flags, not confirmed PII. Existing importer masks phone patterns but does not currently mask email, URL, social handles or replacement-character rows. Original commenter rights and record-level privacy remain unverified. Keep review_status pending_human_review until sanitization, source-byte comparison and authorized human review are complete. Additional independent corroboration: a third-party derived UCI-corpus data card reports 45 UCI-458 rows with U+FFFD encoding replacement characters and phone-number findings in 12 UCI-458 rows plus 4 RUSAD rows. This is secondary evidence, not a substitute for scanning the supplied original file. See https://huggingface.co/datasets/junaid008/pak_roman_urdu_sentiment. The local uploaded-file scan found 45 affected rows and the sanitizer excludes them rather than guessing repairs.",
+      "uploaded_file_audit": {
+        "file_name": "Roman Urdu DataSet.csv",
+        "archive_name": "gpt .zip",
+        "sha256": "d9b54d3685b6ef691cb4a2cc0783fc189dcfa0560cca9afec1099b015c798c7c",
+        "bytes": 1628349,
+        "records": 20229,
+        "format": "CSV",
+        "preclean_flags": {
+          "empty_text_rows": 113,
+          "duplicate_full_rows": 543,
+          "unicode_replacement_characters": 159,
+          "email_matches": 1,
+          "url_matches": 3,
+          "phone_like_matches": 14,
+          "social_handle_matches": 12
+        },
+        "privacy_status": "pending_manual_review",
+        "training_eligible": false
+      }
     },
     "UCI Roman Urdu Sentiment Analysis Dataset (RUSAD, id 854), Mehmood, Essam & Malik (2018), DOI 10.24432/C59046": {
       "license": "CC-BY-4.0",
@@ -20,7 +39,22 @@
       "review_status": "pending_human_review",
       "reviewed_by": null,
       "reviewed_at": null,
-      "review_notes": null
+      "review_notes": "PRELIMINARY EVIDENCE NOTES (not final privacy approval or reviewer attestation): The official UCI dataset page identifies CC BY 4.0, creators Khawar Mehmood, Daryl Essam and Muhammad Kamran Malik, DOI 10.24432/C59046. The UCI dataset citation is for the dataset creators; its separate 'Introductory Paper' metadata names Khawar Mehmood, D. Essam and Kamran Shafi. These are two distinct works/attribution scopes, so the apparent name difference is resolved as dataset creators versus introductory-paper authors, not a reason to substitute one list for the other. Retain both accurately: dataset citation Mehmood, K., Essam, D., & Malik, M. (2018), Roman Urdu Sentiment Analysis Dataset (RUSAD) [Dataset], UCI Machine Learning Repository, DOI 10.24432/C59046; introductory paper Mehmood, K., Essam, D., & Shafi, K. (2018), Sentiment Analysis System for Roman Urdu. Supporting sources: https://archive.ics.uci.edu/dataset/854/roman+urdu+sentiment+analysis+dataset+(rusad), https://uci-ics-mlr-prod.aws.uci.edu/dataset/854/roman%2Burdu%2Bsentiment%2Banalysis%2Bdataset%2B%28rusad%29, and https://www.sciencedirect.com/science/article/pii/S0306457320308633. The UCI page confirms CC BY 4.0. Uploaded file Dataset 11000 Reviews.tsv: 11,000 TSV records, 2 columns; SHA256 da1241192b8a39f68a8482e890120fd2fbc03aab3ae1617ee4ccd168671a4e9e. Local automated scan found 1 empty-label row, 2 duplicate full rows and 4 initial phone-pattern candidates; the hardened importer matches 5 candidate strings with its broader pattern and masks them. These are automated pattern findings, not a claim that every match is a real phone number. Third-party derived data card independently reports phone numbers in 4 RUSAD rows. Record-level privacy review remains pending. Keep review_status pending_human_review until an authorized reviewer records the required sign-off.",
+      "uploaded_file_audit": {
+        "file_name": "Dataset 11000 Reviews.tsv",
+        "archive_name": "roman+urdu+sentiment+analysis+dataset+(rusad).zip",
+        "sha256": "da1241192b8a39f68a8482e890120fd2fbc03aab3ae1617ee4ccd168671a4e9e",
+        "bytes": 1412124,
+        "records": 11000,
+        "format": "TSV",
+        "preclean_flags": {
+          "empty_label_rows": 1,
+          "duplicate_full_rows": 2,
+          "phone_like_matches": 4
+        },
+        "privacy_status": "pending_manual_review",
+        "training_eligible": false
+      }
     },
     "Mostly Basic Python Problems (MBPP), Austin et al. (2021), Google Research": {
       "license": "CC-BY-4.0",
@@ -30,18 +64,18 @@
       "review_status": "pending_human_review",
       "reviewed_by": null,
       "reviewed_at": null,
-      "review_notes": null
+      "review_notes": "PRELIMINARY EVIDENCE NOTES (not a final privacy approval or reviewer attestation): Google Research repository README states that datasets in the repository are CC BY 4.0 International and source files are Apache 2.0; these are separate licence scopes and must not be conflated. MBPP README describes the benchmark and its official split: task IDs 11-510 test, 1-10 few-shot only, 511-600 validation, and 601-974 training. Training importer must preserve the training-only split and keep evaluation IDs out of training. Attribution to retain: Austin et al. (2021), Program Synthesis with Large Language Models, arXiv:2108.07732, plus Google Research MBPP and exact source revision. User-reported concerns: record-level originality audit and contamination review remain incomplete. Exact upstream full 40-character commit and byte-level SHA256 for the actual downloaded MBPP files are pending; current importer references a Hugging Face mirror revision and must be verified against the intended upstream source. Keep review_status pending_human_review."
     }
   },
   "review_attestation": {
-    "reported_decision": "approved",
-    "reported_scope": "all three external dataset sources listed in this registry",
-    "reported_by": "repository owner via ChatGPT conversation",
-    "verification_status": "unverified_attestation",
+    "reported_decision": "repository_owner_reports_review_complete",
+    "reported_scope": "all three external dataset sources listed in this registry: UCI 458, RUSAD 854, and MBPP",
+    "reported_by": "repository owner, self-reported in ChatGPT conversation",
+    "verification_status": "user_attested_not_independently_verifiable",
     "reviewer_identity": null,
     "reviewed_at": null,
-    "review_notes": null,
+    "review_notes": "The repository owner explicitly states that they personally reviewed all three listed dataset sources and their licence/review materials, and understands the review. This records the owner's statement only; it does not invent a reviewer identity, timestamp, signed evidence, or legal certification. Keep each source review_status at pending_human_review until the repository's required authorized reviewer fields and evidence are entered directly and verified.",
     "training_eligibility": "blocked_pending_verifiable_reviewer_record",
-    "note": "The repository owner reports that an adult reviewed all listed licence items and approved them. The reviewer's verifiable identity, actual review timestamp, source-by-source findings, and durable evidence have not been supplied or independently verified. Do not change any source review_status from pending_human_review until those fields are recorded."
+    "note": "A conversational statement is not a substitute for source-by-source durable review evidence or any required authorized reviewer sign-off. Automated technical checks must also pass before eligibility can be evaluated."
   }
 }
