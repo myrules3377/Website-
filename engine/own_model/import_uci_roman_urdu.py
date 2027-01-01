@@ -24,9 +24,9 @@ PHONE_RE = re.compile("|".join([
     r"(?<!\d)(?:00)?(?:92|0)?3\d{9,}(?!\d)",
 ]))
 
-EMAIL_RE = re.compile(r"(?i)\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b")
-URL_RE = re.compile(r"(?i)\\b(?:https?://|www\\.)[^\\s<>]+")
-SOCIAL_HANDLE_RE = re.compile(r"(?<!\\w)@[A-Za-z0-9_]{2,}")
+EMAIL_RE = re.compile(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b")
+URL_RE = re.compile(r"(?i)\b(?:https?://|www\.)[^\s<>]+")
+SOCIAL_HANDLE_RE = re.compile(r"(?<!\w)@[A-Za-z0-9_]{2,}")
 
 
 def _sanitize_review(review: str) -> tuple[str, dict[str, int]]:
@@ -149,7 +149,7 @@ def import_dataset(input_path: Path, output_path: Path, *, dataset: str,
             malformed += 1
             continue
         # Corrupted replacement characters are excluded rather than guessed/repaired.
-        if "\\ufffd" in review:
+        if "\ufffd" in review:
             privacy_rejected_unicode += 1
             continue
         review, redactions = _sanitize_review(review)
