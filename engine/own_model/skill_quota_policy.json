@@ -1,0 +1,98 @@
+{
+  "policy_version": "1.0.0",
+  "source_policy": "project-authored-synthetic-only; no websites, external datasets, cloud AI, or third-party model calls",
+  "minimum_records_per_skill": 25000,
+  "target_records_per_skill": 30000,
+  "training_enabled": false,
+  "skills": [
+    {
+      "id": "python-functions",
+      "group": "coding"
+    },
+    {
+      "id": "debugging",
+      "group": "coding"
+    },
+    {
+      "id": "algorithms",
+      "group": "coding"
+    },
+    {
+      "id": "data-structures",
+      "group": "coding"
+    },
+    {
+      "id": "unit-testing",
+      "group": "coding"
+    },
+    {
+      "id": "code-review",
+      "group": "coding"
+    },
+    {
+      "id": "software-design",
+      "group": "coding"
+    },
+    {
+      "id": "sql-data-modeling",
+      "group": "coding"
+    },
+    {
+      "id": "state-machines",
+      "group": "coding"
+    },
+    {
+      "id": "file-processing",
+      "group": "coding"
+    },
+    {
+      "id": "api-design",
+      "group": "coding"
+    },
+    {
+      "id": "plugin-architecture",
+      "group": "coding"
+    },
+    {
+      "id": "multi-step-arithmetic-en",
+      "group": "reasoning"
+    },
+    {
+      "id": "multi-step-arithmetic-roman-urdu",
+      "group": "reasoning"
+    },
+    {
+      "id": "multi-step-arithmetic-urdu",
+      "group": "reasoning"
+    },
+    {
+      "id": "transitive-deduction",
+      "group": "reasoning"
+    },
+    {
+      "id": "ordering-constraints",
+      "group": "reasoning"
+    },
+    {
+      "id": "python-code-tracing",
+      "group": "reasoning"
+    },
+    {
+      "id": "conditional-logic",
+      "group": "reasoning"
+    },
+    {
+      "id": "ethical-cybersecurity-defensive",
+      "group": "defensive-cybersecurity"
+    }
+  ],
+  "quality_gates": [
+    "unique normalized prompt and solution pairs",
+    "category-specific semantic validation or independently reviewed answer keys",
+    "held-out train, validation, and test splits with no leakage",
+    "secret and sensitive-data scan",
+    "English, Urdu-script, and Roman Urdu quality review where applicable",
+    "record-level provenance and CC0-1.0 project-authorship declaration",
+    "no training until all skill quotas and quality gates pass"
+  ]
+}
