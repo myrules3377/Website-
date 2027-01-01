@@ -10,7 +10,7 @@
       "review_status": "pending_human_review",
       "reviewed_by": null,
       "reviewed_at": null,
-      "review_notes": null
+      "review_notes": "PRELIMINARY EVIDENCE NOTES (not a final privacy approval or reviewer attestation): The official UCI dataset page identifies the licence as Creative Commons Attribution 4.0 International (CC BY 4.0), gives creator Zareen Sharf, and cites DOI 10.24432/C58325. Attribution to retain: Sharf, Z. (2017). Roman Urdu Data Set [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C58325. CC BY 4.0 permits sharing/adaptation with appropriate credit. User-reported review flags unfiltered social-media/comment text, URLs/@mentions and potentially offensive language; rights of original commenters and record-level PII scrubbing have not been independently verified. Raw downloaded file SHA256 is still pending. Keep review_status pending_human_review; privacy and byte-integrity checks must pass before eligibility."
     },
     "UCI Roman Urdu Sentiment Analysis Dataset (RUSAD, id 854), Mehmood, Essam & Malik (2018), DOI 10.24432/C59046": {
       "license": "CC-BY-4.0",
@@ -20,7 +20,7 @@
       "review_status": "pending_human_review",
       "reviewed_by": null,
       "reviewed_at": null,
-      "review_notes": null
+      "review_notes": "PRELIMINARY EVIDENCE NOTES (not a final privacy approval or reviewer attestation): The official UCI dataset page identifies the licence as Creative Commons Attribution 4.0 International (CC BY 4.0), gives creators Khawar Mehmood, Daryl Essam and Muhammad Kamran Malik, and cites DOI 10.24432/C59046. Attribution to retain: Mehmood, K., Essam, D., & Malik, M. (2018). Roman Urdu Sentiment Analysis Dataset (RUSAD) [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C59046. The UCI page's introductory-paper author line names Kamran Shafi, creating a citation/metadata discrepancy that needs source-level resolution; do not silently choose one. User-reported review flags unfiltered social-media text and possible privacy concerns; record-level PII review is incomplete. Raw downloaded file SHA256 is pending. Keep review_status pending_human_review until discrepancy, privacy and integrity checks are resolved."
     },
     "Mostly Basic Python Problems (MBPP), Austin et al. (2021), Google Research": {
       "license": "CC-BY-4.0",
@@ -30,7 +30,7 @@
       "review_status": "pending_human_review",
       "reviewed_by": null,
       "reviewed_at": null,
-      "review_notes": null
+      "review_notes": "PRELIMINARY EVIDENCE NOTES (not a final privacy approval or reviewer attestation): Google Research repository README states that datasets in the repository are CC BY 4.0 International and source files are Apache 2.0; these are separate licence scopes and must not be conflated. MBPP README describes the benchmark and its official split: task IDs 11-510 test, 1-10 few-shot only, 511-600 validation, and 601-974 training. Training importer must preserve the training-only split and keep evaluation IDs out of training. Attribution to retain: Austin et al. (2021), Program Synthesis with Large Language Models, arXiv:2108.07732, plus Google Research MBPP and exact source revision. User-reported concerns: record-level originality audit and contamination review remain incomplete. Exact upstream full 40-character commit and byte-level SHA256 for the actual downloaded MBPP files are pending; current importer references a Hugging Face mirror revision and must be verified against the intended upstream source. Keep review_status pending_human_review."
     }
   },
   "review_attestation": {
