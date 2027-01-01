@@ -17,7 +17,8 @@ on:
       - "engine/own_model/per_skill_5_logical_seed_bank.py"
       - "engine/own_model/self_verification_500_seed_bank.py"
       - "engine/own_model/python_functions_minimum_seed_bank.py"
-      - "engine/own_model/python_functions_expansion_200_seed_bank.py"\n      - "engine/own_model/python_functions_expansion_1000_seed_bank.py"
+      - "engine/own_model/python_functions_expansion_200_seed_bank.py"
+      - "engine/own_model/python_functions_expansion_1000_seed_bank.py"
       - "engine/own_model/reasoning_expansion_seed_bank.py"
       - "engine/tests/test_curated_coding_seed_bank.py"
       - "engine/tests/test_advanced_verification_seed_bank.py"
@@ -28,7 +29,8 @@ on:
       - "engine/tests/test_per_skill_5_logical_seed_bank.py"
       - "engine/tests/test_self_verification_500_seed_bank.py"
       - "engine/tests/test_python_functions_minimum_seed_bank.py"
-      - "engine/tests/test_python_functions_expansion_200_seed_bank.py"\n      - "engine/tests/test_python_functions_expansion_1000_seed_bank.py"
+      - "engine/tests/test_python_functions_expansion_200_seed_bank.py"
+      - "engine/tests/test_python_functions_expansion_1000_seed_bank.py"
       - "engine/tests/test_reasoning_expansion_seed_bank.py"
       - "engine/own_model/curriculum/ethical_cybersecurity.jsonl"
       - "engine/own_model/prepare_dataset.py"
@@ -95,7 +97,10 @@ jobs:
       - name: Generate 255 diverse Python Functions examples across 51 contracts
         run: |
           PYTHONPATH=engine python -m own_model.python_functions_expansion_200_seed_bank --output artifacts/phase6/python-functions-expansion-255.jsonl
-      - name: Generate 1,000 new Python Functions examples (50 contracts x 20 modes)\n        run: |\n          PYTHONPATH=engine python -m own_model.python_functions_expansion_1000_seed_bank --output artifacts/phase6/python-functions-expansion-1000.jsonl\n      - name: Generate 500 self-verification examples (50 scenarios x 10 methods)
+      - name: Generate 1,000 new Python Functions examples (50 contracts x 20 modes)
+        run: |
+          PYTHONPATH=engine python -m own_model.python_functions_expansion_1000_seed_bank --output artifacts/phase6/python-functions-expansion-1000.jsonl
+      - name: Generate 500 self-verification examples (50 scenarios x 10 methods)
         run: |
           PYTHONPATH=engine python -m own_model.self_verification_500_seed_bank --output artifacts/phase6/self-verification-500.jsonl
       - name: Generate priority coding and reasoning examples
@@ -142,6 +147,7 @@ jobs:
               "artifacts/phase6/self-verification-500.jsonl",
               "artifacts/phase6/python-functions-minimum.jsonl",
               "artifacts/phase6/python-functions-expansion-255.jsonl",
+              "artifacts/phase6/python-functions-expansion-1000.jsonl",
               "artifacts/phase6/priority-expansion-seeds.jsonl",
               "artifacts/phase6/reasoning-expansion-seeds.jsonl",
               "artifacts/phase6/advanced-verification-seeds.jsonl",
