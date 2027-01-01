@@ -15,7 +15,8 @@ on:
       - "engine/own_model/coding_expansion_500_seed_bank.py"
       - "engine/own_model/per_skill_200_expansion_seed_bank.py"
       - "engine/own_model/per_skill_5_logical_seed_bank.py"
-      - "engine/own_model/self_verification_500_seed_bank.py"\n      - "engine/own_model/python_functions_minimum_seed_bank.py"
+      - "engine/own_model/self_verification_500_seed_bank.py"
+      - "engine/own_model/python_functions_minimum_seed_bank.py"
       - "engine/own_model/reasoning_expansion_seed_bank.py"
       - "engine/tests/test_curated_coding_seed_bank.py"
       - "engine/tests/test_advanced_verification_seed_bank.py"
@@ -24,7 +25,8 @@ on:
       - "engine/tests/test_coding_expansion_500_seed_bank.py"
       - "engine/tests/test_per_skill_200_expansion_seed_bank.py"
       - "engine/tests/test_per_skill_5_logical_seed_bank.py"
-      - "engine/tests/test_self_verification_500_seed_bank.py"\n      - "engine/tests/test_python_functions_minimum_seed_bank.py"
+      - "engine/tests/test_self_verification_500_seed_bank.py"
+      - "engine/tests/test_python_functions_minimum_seed_bank.py"
       - "engine/tests/test_reasoning_expansion_seed_bank.py"
       - "engine/own_model/curriculum/ethical_cybersecurity.jsonl"
       - "engine/own_model/prepare_dataset.py"
@@ -85,7 +87,10 @@ jobs:
       - name: Generate five new logical examples for every skill (120 total)
         run: |
           PYTHONPATH=engine python -m own_model.per_skill_5_logical_seed_bank --output artifacts/phase6/per-skill-5-logical-seeds.jsonl
-      - name: Generate five focused Python Functions examples\n        run: |\n          PYTHONPATH=engine python -m own_model.python_functions_minimum_seed_bank --output artifacts/phase6/python-functions-minimum.jsonl\n      - name: Generate 500 self-verification examples (50 scenarios x 10 methods)
+      - name: Generate five focused Python Functions examples
+        run: |
+          PYTHONPATH=engine python -m own_model.python_functions_minimum_seed_bank --output artifacts/phase6/python-functions-minimum.jsonl
+      - name: Generate 500 self-verification examples (50 scenarios x 10 methods)
         run: |
           PYTHONPATH=engine python -m own_model.self_verification_500_seed_bank --output artifacts/phase6/self-verification-500.jsonl
       - name: Generate priority coding and reasoning examples
