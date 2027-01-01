@@ -27,3 +27,9 @@ def test_validator_rejects_external_provenance_and_unsafe_sql():
     sql = next(item for item in generate_examples(3, seed=99) if item["solution_language"] == "sql").copy()
     sql["solution"] = "DROP TABLE orders;"
     assert "sql_not_read_only_select" in validate_record(sql)
+
+def test_advanced_original_curriculum_covers_architecture_and_workflows():
+    rows = generate_examples(9, seed=20270102)
+    advanced = {"state-machines", "file-processing", "api-design", "plugin-architecture"}
+    assert advanced.issubset({row["category"] for row in rows})
+    assert all(validate_record(row) == [] for row in rows)
