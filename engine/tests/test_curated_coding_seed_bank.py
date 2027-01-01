@@ -20,3 +20,17 @@ def test_curated_python_solutions_parse_and_sql_is_read_only_select():
             ast.parse(row["solution"])
         else:
             assert row["solution"].lstrip().upper().startswith("SELECT ")
+
+
+def test_all_curated_python_examples_execute_and_match_expected_output():
+    import contextlib
+    import io
+
+    for row in build_seed_bank():
+        if row["solution_language"] != "python":
+            continue
+        output = io.StringIO()
+        namespace = {"__name__": "__main__"}
+        with contextlib.redirect_stdout(output):
+            exec(compile(row["solution"], "<curated-seed>", "exec"), namespace, namespace)
+        assert output.getvalue().strip() == row["expected_answer"], row["task_id"]
