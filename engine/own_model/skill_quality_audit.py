@@ -1,4 +1,4 @@
-"""Measure per-skill semantic/template diversity; never train or alter records."""
+"""Measure per-skill semantic/template diversity; parse both structured and legacy category metadata."""
 from __future__ import annotations
 
 import argparse
