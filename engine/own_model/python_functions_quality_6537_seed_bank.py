@@ -33,7 +33,7 @@ DOMAINS = [
     ("pagination", "records with page size and cursor metadata", "require positive limits; keep cursors stable; define empty and terminal pages"),
     ("events", "timestamped event dictionaries", "validate required fields; preserve stable order for ties; do not mutate caller data"),
     ("dependencies", "package and task dependency relations", "detect cycles and missing nodes; produce reproducible ordering; explain conflicts"),
-)
+]
 
 OPERATIONS = [
     ("parse", "parse untrusted input into a typed result"),
