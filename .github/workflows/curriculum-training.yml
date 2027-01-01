@@ -17,7 +17,7 @@ on:
       - "engine/own_model/per_skill_5_logical_seed_bank.py"
       - "engine/own_model/self_verification_500_seed_bank.py"
       - "engine/own_model/python_functions_minimum_seed_bank.py"
-      - "engine/own_model/python_functions_expansion_200_seed_bank.py"
+      - "engine/own_model/python_functions_expansion_200_seed_bank.py"\n      - "engine/own_model/python_functions_expansion_1000_seed_bank.py"
       - "engine/own_model/reasoning_expansion_seed_bank.py"
       - "engine/tests/test_curated_coding_seed_bank.py"
       - "engine/tests/test_advanced_verification_seed_bank.py"
@@ -28,7 +28,7 @@ on:
       - "engine/tests/test_per_skill_5_logical_seed_bank.py"
       - "engine/tests/test_self_verification_500_seed_bank.py"
       - "engine/tests/test_python_functions_minimum_seed_bank.py"
-      - "engine/tests/test_python_functions_expansion_200_seed_bank.py"
+      - "engine/tests/test_python_functions_expansion_200_seed_bank.py"\n      - "engine/tests/test_python_functions_expansion_1000_seed_bank.py"
       - "engine/tests/test_reasoning_expansion_seed_bank.py"
       - "engine/own_model/curriculum/ethical_cybersecurity.jsonl"
       - "engine/own_model/prepare_dataset.py"
@@ -95,7 +95,7 @@ jobs:
       - name: Generate 255 diverse Python Functions examples across 51 contracts
         run: |
           PYTHONPATH=engine python -m own_model.python_functions_expansion_200_seed_bank --output artifacts/phase6/python-functions-expansion-255.jsonl
-      - name: Generate 500 self-verification examples (50 scenarios x 10 methods)
+      - name: Generate 1,000 new Python Functions examples (50 contracts x 20 modes)\n        run: |\n          PYTHONPATH=engine python -m own_model.python_functions_expansion_1000_seed_bank --output artifacts/phase6/python-functions-expansion-1000.jsonl\n      - name: Generate 500 self-verification examples (50 scenarios x 10 methods)
         run: |
           PYTHONPATH=engine python -m own_model.self_verification_500_seed_bank --output artifacts/phase6/self-verification-500.jsonl
       - name: Generate priority coding and reasoning examples
@@ -222,7 +222,7 @@ jobs:
       - name: Install test runner
         run: python -m pip install --disable-pip-version-check pytest
       - name: Run complete own-model data tests
-        run: PYTHONPATH=engine python -m pytest -q engine/tests/test_prepare_dataset.py engine/tests/test_original_coding_data.py engine/tests/test_curated_coding_seed_bank.py engine/tests/test_advanced_verification_seed_bank.py engine/tests/test_priority_skill_expansion_seed_bank.py engine/tests/test_large_code_generation_seed_bank.py engine/tests/test_coding_expansion_500_seed_bank.py engine/tests/test_per_skill_200_expansion_seed_bank.py engine/tests/test_per_skill_5_logical_seed_bank.py engine/tests/test_self_verification_500_seed_bank.py engine/tests/test_python_functions_minimum_seed_bank.py engine/tests/test_python_functions_expansion_200_seed_bank.py engine/tests/test_reasoning_expansion_seed_bank.py engine/tests/test_skill_quota_audit.py engine/tests/test_skill_quality_audit.py engine/tests/test_reasoning_curriculum.py
+        run: PYTHONPATH=engine python -m pytest -q engine/tests/test_prepare_dataset.py engine/tests/test_original_coding_data.py engine/tests/test_curated_coding_seed_bank.py engine/tests/test_advanced_verification_seed_bank.py engine/tests/test_priority_skill_expansion_seed_bank.py engine/tests/test_large_code_generation_seed_bank.py engine/tests/test_coding_expansion_500_seed_bank.py engine/tests/test_per_skill_200_expansion_seed_bank.py engine/tests/test_per_skill_5_logical_seed_bank.py engine/tests/test_self_verification_500_seed_bank.py engine/tests/test_python_functions_minimum_seed_bank.py engine/tests/test_python_functions_expansion_200_seed_bank.py engine/tests/test_python_functions_expansion_1000_seed_bank.py engine/tests/test_reasoning_expansion_seed_bank.py engine/tests/test_skill_quota_audit.py engine/tests/test_skill_quality_audit.py engine/tests/test_reasoning_curriculum.py
       - name: Write SHA-256 manifest
         run: |
           find artifacts/phase6 -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > artifacts/phase6/SHA256SUMS
