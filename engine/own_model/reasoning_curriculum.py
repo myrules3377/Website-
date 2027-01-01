@@ -1,5 +1,7 @@
 """Create reproducible, independently split, project-authored reasoning examples.
 
+Phase 6 data factory: external corpus imports are not used by this generator.
+
 The generator uses deterministic arithmetic, deductive logic, ordering and code
 tracing templates. It is a compact reasoning curriculum, not a substitute for
 large, independently reviewed human-written data.
