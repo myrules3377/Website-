@@ -157,7 +157,7 @@ jobs:
               "artifacts/phase6/coding/test.jsonl",
               "engine/own_model/curriculum/ethical_cybersecurity.jsonl",
           ]
-          # Build the combined JSONL in Python instead of shell line continuations.
+          # Build the combined JSONL in Python; never use shell continuation characters as paths.
           # This avoids a stray backslash being interpreted as a filename by `cat`.
           combined_lines = []
           for source in source_files:
