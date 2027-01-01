@@ -1,4 +1,5 @@
 name: Phase 6 Original-Only Dataset Build
+# Workflow includes project-authored coding curriculum; training remains disabled.
 
 on:
   workflow_dispatch:
