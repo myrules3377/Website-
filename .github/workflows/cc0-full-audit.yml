@@ -260,7 +260,8 @@ jobs:
           if not path.is_file():
               raise SystemExit("Full audit report missing; cannot safely schedule a retry.")
           report = json.loads(path.read_text(encoding="utf-8"))
-          pending = not bool(report.get("licence_collection_complete", False))
+          counts = report.get("repository_licence_status_counts", {})
+          pending = int(counts.get("PENDING_RATE_LIMIT", 0)) > 0
           print("pending=" + str(pending).lower())
           PY
       - name: Automatically resume incomplete licence collection
