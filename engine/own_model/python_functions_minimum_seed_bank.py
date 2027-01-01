@@ -40,7 +40,7 @@ CASES = [
 def build_seed_bank():
     rows = []
     for case in CASES:
-        canonical = "\\n".join((case["name"], case["prompt"], case["solution"], case["expected"]))
+        canonical = "\n".join((case["name"], case["prompt"], case["solution"], case["expected"]))
         rows.append({
             "task_id": "vip-python-functions-" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:20],
             "category": "python-functions",
@@ -50,7 +50,7 @@ def build_seed_bank():
             "locale": "en",
             "language": "english",
             "prompt": case["prompt"],
-            "text": "Category: python-functions\\nPrompt: " + case["prompt"] + "\\nExpected approach: " + case["solution"] + "\\nExpected result: " + case["expected"],
+            "text": "Category: python-functions\nPrompt: " + case["prompt"] + "\nExpected approach: " + case["solution"] + "\nExpected result: " + case["expected"],
             "solution": case["solution"],
             "expected_answer": case["expected"],
             "explanation": "A correct implementation must satisfy the stated contract, reject invalid inputs safely, and include tests for boundary and non-mutation behavior.",
@@ -71,7 +71,7 @@ def main():
     path = Path(args.output)
     path.parent.mkdir(parents=True, exist_ok=True)
     rows = build_seed_bank()
-    path.write_text("".join(json.dumps(row, ensure_ascii=False) + "\\n" for row in rows), encoding="utf-8")
+    path.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8")
     print(json.dumps({"generated": len(rows), "category": "python-functions"}, ensure_ascii=False))
 
 if __name__ == "__main__":
