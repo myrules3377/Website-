@@ -210,17 +210,17 @@ class DatasetEligibilityGateTests(unittest.TestCase):
         self.assertEqual(_language("def add(a, b): return a + b", meta), "programming-code")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
     def test_privacy_scanner_catches_urls_handles_unicode_and_nested_metadata(self):
         cases = [
             ({"text": "clean text", "meta": {"nested": ["visit https://example.org"]}}, "url"),
             ({"text": "clean text", "meta": {"contact": {"handle": "@sample_user"}}}, "social_handle"),
-            ({"text": "damaged \\ufffd text", "meta": {}}, "unicode_replacement_character"),
+            ({"text": "damaged \ufffd text", "meta": {}}, "unicode_replacement_character"),
             ({"text": "clean text", "meta": {"items": ["person@example.org"]}}, "email"),
         ]
         for value, expected in cases:
             with self.subTest(expected=expected):
                 self.assertEqual(_private_or_pii(value), expected)
-\n
+
+
+if __name__ == "__main__":
+    unittest.main()
