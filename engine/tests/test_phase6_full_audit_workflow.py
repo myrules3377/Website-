@@ -74,3 +74,5 @@ def test_full_audit_uses_bounded_rate_limit_recovery_and_never_trains():
     assert "Dataset scan progress:" in workflow_text
     assert '"training_started": False' in source
     assert '"training_eligible": False' in source
+    assert 'retryable_transient' in workflow_text
+    assert 'steps.licence-status.outputs.retry == \'true\'' in workflow_text
