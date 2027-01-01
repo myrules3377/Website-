@@ -73,7 +73,7 @@ def _record(category: str, locale: str, prompt: str, text: str, solution: str,
 
 def _build(category: str, r: random.Random, locale: str) -> dict:
     if category == "python-functions":
-        fee, price = r.randint(1, 15), r.randint(20, 200)
+        fee, price = r.randint(1, 500), r.randint(100, 100000)
         total = price + fee
         code = f"def total_with_fee(price: int, fee: int) -> int:\n    return price + fee\n\nprint(total_with_fee({price}, {fee}))"
         return _python_task(category, locale, f"Write a typed function that adds a fee of {fee} to a price of {price}; show the result.", code,
@@ -103,7 +103,7 @@ def _build(category: str, r: random.Random, locale: str) -> dict:
         return _python_task(category, locale, f"Implement iterative binary search for sorted list {values} and target {target}. Return the matching zero-based index.",
                             code, "Binary search halves the remaining interval after each comparison; the target is at the reported index.", str(index))
     if category == "data-structures":
-        words = [r.choice(["amber", "blue", "green", "silver"]) for _ in range(6)]
+        words = [r.choice(["amber", "blue", "green", "silver"]) for _ in range(12)]
         counts = {word: words.count(word) for word in sorted(set(words))}
         code = ("def frequency_map(items: list[str]) -> dict[str, int]:\n"
                 "    counts: dict[str, int] = {}\n"
@@ -113,7 +113,7 @@ def _build(category: str, r: random.Random, locale: str) -> dict:
         return _python_task(category, locale, f"Build a dictionary frequency counter for {words}.",
                             code, "Each item increments its own dictionary entry; unseen keys start at zero.", repr(counts))
     if category == "unit-testing":
-        number = r.randint(2, 100) * 2
+        number = r.randint(2, 5000) * 2
         code = ("def is_even(value: int) -> bool:\n    return value % 2 == 0\n\n"
                 "def test_is_even() -> None:\n"
                 f"    assert is_even({number}) is True\n"
@@ -123,7 +123,7 @@ def _build(category: str, r: random.Random, locale: str) -> dict:
                             code, "The modulo operator checks the remainder after division by two; each assertion checks a distinct boundary or parity case.",
                             "All three assertions pass.")
     if category == "code-review":
-        default = r.randint(1, 9)
+        default = r.randint(10000, 99999)
         code = ("def append_item(item: str, items: list[str] | None = None) -> list[str]:\n"
                 "    if items is None:\n        items = []\n"
                 "    items.append(item)\n    return items\n\n"
@@ -146,97 +146,21 @@ def _build(category: str, r: random.Random, locale: str) -> dict:
 
 def _build_sql(r: random.Random, locale: str) -> dict:
     status = r.choice(["pending", "paid", "shipped", "cancelled"])
-    code = ("SELECT status, COUNT(*) AS order_count\n"
-            "FROM orders\n"
-            "WHERE status = '" + status + "'\n"
-            "GROUP BY status;")
-    return _sql_task(locale, f"Given an orders table, count rows whose status is {status!r}. Use a read-only query.",
-                     code, "WHERE filters the requested status before GROUP BY aggregates matching rows.",
-                     f"One grouped row for status {status}; order_count equals the number of matching rows.")
+    minimum_total = r.randint(1, 5000)
+    lookback_days = r.randint(1, 365)
+    code = (
+        "SELECT status, COUNT(*) AS order_count\\n"
+        "FROM orders\\n"
+        f"WHERE status = '{status}'\\n"
+        f"  AND total_amount >= {minimum_total}\\n"
+        f"  AND created_at >= CURRENT_DATE - INTERVAL '{lookback_days}' DAY\\n"
+        "GROUP BY status;"
+    )
+    return _sql_task(
+        locale,
+        f"Given an orders table, count {status!r} orders with total_amount at least {minimum_total} created in the last {lookback_days} days. Use a read-only query.",
+        code,
+        "The WHERE clause applies status, amount and date filters before GROUP BY aggregates the remaining rows.",
+        f"One grouped result row if matching orders exist; order_count is the number of rows satisfying all three filters.",
+    )
 
-
-def validate_record(row: dict) -> list[str]:
-    errors = []
-    for field in ("task_id", "prompt", "text", "solution", "expected_answer", "category", "locale", "source", "license"):
-        if not isinstance(row.get(field), str) or not row[field].strip():
-            errors.append(f"missing_or_empty:{field}")
-    if row.get("license") != LICENSE or row.get("source_type") != "project-authored-synthetic":
-        errors.append("provenance_policy_mismatch")
-    if SECRET_RE.search(row.get("text", "")):
-        errors.append("secret_pattern")
-    if row.get("solution_language") == "python":
-        try:
-            ast.parse(row["solution"])
-        except (SyntaxError, TypeError) as exc:
-            errors.append(f"python_syntax:{type(exc).__name__}")
-    elif row.get("solution_language") == "sql":
-        sql = row.get("solution", "").strip().casefold()
-        if not sql.startswith("select ") or re.search(r"\b(insert|update|delete|drop|alter|truncate)\b", sql):
-            errors.append("sql_not_read_only_select")
-    else:
-        errors.append("unsupported_solution_language")
-    return errors
-
-
-def generate_examples(per_category: int, *, seed: int) -> list[dict]:
-    if per_category < 3:
-        raise ValueError("per_category must be at least 3")
-    rows = []
-    for index, category in enumerate(CATEGORIES):
-        rng = random.Random(seed + (index + 1) * 7919)
-        for item_index in range(per_category):
-            locale = ("en", "roman-ur", "ur")[item_index % 3]
-            row = _build_sql(rng, locale) if category == "sql-data-modeling" else _build(category, rng, locale)
-            errors = validate_record(row)
-            if errors:
-                raise ValueError(f"Generated invalid record {row.get('task_id')}: {errors}")
-            rows.append(row)
-    rows.sort(key=lambda row: row["task_id"])
-    if len({row["task_id"] for row in rows}) != len(rows):
-        raise ValueError("Generator produced duplicate task IDs")
-    return rows
-
-
-def _write_jsonl(path: Path, rows: list[dict]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8")
-
-
-def build_corpus(output_dir: Path, *, per_category: int = 250, seed: int = 20270101) -> dict:
-    rows = generate_examples(per_category, seed=seed)
-    rng = random.Random(seed ^ 0xC0DEC0DE)
-    rng.shuffle(rows)
-    n = len(rows)
-    train_end, validation_end = int(n * .8), int(n * .9)
-    splits = {"train": rows[:train_end], "validation": rows[train_end:validation_end], "test": rows[validation_end:]}
-    for name, split_rows in splits.items():
-        if not split_rows:
-            raise ValueError(f"Empty {name} split")
-        _write_jsonl(output_dir / f"{name}.jsonl", split_rows)
-    counts = {category: sum(row["category"] == category for row in rows) for category in CATEGORIES}
-    locales = {locale: sum(row["locale"] == locale for row in rows) for locale in ("en", "roman-ur", "ur")}
-    report = {
-        "dataset_version": VERSION, "source": SOURCE, "license": LICENSE,
-        "source_policy": "project-authored-only; no external data; no network",
-        "seed": seed, "total": n, "per_category": per_category,
-        "category_counts": counts, "locale_counts": locales,
-        "split_counts": {name: len(value) for name, value in splits.items()},
-        "invalid_records": 0, "duplicate_task_ids": 0,
-        "training_started": False, "model_learning_claim": False,
-    }
-    (output_dir / "coding-corpus-report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    return report
-
-
-def main() -> int:
-    parser = argparse.ArgumentParser(description="Generate original coding curriculum without network access.")
-    parser.add_argument("--output-dir", type=Path, required=True)
-    parser.add_argument("--per-category", type=int, default=250)
-    parser.add_argument("--seed", type=int, default=20270101)
-    args = parser.parse_args()
-    print(json.dumps(build_corpus(args.output_dir, per_category=args.per_category, seed=args.seed), ensure_ascii=False, indent=2))
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
