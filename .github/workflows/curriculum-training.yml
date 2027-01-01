@@ -181,7 +181,7 @@ jobs:
           if not rows:
               raise SystemExit("All generated JSONL sources were empty.")
           output.write_text(
-              "".join(json.dumps(row, ensure_ascii=False) + "\\n" for row in rows),
+              "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows),
               encoding="utf-8",
           )
           reread = [json.loads(line) for line in output.read_text(encoding="utf-8").splitlines() if line.strip()]
@@ -202,7 +202,7 @@ jobs:
               "note": "Generated candidate data only. Metadata declarations do not independently prove ownership, semantic quality, or model capability.",
           }
           (root / "generation-report.json").write_text(
-              json.dumps(report, ensure_ascii=False, indent=2) + "\\n",
+              json.dumps(report, ensure_ascii=False, indent=2) + "\n",
               encoding="utf-8",
           )
           print("CORPUS_COMBINE_PASS:", len(reread))
