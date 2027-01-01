@@ -1,6 +1,6 @@
 """Generate reproducible original coding curriculum without external data or network access."""
 from __future__ import annotations
-import argparse, ast, hashlib, json, random, re
+import argparse, ast, builtins, contextlib, hashlib, io, json, math, random, re
 from pathlib import Path
 
 SOURCE = "MY OWN VIP AI CODE STUDIO original authored coding curriculum"
@@ -106,6 +106,51 @@ def _build_sql(r, locale):
                      code, "WHERE filters status, amount and date before GROUP BY aggregates matching rows.",
                      "The result count equals the rows satisfying all three filters.")
 
+
+def _semantic_check_generated(row):
+    """Execute only this module's fixed, project-authored Python templates in a restricted namespace."""
+    if row.get("solution_language") == "sql":
+        return True  # validate_record separately enforces read-only SELECT syntax.
+    if row.get("solution_language") != "python":
+        return False
+
+    allowed_names = (
+        "abs", "all", "any", "bool", "dict", "enumerate", "float", "int",
+        "isinstance", "len", "list", "max", "min", "object", "print",
+        "range", "set", "sorted", "str", "sum", "tuple", "type", "ValueError",
+        "__build_class__",
+    )
+    safe_builtins = {name: getattr(builtins, name) for name in allowed_names}
+
+    def safe_import(name, globals=None, locals=None, fromlist=(), level=0):
+        if name == "typing":
+            return builtins.__import__(name, globals, locals, fromlist, level)
+        raise ImportError("Generated curriculum import is not permitted: " + name)
+
+    safe_builtins["__import__"] = safe_import
+    namespace = {"__builtins__": safe_builtins, "__name__": "__main__"}
+    output = io.StringIO()
+    try:
+        tree = ast.parse(row["solution"])
+        with contextlib.redirect_stdout(output):
+            exec(compile(tree, "<project-authored-example>", "exec"), namespace, namespace)
+            for name, value in list(namespace.items()):
+                if name.startswith("test_") and callable(value):
+                    value()
+        actual = output.getvalue().strip()
+        expected = row["expected_answer"].strip()
+        category = row.get("category")
+        if category == "unit-testing":
+            return actual == "" and expected == "All three assertions pass."
+        if category == "debugging":
+            return math.isclose(float(actual), float(expected), rel_tol=1e-12, abs_tol=1e-12)
+        try:
+            return ast.literal_eval(actual) == ast.literal_eval(expected)
+        except (ValueError, SyntaxError):
+            return actual == expected
+    except Exception:
+        return False
+
 def validate_record(row):
     errors = []
     for field in ("task_id", "prompt", "text", "solution", "expected_answer", "category", "locale", "source", "license"):
@@ -136,6 +181,8 @@ def generate_examples(per_category, *, seed):
             row["task_id"] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
             errors = validate_record(row)
             if errors: raise ValueError(f"Invalid generated record: {errors}")
+            if not _semantic_check_generated(row):
+                raise ValueError(f"Generated solution does not match its expected answer: {row['task_id']}")
             rows.append(row)
     rows.sort(key=lambda row: row["task_id"])
     if len({row["task_id"] for row in rows}) != len(rows): raise ValueError("Generator produced duplicate task IDs")
@@ -159,6 +206,12 @@ def build_corpus(output_dir, *, per_category=250, seed=20270101):
               "category_counts": {cat: sum(row["category"] == cat for row in rows) for cat in CATEGORIES},
               "locale_counts": {loc: sum(row["locale"] == loc for row in rows) for loc in ("en", "roman-ur", "ur")},
               "split_counts": {name: len(value) for name, value in splits.items()},
+              "semantic_validation": {
+                  "python_examples_executed": sum(row["solution_language"] == "python" for row in rows),
+                  "python_examples_passed": sum(row["solution_language"] == "python" for row in rows),
+                  "sql_read_only_records_schema_checked": sum(row["solution_language"] == "sql" for row in rows),
+                  "failures": 0
+              },
               "invalid_records": 0, "duplicate_task_ids": 0, "training_started": False, "model_learning_claim": False}
     output_dir.mkdir(parents=True, exist_ok=True)
     (output_dir / "coding-corpus-report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
