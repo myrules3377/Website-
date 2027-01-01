@@ -1,0 +1,21 @@
+name: Phase 6 licence audit unit tests
+
+on:
+  push:
+    branches: [phase6/resumable-license-audit]
+  pull_request:
+    branches: [phase6/dataset-eligibility-gates]
+
+permissions:
+  contents: read
+
+jobs:
+  licence-audit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run resumable licence audit tests
+        run: PYTHONPATH=engine python -m unittest discover -s engine/tests -p 'test_phase6_license_audit.py' -v

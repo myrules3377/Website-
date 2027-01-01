@@ -2,38 +2,69 @@ name: Phase 6 full CC0 candidate audit (2.53 GB)
 
 on:
   push:
-    branches:
-      - fix/phase6-ten-findings
-    paths:
-      - .github/workflows/cc0-full-audit.yml
+    branches: [phase6/dataset-eligibility-gates, phase6/resumable-license-audit]
   workflow_dispatch:
+  schedule:
+    - cron: '17 */6 * * *'
 
 permissions:
   contents: read
+  actions: write
 
 concurrency:
-  group: phase6-cc0-full-audit
-  cancel-in-progress: false
+  group: phase6-cc0-full-audit-v2
+  cancel-in-progress: true
 
 jobs:
   full-dataset-audit:
     name: Download all 15 shards and audit records (no training)
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 360
     env:
       DATASET_REVISION: e7b322c848d90759cc0c5db57dc2e0497357ed41
-      GH_TOKEN: ${{ github.token }}
+      GH_TOKEN: ${{ secrets.PHASE6_AUDIT_GITHUB_TOKEN || github.token }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - name: Restore resumable Phase 6 audit cache
+        uses: actions/cache/restore@v4
+        with:
+          path: artifacts/cc0-full-audit
+          key: phase6-cc0-audit-${{ github.run_id }}
+          restore-keys: |
+            phase6-cc0-audit-
       - name: Install streaming decompressor
         run: python -m pip install --disable-pip-version-check zstandard
+      - name: Test resumable licence collection and rate-limit recovery
+        run: PYTHONPATH=engine python -m unittest discover -s engine/tests -p 'test_phase6_license_audit.py' -v
+      - name: Verify GitHub API budget for complete licence collection
+        run: |
+          python - <<'PY'
+          import json, os, urllib.request
+          token = os.environ.get("GH_TOKEN", "")
+          request = urllib.request.Request(
+              "https://api.github.com/rate_limit",
+              headers={"Accept": "application/vnd.github+json",
+                       "Authorization": "Bearer " + token}
+          )
+          with urllib.request.urlopen(request, timeout=20) as response:
+              data = json.loads(response.read().decode("utf-8"))
+          core = data.get("resources", {}).get("core", {})
+          limit = int(core.get("limit", 0))
+          remaining = int(core.get("remaining", 0))
+          print("GitHub core API budget:", {"limit": limit, "remaining": remaining})
+          if limit < 5000:
+              raise SystemExit(
+                  "A dedicated read-only PHASE6_AUDIT_GITHUB_TOKEN secret is required "
+                  "for the 9,013-repository licence audit. Do not paste tokens into chat."
+              )
+          PY
       - name: Download and inspect all pinned shards
         run: |
           set -euo pipefail
-          mkdir -p artifacts/cc0-full-audit
+          mkdir -p artifacts/cc0-full-audit/shards artifacts/cc0-full-audit/licenses
           cat > /tmp/shards.txt <<'EOF'
           data_0_time1692141680_default.jsonl.zst
           data_0_time1692142055_default.jsonl.zst
@@ -51,17 +82,23 @@ jobs:
           data_8_time1692145921_default.jsonl.zst
           data_9_time1692146645_default.jsonl.zst
           EOF
+          : > artifacts/cc0-full-audit/shards.sha256
           while IFS= read -r shard; do
             [ -n "$shard" ] || continue
-            echo "Downloading $shard"
-            curl --fail --location --retry 4 --retry-all-errors --connect-timeout 20 --max-time 1200 \
-              "https://huggingface.co/datasets/KoalaAI/GitHub-CC0/resolve/${DATASET_REVISION}/${shard}" \
-              --output "/tmp/${shard}"
-            sha256sum "/tmp/${shard}" >> artifacts/cc0-full-audit/shards.sha256
-            du -h "/tmp/${shard}"
+            target="artifacts/cc0-full-audit/shards/${shard}"
+            if [ ! -s "$target" ]; then
+              echo "Downloading $shard"
+              curl --fail --location --retry 4 --retry-all-errors --connect-timeout 20 --max-time 1200 \
+                "https://huggingface.co/datasets/KoalaAI/GitHub-CC0/resolve/${DATASET_REVISION}/${shard}" \
+                --output "$target"
+            else
+              echo "Using cached shard $shard"
+            fi
+            sha256sum "$target" >> artifacts/cc0-full-audit/shards.sha256
+            du -h "$target"
           done < /tmp/shards.txt
           python - <<'PY'
-          import io, json, re, os, time, urllib.request, urllib.error, base64
+          import io, json, re, os, time, urllib.request, urllib.error, base64, hashlib
           from collections import Counter
           from pathlib import Path
           import zstandard
@@ -80,7 +117,8 @@ jobs:
           email_pattern = re.compile(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b")
           missing_text = missing_meta = 0
           for shard in names:
-              path = Path("/tmp") / shard
+              print(f"Starting shard scan: {shard}; records scanned so far: {rows}", flush=True)
+              path = Path("artifacts/cc0-full-audit/shards") / shard
               if not path.is_file() or path.stat().st_size == 0:
                   raise SystemExit(f"Missing or empty shard: {shard}")
               with path.open("rb") as raw:
@@ -97,6 +135,8 @@ jobs:
                           malformed += 1
                           continue
                       rows += 1
+                      if rows % 100000 == 0:
+                          print(f"Dataset scan progress: {rows:,} valid records across {len(repo_names):,} repositories", flush=True)
                       top_keys.update(row.keys())
                       content = row.get("text")
                       meta = row.get("meta")
@@ -116,68 +156,48 @@ jobs:
                       combined = content + " " + " ".join(str(v) for v in meta.values())
                       secret_rows += int(any(p.search(combined) for p in secret_patterns))
                       email_matches += len(email_pattern.findall(combined))
-              path.unlink()
-          # Collect actual licence files for every distinct source repository.
+              print(f"Finished shard: {shard}; cumulative valid records: {rows:,}", flush=True)
+          print(f"Dataset scan complete: {rows:,} valid records; {len(repo_names):,} repositories", flush=True)
+          # Resume repository licence lookups from the Actions cache. Only completed
+          # results are reused; rate-limited and failed lookups are retried.
+          import sys
+          sys.path.insert(0, "engine")
+          from own_model.phase6_license_audit import collect_licences
+          token = os.environ.get("GH_TOKEN", "").strip()
+          if not token:
+              raise SystemExit("GH_TOKEN is unavailable; refusing incomplete repository licence audit.")
           licence_dir = Path("artifacts/cc0-full-audit/licenses")
           licence_dir.mkdir(parents=True, exist_ok=True)
-          licence_rows = []
-          token = os.environ.get("GH_TOKEN", "")
-          for index, repo in enumerate(sorted(repo_names)):
-              if "/" not in repo or repo.count("/") != 1:
-                  licence_rows.append({"repo_name": repo, "status": "INVALID_REPO_NAME"})
-                  continue
-              url = "https://api.github.com/repos/" + repo + "/license"
-              request = urllib.request.Request(url, headers={
-                  "Accept": "application/vnd.github+json",
-                  "X-GitHub-Api-Version": "2022-11-28",
-                  **({"Authorization": "Bearer " + token} if token else {})
-              })
-              try:
-                  with urllib.request.urlopen(request, timeout=20) as response:
-                      payload = json.loads(response.read().decode("utf-8"))
-                  lic = payload.get("license") or {}
-                  encoded = payload.get("content", "")
-                  body = base64.b64decode(encoded).decode("utf-8", errors="replace") if encoded else ""
-                  safe_name = re.sub(r"[^A-Za-z0-9_.-]+", "_", repo)
-                  if body:
-                      (licence_dir / (safe_name + ".LICENSE")).write_text(body, encoding="utf-8")
-                  licence_rows.append({
-                      "repo_name": repo,
-                      "status": "LICENSE_FOUND" if body else "LICENSE_METADATA_ONLY",
-                      "spdx_id": lic.get("spdx_id"),
-                      "license_name": lic.get("name"),
-                      "license_url": lic.get("url"),
-                      "html_url": payload.get("html_url"),
-                      "download_url": payload.get("download_url"),
-                      "path": payload.get("path"),
-                      "license_file_saved": bool(body)
-                  })
-              except urllib.error.HTTPError as exc:
-                  status = "NO_LICENSE_FOUND" if exc.code == 404 else ("RATE_LIMITED" if exc.code == 403 else "HTTP_ERROR")
-                  licence_rows.append({"repo_name": repo, "status": status, "http_status": exc.code})
-                  if exc.code == 403:
-                      break
-              except Exception as exc:
-                  licence_rows.append({"repo_name": repo, "status": "FETCH_ERROR", "error_type": type(exc).__name__})
-              if index % 50 == 0:
-                  print(f"Licence lookup progress: {index + 1}/{len(repo_names)}")
-              time.sleep(0.08)
-          with (licence_dir / "repository-licence-index.jsonl").open("w", encoding="utf-8") as out:
-              for item in licence_rows:
-                  out.write(json.dumps(item, ensure_ascii=False) + "\n")
+          licence_rows = collect_licences(
+              repo_names,
+              licence_dir,
+              token,
+              checkpoint_every=25,
+              request_delay_seconds=0.2,
+              timeout_seconds=20,
+              max_total_rate_limit_wait_seconds=10800,
+          )
           licence_counts = Counter(item["status"] for item in licence_rows)
           report = {
               "dataset": "KoalaAI/GitHub-CC0",
               "revision": os.environ["DATASET_REVISION"],
               "shards_expected": len(names),
               "shards_downloaded_and_processed": len(names),
+              "shards_manifest_sha256": hashlib.sha256(
+                  Path("artifacts/cc0-full-audit/shards.sha256").read_bytes()
+              ).hexdigest(),
               "valid_json_records": rows,
               "malformed_records": malformed,
               "unique_repository_names": len(repo_names),
               "repository_licence_lookup_attempted": len(licence_rows),
               "repository_licence_status_counts": dict(licence_counts),
               "licence_files_saved": sum(bool(x.get("license_file_saved")) for x in licence_rows),
-              "licence_collection_complete": len(licence_rows) == len(repo_names),
+              "licence_collection_complete": (
+                  len(licence_rows) == len(repo_names)
+                  and not any(item.get("status") in {
+                      "RATE_LIMITED", "RATE_LIMITED_OR_RETRY_FAILED", "PENDING_RATE_LIMIT", "HTTP_ERROR", "FETCH_ERROR"
+                  } for item in licence_rows)
+              ),
               "records_missing_text": missing_text,
               "records_missing_metadata": missing_meta,
               "top_level_fields": dict(top_keys),
@@ -191,6 +211,8 @@ jobs:
               "training_eligible": False,
               "all_records_training_eligible": False,
               "raw_shards_retained": False,
+              "raw_shards_reproducible": True,
+              "raw_shards_retention_note": "Pinned immutable revision and per-shard SHA-256 manifest are retained; raw corpus shards are not copied into Actions artifacts.",
               "training_started": False,
               "decision": "AUDIT_ONLY_PENDING_REPOSITORY_LEVEL_LICENCE_AND_PRIVACY_REVIEW"
           }
@@ -200,11 +222,73 @@ jobs:
           if rows == 0 or malformed:
               raise SystemExit("Full dataset audit failed structural validation")
           PY
-      - name: Upload aggregate audit report only
+      - name: Run six-gate eligibility validator (audit only; never trains)
+        if: success()
+        shell: bash
+        run: |
+          set +e
+          PYTHONPATH=engine python engine/own_model/dataset_eligibility.py \
+            --records artifacts/cc0-full-audit/shards \
+            --licence-index artifacts/cc0-full-audit/licenses/repository-licence-index.jsonl \
+            --licence-dir artifacts/cc0-full-audit/licenses \
+            --shard-checksums artifacts/cc0-full-audit/shards.sha256 \
+            --audit-report artifacts/cc0-full-audit/full-dataset-report.json \
+            --output artifacts/cc0-full-audit/eligibility
+          result=$?
+          set -e
+          if [ "$result" -eq 2 ]; then
+            echo "Eligibility correctly BLOCKED; inspect eligibility-report.json. Training was not started."
+          elif [ "$result" -ne 0 ]; then
+            exit "$result"
+          fi
+      - name: Save resumable Phase 6 audit cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: artifacts/cc0-full-audit
+          key: phase6-cc0-audit-${{ github.run_id }}
+      - name: Upload audit evidence (manifest, licences, and reports; no raw corpus)
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: phase6-cc0-full-dataset-audit
-          path: artifacts/cc0-full-audit/
+          path: |
+            artifacts/cc0-full-audit/full-dataset-report.json
+            artifacts/cc0-full-audit/shards.sha256
+            artifacts/cc0-full-audit/licenses/
+            artifacts/cc0-full-audit/eligibility/
           if-no-files-found: warn
           retention-days: 30
+      - name: Check whether repository licence lookups remain
+        id: licence-status
+        if: always()
+        run: |
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          from pathlib import Path
+          path = Path("artifacts/cc0-full-audit/full-dataset-report.json")
+          if not path.is_file():
+              raise SystemExit("Full audit report missing; cannot safely schedule a retry.")
+          report = json.loads(path.read_text(encoding="utf-8"))
+          counts = report.get("repository_licence_status_counts", {})
+          pending_rate_limit = int(counts.get("PENDING_RATE_LIMIT", 0)) > 0
+          index_path = Path("artifacts/cc0-full-audit/licenses/repository-licence-index.jsonl")
+          retryable_transient = False
+          if index_path.is_file():
+              for line in index_path.read_text(encoding="utf-8").splitlines():
+                  if not line.strip():
+                      continue
+                  item = json.loads(line)
+                  if item.get("status") in {"HTTP_ERROR", "FETCH_ERROR"} and int(item.get("transient_attempts", 0)) < 3:
+                      retryable_transient = True
+                      break
+          retry = pending_rate_limit or retryable_transient
+          print("retry=" + str(retry).lower())
+          print("pending_rate_limit=" + str(pending_rate_limit).lower())
+          print("retryable_transient=" + str(retryable_transient).lower())
+          PY
+      - name: Automatically resume incomplete licence collection
+        if: steps.licence-status.outputs.retry == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run .github/workflows/cc0-full-audit.yml --ref "$GITHUB_REF_NAME"
