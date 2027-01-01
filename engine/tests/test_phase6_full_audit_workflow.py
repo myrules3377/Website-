@@ -68,6 +68,9 @@ def test_full_audit_initializes_token_and_licence_directory_before_collection():
 
 def test_full_audit_uses_bounded_rate_limit_recovery_and_never_trains():
     source, _ = _collector_script()
+    workflow_text = WORKFLOW.read_text(encoding="utf-8")
     assert "max_total_rate_limit_wait_seconds=10800" in source
+    assert "cancel-in-progress: true" in workflow_text
+    assert "Dataset scan progress:" in workflow_text
     assert '"training_started": False' in source
     assert '"training_eligible": False' in source
