@@ -10,7 +10,26 @@
       "review_status": "pending_human_review",
       "reviewed_by": null,
       "reviewed_at": null,
-      "review_notes": "PRELIMINARY EVIDENCE NOTES (not a final privacy approval or reviewer attestation): The official UCI dataset page identifies the licence as Creative Commons Attribution 4.0 International (CC BY 4.0), gives creator Zareen Sharf, and cites DOI 10.24432/C58325. Attribution to retain: Sharf, Z. (2017). Roman Urdu Data Set [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C58325. CC BY 4.0 permits sharing/adaptation with appropriate credit. User-reported review flags unfiltered social-media/comment text, URLs/@mentions and potentially offensive language; rights of original commenters and record-level PII scrubbing have not been independently verified. Raw downloaded file SHA256 is still pending. Keep review_status pending_human_review; privacy and byte-integrity checks must pass before eligibility."
+      "review_notes": "PRELIMINARY EVIDENCE NOTES (not final privacy approval or reviewer attestation): Official UCI page identifies CC BY 4.0, creator Zareen Sharf, DOI 10.24432/C58325. Attribution: Sharf, Z. (2017), Roman Urdu Data Set [Dataset], UCI Machine Learning Repository, DOI 10.24432/C58325. Uploaded archive member Roman Urdu DataSet.csv was parsed locally as 20,229 CSV records, 3 columns; SHA256 d9b54d3685b6ef691cb4a2cc0783fc189dcfa0560cca9afec1099b015c798c7c. Aggregate pre-clean scan: 113 empty-text rows, 543 duplicate full rows, 159 Unicode replacement characters, 1 email match, 3 URL matches, 14 phone-like matches, 12 social-handle matches; one source label spelling 'Neative' is normalized by the existing importer. These are pattern flags, not confirmed PII. Existing importer masks phone patterns but does not currently mask email, URL, social handles or replacement-character rows. Original commenter rights and record-level privacy remain unverified. Keep review_status pending_human_review until sanitization, source-byte comparison and authorized human review are complete.",
+      "uploaded_file_audit": {
+        "file_name": "Roman Urdu DataSet.csv",
+        "archive_name": "gpt .zip",
+        "sha256": "d9b54d3685b6ef691cb4a2cc0783fc189dcfa0560cca9afec1099b015c798c7c",
+        "bytes": 1628349,
+        "records": 20229,
+        "format": "CSV",
+        "preclean_flags": {
+          "empty_text_rows": 113,
+          "duplicate_full_rows": 543,
+          "unicode_replacement_characters": 159,
+          "email_matches": 1,
+          "url_matches": 3,
+          "phone_like_matches": 14,
+          "social_handle_matches": 12
+        },
+        "privacy_status": "pending_manual_review",
+        "training_eligible": false
+      }
     },
     "UCI Roman Urdu Sentiment Analysis Dataset (RUSAD, id 854), Mehmood, Essam & Malik (2018), DOI 10.24432/C59046": {
       "license": "CC-BY-4.0",
@@ -20,7 +39,22 @@
       "review_status": "pending_human_review",
       "reviewed_by": null,
       "reviewed_at": null,
-      "review_notes": "PRELIMINARY EVIDENCE NOTES (not a final privacy approval or reviewer attestation): The official UCI dataset page identifies the licence as Creative Commons Attribution 4.0 International (CC BY 4.0), gives creators Khawar Mehmood, Daryl Essam and Muhammad Kamran Malik, and cites DOI 10.24432/C59046. Attribution to retain: Mehmood, K., Essam, D., & Malik, M. (2018). Roman Urdu Sentiment Analysis Dataset (RUSAD) [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C59046. The UCI page's introductory-paper author line names Kamran Shafi, creating a citation/metadata discrepancy that needs source-level resolution; do not silently choose one. User-reported review flags unfiltered social-media text and possible privacy concerns; record-level PII review is incomplete. Raw downloaded file SHA256 is pending. Keep review_status pending_human_review until discrepancy, privacy and integrity checks are resolved."
+      "review_notes": "PRELIMINARY EVIDENCE NOTES (not final privacy approval or reviewer attestation): Official UCI page identifies CC BY 4.0, creators Khawar Mehmood, Daryl Essam and Muhammad Kamran Malik, DOI 10.24432/C59046. Attribution: Mehmood, K., Essam, D., & Malik, M. (2018), Roman Urdu Sentiment Analysis Dataset (RUSAD) [Dataset], UCI Machine Learning Repository, DOI 10.24432/C59046. UCI introductory-paper author line names Kamran Shafi, creating a citation discrepancy that needs authoritative resolution. Uploaded archive member Dataset 11000 Reviews.tsv was parsed locally as 11,000 TSV records, 2 columns; SHA256 da1241192b8a39f68a8482e890120fd2fbc03aab3ae1617ee4ccd168671a4e9e. Aggregate pre-clean scan: 1 empty-label row, 2 duplicate full rows, 4 phone-like matches; no email, URL, social-handle or Unicode replacement-character matches. Phone-like matches are not confirmed PII. Existing importer masks recognised Pakistani phone patterns. Original commenter rights and record-level privacy remain unverified. Keep review_status pending_human_review until author discrepancy, source-byte comparison and authorized human review are complete.",
+      "uploaded_file_audit": {
+        "file_name": "Dataset 11000 Reviews.tsv",
+        "archive_name": "roman+urdu+sentiment+analysis+dataset+(rusad).zip",
+        "sha256": "da1241192b8a39f68a8482e890120fd2fbc03aab3ae1617ee4ccd168671a4e9e",
+        "bytes": 1412124,
+        "records": 11000,
+        "format": "TSV",
+        "preclean_flags": {
+          "empty_label_rows": 1,
+          "duplicate_full_rows": 2,
+          "phone_like_matches": 4
+        },
+        "privacy_status": "pending_manual_review",
+        "training_eligible": false
+      }
     },
     "Mostly Basic Python Problems (MBPP), Austin et al. (2021), Google Research": {
       "license": "CC-BY-4.0",
