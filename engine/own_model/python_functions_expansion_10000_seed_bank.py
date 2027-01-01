@@ -94,7 +94,6 @@ MODES = [
     ("failure-analysis", "Analyze failures", "classify expected failures, unexpected failures, and recovery behavior"),
     ("interface-contract", "Specify interface", "document preconditions, postconditions, invariants, and side effects"),
     ("boundary-proof", "Prove boundaries", "reason about exact inclusive/exclusive boundaries with executable assertions"),
-    ("release-readiness", "Assess readiness", "provide a release checklist covering correctness, compatibility, security, and tests"),
 ]
 
 def _contract_rows():
