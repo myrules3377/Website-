@@ -27,69 +27,40 @@ SECRET_PATTERNS = (
     re.compile(r"""(?i)(?:api[_-]?key|access[_-]?token|secret)\s*[:=]\s*['"][^'"]{12,}['"]"""),
 )
 EMAIL = re.compile(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b")
+URL = re.compile(r"(?i)\b(?:https?://|www\.)[^\s<>]+")
+SOCIAL_HANDLE = re.compile(r"(?<!\w)@[A-Za-z0-9_]{2,}")
 PHONE = re.compile(r"(?<!\w)\+?(?:\d[\s()./-]?){9,14}\d(?!\w)")
 
 
-def _read_jsonl(path: Path) -> Iterable[dict]:
-    """Stream plain JSONL or all pinned .jsonl.zst shards in a directory."""
-    sources = sorted(path.glob("*.jsonl.zst")) if path.is_dir() else [path]
-    if not sources:
-        raise ValueError(f"No JSONL source files found at {path}")
-    for source in sources:
-        if source.name.endswith(".zst"):
-            try:
-                import zstandard
-            except ImportError as exc:
-                raise RuntimeError("Install zstandard to read compressed dataset shards") from exc
-            with source.open("rb") as raw:
-                reader = zstandard.ZstdDecompressor().stream_reader(raw)
-                stream = io.TextIOWrapper(reader, encoding="utf-8", errors="strict")
-                try:
-                    yield from _decode_jsonl_lines(stream, source)
-                finally:
-                    stream.close()
-        else:
-            with source.open("r", encoding="utf-8") as stream:
-                yield from _decode_jsonl_lines(stream, source)
+def _flatten_strings(value: object) -> Iterable[str]:
+    """Recursively inspect strings in nested JSON metadata without logging contents."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for nested in value.values():
+            yield from _flatten_strings(nested)
+    elif isinstance(value, list):
+        for nested in value:
+            yield from _flatten_strings(nested)
 
 
-def _decode_jsonl_lines(stream, source: Path) -> Iterable[dict]:
-    for line_no, line in enumerate(stream, 1):
-        if not line.strip():
-            continue
-        try:
-            item = json.loads(line)
-        except json.JSONDecodeError as exc:
-            raise ValueError(f"{source}:{line_no}: malformed JSONL") from exc
-        if not isinstance(item, dict):
-            raise ValueError(f"{source}:{line_no}: each JSONL row must be an object")
-        yield item
-
-
-def _review_is_valid(item: dict) -> bool:
-    if item.get("review_status") != "approved":
-        return False
-    if not all(isinstance(item.get(k), str) and item[k].strip()
-               for k in ("reviewed_by", "reviewed_at", "review_notes")):
-        return False
-    try:
-        stamp = datetime.fromisoformat(item["reviewed_at"].replace("Z", "+00:00"))
-    except ValueError:
-        return False
-    return stamp.tzinfo is not None and stamp.utcoffset() is not None
-
-
-def _private_or_pii(text: str) -> str | None:
+def _private_or_pii(value: object) -> str | None:
+    text = "\n".join(_flatten_strings(value))
     if any(pattern.search(text) for pattern in SECRET_PATTERNS):
         return "secret_pattern"
     if EMAIL.search(text):
         return "email"
+    if URL.search(text):
+        return "url"
+    if SOCIAL_HANDLE.search(text):
+        return "social_handle"
+    if "\ufffd" in text:
+        return "unicode_replacement_character"
     for match in PHONE.finditer(text):
         digits = re.sub(r"\D", "", match.group(0))
         if 10 <= len(digits) <= 15:
             return "phone_candidate"
     return None
-
 
 def _normalise(text: str) -> str:
     return " ".join(text.casefold().split())
@@ -309,8 +280,7 @@ def run_gate(records_path: Path, licence_index_path: Path, audit_report_path: Pa
                 if not isinstance(text, str) or not text.strip() or not isinstance(meta, dict):
                     counts["invalid_shape"] += 1
                     continue
-                combined_text = text + " " + " ".join(str(value) for value in meta.values())
-                flag = _private_or_pii(combined_text)
+                flag = _private_or_pii({"text": text, "meta": meta})
                 if flag:
                     counts[f"privacy_rejected_{flag}"] += 1
                     continue
@@ -395,7 +365,9 @@ def run_gate(records_path: Path, licence_index_path: Path, audit_report_path: Pa
 
             for key in (
                 "records_scanned", "invalid_shape", "missing_repo_licence", "licence_rejected",
-                "privacy_rejected_secret_pattern", "privacy_rejected_email", "privacy_rejected_phone_candidate",
+                "privacy_rejected_secret_pattern", "privacy_rejected_email", "privacy_rejected_url",
+                "privacy_rejected_social_handle", "privacy_rejected_unicode_replacement_character",
+                "privacy_rejected_phone_candidate",
                 "exact_duplicates", "near_duplicates", "unique_eligible_records",
             ):
                 counts.setdefault(key, 0)
