@@ -11,9 +11,9 @@ def build_examples():
   for mode, verb, instruction in MODES:
    prompt=f"{verb} a Python function to {objective}. Contract: {contract} Task: {instruction}."
    solution=f"Objective: {objective}. Contract invariant: {contract} Expected behavior: {expected}. The {mode} response must validate applicable inputs and provide evidence."
-   canonical="\\n".join((name,mode,prompt,solution,expected))
+   canonical="\n".join((name,mode,prompt,solution,expected))
    task_id="vip-python-functions-3000-"+hashlib.sha256(canonical.encode()).hexdigest()[:24]
-   rows.append({"task_id":task_id,"category":"python-functions","dimension":name,"scenario":name,"task_mode":"python-function-"+mode,"locale":"en","language":"english","prompt":prompt,"text":"Category: python-functions\\nPrompt: "+prompt+"\\nContract: "+contract+"\\nExpected result: "+expected,"solution":solution,"expected_answer":expected,"explanation":"A valid answer must satisfy this task-specific contract; generic advice without evidence is insufficient.","source":SOURCE,"source_type":"project-authored-synthetic","license":"CC0-1.0","generator_version":"1.0.0-python-functions-3000"})
+   rows.append({"task_id":task_id,"category":"python-functions","dimension":name,"scenario":name,"task_mode":"python-function-"+mode,"locale":"en","language":"english","prompt":prompt,"text":"Category: python-functions\nPrompt: "+prompt+"\nContract: "+contract+"\nExpected result: "+expected,"solution":solution,"expected_answer":expected,"explanation":"A valid answer must satisfy this task-specific contract; generic advice without evidence is insufficient.","source":SOURCE,"source_type":"project-authored-synthetic","license":"CC0-1.0","generator_version":"1.0.0-python-functions-3000"})
  if len(CASES)!=150 or len(MODES)!=20 or len(rows)!=3000: raise ValueError("Expected 150 contracts x 20 modes = 3000")
  if len({r["task_id"] for r in rows})!=3000: raise ValueError("Duplicate task IDs")
  return rows
@@ -21,6 +21,6 @@ def main():
  import argparse
  parser=argparse.ArgumentParser(); parser.add_argument("--output",required=True); args=parser.parse_args()
  path=Path(args.output); path.parent.mkdir(parents=True,exist_ok=True); rows=build_examples()
- path.write_text("".join(json.dumps(r,ensure_ascii=False)+"\\n" for r in rows),encoding="utf-8")
+ path.write_text("".join(json.dumps(r,ensure_ascii=False)+"\n" for r in rows),encoding="utf-8")
  print(json.dumps({"generated":len(rows),"contracts":len(CASES),"modes":len(MODES),"category":"python-functions"}))
 if __name__=="__main__": main()
