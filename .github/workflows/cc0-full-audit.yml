@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: read
+  actions: write
 
 concurrency:
   group: phase6-cc0-full-audit
@@ -248,3 +249,22 @@ jobs:
             artifacts/cc0-full-audit/eligibility/
           if-no-files-found: warn
           retention-days: 30
+      - name: Check whether repository licence lookups remain
+        id: licence-status
+        if: always()
+        run: |
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          from pathlib import Path
+          path = Path("artifacts/cc0-full-audit/full-dataset-report.json")
+          if not path.is_file():
+              raise SystemExit("Full audit report missing; cannot safely schedule a retry.")
+          report = json.loads(path.read_text(encoding="utf-8"))
+          pending = not bool(report.get("licence_collection_complete", False))
+          print("pending=" + str(pending).lower())
+          PY
+      - name: Automatically resume incomplete licence collection
+        if: steps.licence-status.outputs.pending == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run .github/workflows/cc0-full-audit.yml --ref "$GITHUB_REF_NAME"
