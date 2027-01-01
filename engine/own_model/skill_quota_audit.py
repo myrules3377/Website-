@@ -14,7 +14,7 @@ def _category(row: dict) -> str:
     if isinstance(declared, str) and declared.strip():
         return declared.strip()
     text = row.get("text", "")
-    match = re.search(r"(?m)^Category:\\s*([^\\r\\n]+)", text)
+    match = re.search(r"(?m)^Category:\s*([^\r\n]+)", text)
     return match.group(1).strip() if match else "uncategorized"
 
 
@@ -107,7 +107,7 @@ def main() -> int:
 
     report = audit_records(records, policy)
     args.report.parent.mkdir(parents=True, exist_ok=True)
-    args.report.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    args.report.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0
 
