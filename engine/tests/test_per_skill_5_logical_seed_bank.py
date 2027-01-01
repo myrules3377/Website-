@@ -22,3 +22,8 @@ def test_all_skills_have_skill_specific_focus_and_locale():
     assert all(row["dimension"] == SKILL_FOCUS[row["category"]] for row in rows)
     assert all(row["locale"] == "roman-ur" for row in rows if row["category"] == "multi-step-arithmetic-roman-urdu")
     assert all(row["locale"] == "ur" for row in rows if row["category"] == "multi-step-arithmetic-urdu")
+
+
+def test_text_records_expose_category_header_for_quota_audit():
+    rows = build_seed_bank()
+    assert all(row["text"].startswith(f"Category: {row['category']}\\n") for row in rows)
