@@ -49,7 +49,7 @@ OPERATIONS = [
     ("aggregate", "compute a result with explicit empty-input and precision rules"),
     ("stream", "process incrementally with bounded memory and clear error recovery"),
     ("deduplicate", "remove equivalent entries while preserving the chosen representative"),
-)
+]
 
 TASKS = [
     ("implementation", "Implement the complete function with annotations, docstring, validation, and examples"),
