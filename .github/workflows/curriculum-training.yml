@@ -1,314 +1,120 @@
-name: Curriculum Model Training Experiment
+name: Phase 6 Original-Only Dataset Build
+# Workflow includes project-authored coding curriculum; training remains disabled.
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "engine/own_model/curriculum/**"
-      - "engine/own_model/train.py"
-      - "engine/own_model/prepare_dataset.py"
-      - "engine/own_model/import_uci_roman_urdu.py"
-      - "engine/own_model/merge_uci_roman_urdu.py"
-      - "engine/own_model/reasoning_curriculum.py"
-      - "engine/own_model/benchmark.py"
-      - "engine/own_model/benchmark_reasoning_tools.py"
-      - ".github/workflows/curriculum-training.yml"
   workflow_dispatch:
+  push:
+    branches: [phase6/original-only-data-pipeline]
+    paths:
+      - "engine/own_model/reasoning_curriculum.py"
+      - "engine/own_model/original_coding_data.py"
+      - "engine/own_model/curriculum/ethical_cybersecurity.jsonl"
+      - "engine/own_model/prepare_dataset.py"
+      - "engine/tests/test_original_coding_data.py"
+      - ".github/workflows/curriculum-training.yml"
 
 permissions:
   contents: read
 
 concurrency:
-  group: curriculum-training-${{ github.ref }}
-  cancel-in-progress: true
+  group: phase6-original-only-data-build
+  cancel-in-progress: false
 
 jobs:
-  train-curriculum:
+  build-and-validate:
+    name: Generate and validate original-only reasoning and coding data (no training)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-          cache: pip
-      - name: Install CPU training dependencies
+      - name: Generate original reasoning examples
         run: |
-          python -m pip install --upgrade pip
-          pip install --index-url https://download.pytorch.org/whl/cpu torch
-      - name: Download and import balanced CC BY 4.0 UCI Roman Urdu sentiment data
+          PYTHONPATH=engine python -m own_model.reasoning_curriculum \
+            --output-dir artifacts/phase6/reasoning \
+            --per-category 1000 \
+            --seed 20270101
+      - name: Generate original coding examples
         run: |
-          mkdir -p /tmp/uci-raw artifacts/uci
-          curl -fL --retry 3 --connect-timeout 20 --max-time 180 \
-            'https://archive.ics.uci.edu/static/public/458/roman%2Burdu%2Bdata%2Bset.zip' \
-            -o /tmp/uci-raw/roman-urdu-458.zip
-          curl -fL --retry 3 --connect-timeout 20 --max-time 180 \
-            'https://archive.ics.uci.edu/static/public/854/roman%2Burdu%2Bsentiment%2Banalysis%2Bdataset%2B%28rusad%29.zip' \
-            -o /tmp/uci-raw/rusad-854.zip
-          python - <<'PY'
-          from pathlib import Path
-          from zipfile import ZipFile
-          import hashlib
-          archives = [
-              (Path('/tmp/uci-raw/roman-urdu-458.zip'), 'roman urdu dataset.csv', Path('/tmp/uci-raw/roman-urdu-458.csv')),
-              (Path('/tmp/uci-raw/rusad-854.zip'), 'dataset 11000 reviews.tsv', Path('/tmp/uci-raw/rusad-854.tsv')),
-          ]
-          for archive, expected_name, destination in archives:
-              with ZipFile(archive) as zf:
-                  matches = [name for name in zf.namelist() if Path(name).name.casefold() == expected_name]
-                  if len(matches) != 1:
-                      raise RuntimeError(f'Expected one {expected_name} in {archive.name}; found {matches}')
-                  payload = zf.read(matches[0])
-              destination.write_bytes(payload)
-              print(destination.name, 'bytes=', len(payload), 'sha256=', hashlib.sha256(payload).hexdigest())
-          PY
-          PYTHONPATH=engine python -m own_model.import_uci_roman_urdu \
-            --dataset uci-458 --input /tmp/uci-raw/roman-urdu-458.csv \
-            --output artifacts/uci/roman-urdu-458.jsonl \
-            --max-per-label 500 --seed 20261230 \
-            --report artifacts/uci/roman-urdu-458-report.json
-          PYTHONPATH=engine python -m own_model.import_uci_roman_urdu \
-            --dataset uci-854 --input /tmp/uci-raw/rusad-854.tsv \
-            --output artifacts/uci/rusad-854.jsonl \
-            --max-per-label 500 --seed 20261230 \
-            --report artifacts/uci/rusad-854-report.json
-          python - <<'PY'
-          import json
-          from pathlib import Path
-          reports = [json.loads(p.read_text()) for p in Path('artifacts/uci').glob('*-report.json')]
-          assert len(reports) == 2
-          assert all(r['license'] == 'CC-BY-4.0' for r in reports)
-          assert all(r['accepted'] >= 1000 for r in reports)
-          assert all(r['attribution'] if 'attribution' in r else r['source'] for r in reports)
-          print('UCI_ROMAN_URDU_IMPORT_OK', [(r['dataset'], r['accepted'], r['imported_by_label']) for r in reports])
-          PY
-      - name: Cross-source deduplicate UCI reviews and remove conflicting labels
+          PYTHONPATH=engine python -m own_model.original_coding_data \
+            --output-dir artifacts/phase6/coding \
+            --per-category 250 \
+            --seed 20270101
+      - name: Combine only project-authored CC0 candidate sources
         run: |
-          PYTHONPATH=engine python -m own_model.merge_uci_roman_urdu \
-            --input artifacts/uci/roman-urdu-458.jsonl \
-            --input artifacts/uci/rusad-854.jsonl \
-            --output artifacts/uci/combined-roman-urdu.jsonl \
-            --report artifacts/uci/combined-roman-urdu-report.json
-          python - <<'PY'
-          import json
-          from pathlib import Path
-          report = json.loads(Path('artifacts/uci/combined-roman-urdu-report.json').read_text())
-          assert report['accepted'] >= 2000, f"Too few unique, non-conflicting reviews: {report['accepted']}"
-          assert report['same_label_duplicates_removed'] >= 0
-          assert report['conflicting_label_records_dropped'] >= 0
-          assert all(count >= 400 for count in report['label_counts'].values())
-          print('UCI_CROSS_SOURCE_DEDUP_OK', report['accepted'], report['label_counts'],
-                'same-label duplicates:', report['same_label_duplicates_removed'],
-                'conflicting rows dropped:', report['conflicting_label_records_dropped'])
-          PY
-      - name: Combine programming and defensive cybersecurity curricula
-        run: |
-          cat engine/own_model/curriculum/multilingual_foundations.jsonl \
+          mkdir -p artifacts/phase6
+          cat artifacts/phase6/reasoning/train.jsonl \
+              artifacts/phase6/reasoning/validation.jsonl \
+              artifacts/phase6/reasoning/test.jsonl \
+              artifacts/phase6/coding/train.jsonl \
+              artifacts/phase6/coding/validation.jsonl \
+              artifacts/phase6/coding/test.jsonl \
               engine/own_model/curriculum/ethical_cybersecurity.jsonl \
-              artifacts/uci/combined-roman-urdu.jsonl > /tmp/combined-curriculum.jsonl
+              > artifacts/phase6/original-only.jsonl
           python - <<'PY'
           import json
+          from collections import Counter
           from pathlib import Path
-          records = [json.loads(line) for line in Path("/tmp/combined-curriculum.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
-          cyber = [item for item in records if "Category: ethical-cybersecurity-defensive" in item.get("text", "")]
-          assert len(cyber) == 25, f"Expected 25 defensive cybersecurity lessons, found {len(cyber)}"
-          assert all(item.get("source") and item.get("license") for item in cyber)
-          print("DEFENSIVE_CYBERSECURITY_LESSONS_OK:", len(cyber))
+          path = Path("artifacts/phase6/original-only.jsonl")
+          rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+          expected = 10025
+          assert len(rows) == expected, f"Expected {expected} records; found {len(rows)}"
+          assert all(isinstance(row.get("text"), str) and row["text"].strip() for row in rows)
+          assert all(row.get("license") == "CC0-1.0" for row in rows), "Non-CC0 or unclear licence found"
+          assert all(row.get("source") for row in rows), "Missing provenance source"
+          counts = Counter(row.get("category", "uncategorized") for row in rows)
+          report = {
+              "phase": "phase_6",
+              "dataset_version": "0.2.0-phase6-original-only",
+              "source_policy": "project-authored-only; CC0-1.0 declaration required; no external dataset imports",
+              "total_records": len(rows),
+              "category_counts": dict(sorted(counts.items())),
+              "license_counts": dict(Counter(row["license"] for row in rows)),
+              "training_started": False,
+              "model_learning_claim": False,
+              "note": "Generated candidate data only. Schema and syntax checks do not prove semantic correctness or model capability."
+          }
+          Path("artifacts/phase6/generation-report.json").write_text(
+              json.dumps(report, ensure_ascii=False, indent=2) + chr(10), encoding="utf-8"
+          )
+          json.loads(Path("artifacts/phase6/generation-report.json").read_text(encoding="utf-8"))
+          print(json.dumps(report, ensure_ascii=False, indent=2))
           PY
-      - name: Validate provenance, deduplicate and split the combined curriculum
+      - name: Validate, deduplicate and split corpus
         run: |
           PYTHONPATH=engine python -m own_model.prepare_dataset \
-            --input /tmp/combined-curriculum.jsonl \
-            --output artifacts/curriculum
+            --input artifacts/phase6/original-only.jsonl \
+            --output artifacts/phase6/prepared \
+            --min-records 10000
           python - <<'PY'
           import json
           from pathlib import Path
-          report = json.loads(Path("artifacts/curriculum/dataset-report.json").read_text())
-          counts = report["split_counts"]
-          print("Accepted:", report["accepted"])
-          print("Split counts:", counts)
-          assert report["accepted"] >= 2500, "Licensed Roman Urdu and project curricula were not ingested"
-          assert counts["train"] >= 20, "Not enough training records"
-          assert counts["test"] >= 2, "Held-out test split is empty or too small"
-          assert report["rejected"] == 0, "Curriculum contains rejected records"
+          report = json.loads(Path("artifacts/phase6/prepared/dataset-report.json").read_text())
+          assert report["rejected"] == 0, report
+          assert report["duplicates"] == 0, report
+          assert report["accepted"] == 10025, report
+          assert set(report["license_counts"]) == {"CC0-1.0"}
+          assert all(report["split_counts"].get(k, 0) > 0 for k in ("train", "validation", "test"))
+          print("PHASE6_ORIGINAL_CORPUS_VALIDATION_PASS")
+          print("Accepted records:", report["accepted"])
+          print("Split counts:", report["split_counts"])
+          print("Category counts:", report["category_counts"])
+          print("Language counts:", report["language_counts"])
           PY
-      - name: Generate and merge multilingual multi-step reasoning curriculum
+      - name: Install test runner
+        run: python -m pip install --disable-pip-version-check pytest
+      - name: Run complete own-model data tests
+        run: PYTHONPATH=engine python -m pytest -q engine/tests/test_prepare_dataset.py engine/tests/test_original_coding_data.py
+      - name: Write SHA-256 manifest
         run: |
-          PYTHONPATH=engine python -m own_model.reasoning_curriculum --output-dir artifacts/reasoning-curriculum --per-category 100 --seed 20261230
-          python - <<'PY'
-          import json
-          from pathlib import Path
-          base = Path('artifacts/curriculum')
-          reasoning = Path('artifacts/reasoning-curriculum')
-          combined = Path('artifacts/combined-curriculum')
-          combined.mkdir(parents=True, exist_ok=True)
-          report = json.loads((reasoning / 'reasoning-corpus-report.json').read_text())
-          assert report['total'] == 700
-          all_counts = {}
-          language_counts = {"roman-urdu": 0, "urdu-script": 0, "programming-code": 0}
-          seen = set()
-          for split in ('train', 'validation', 'test'):
-              rows = []
-              for path in (base / f'{split}.jsonl', reasoning / f'{split}.jsonl'):
-                  for line in path.read_text(encoding='utf-8').splitlines():
-                      if not line.strip():
-                          continue
-                      item = json.loads(line)
-                      text = item['text'].strip()
-                      assert text not in seen, f'Duplicate or leaked example: {text[:80]}'
-                      seen.add(text)
-                      assert item.get('source') and item.get('license')
-                      rows.append(item)
-                      locale = item.get('locale')
-                      language = item.get('language')
-                      if language == 'roman-urdu' or locale == 'roman-ur':
-                          language_counts['roman-urdu'] += 1
-                      elif language == 'programming-code' or locale == 'code':
-                          language_counts['programming-code'] += 1
-                      elif language == 'urdu-script' or locale == 'ur' or any(
-                          0x0600 <= ord(char) <= 0x077F for char in text
-                      ):
-                          language_counts['urdu-script'] += 1
-              (combined / f'{split}.jsonl').write_text(
-                  ''.join(json.dumps(row, ensure_ascii=False) + '\n' for row in rows),
-                  encoding='utf-8',
-              )
-              all_counts[split] = len(rows)
-          print('REASONING_CURRICULUM_READY', all_counts)
-          print('BALANCED_LANGUAGE_COVERAGE', language_counts)
-          assert all_counts['train'] >= 2500, f'Training split too small: {all_counts}'
-          assert all_counts['validation'] >= 300, f'Validation split too small: {all_counts}'
-          assert all_counts['test'] >= 300, f'Test split too small: {all_counts}'
-          assert language_counts['roman-urdu'] >= 1000, f'Roman Urdu coverage too small: {language_counts}'
-          assert language_counts['urdu-script'] >= 100, f'Urdu-script coverage too small: {language_counts}'
-          assert language_counts['programming-code'] >= 100, f'Code coverage too small: {language_counts}'
-          (combined / 'combined-report.json').write_text(json.dumps({
-              'split_counts': all_counts, 'reasoning_records': report['total'],
-              'language_counts': language_counts,
-              'licensed_roman_urdu_sources': ['UCI-458 CC-BY-4.0', 'UCI-854 CC-BY-4.0']
-          }, indent=2))
-          PY
-      - name: Benchmark deterministic reasoning tools on held-out examples
-        run: |
-          PYTHONPATH=engine python -m own_model.benchmark_reasoning_tools \
-            --tasks artifacts/reasoning-curriculum/reasoning-benchmark.jsonl \
-            --output artifacts/reasoning-curriculum/reasoning-tools-benchmark.json \
-            --require-exact
-          python - <<'PY'
-          import json
-          from pathlib import Path
-          report = json.loads(Path('artifacts/reasoning-curriculum/reasoning-tools-benchmark.json').read_text())
-          assert report['task_count'] == 70
-          assert report['supported'] == 70
-          assert report['exact_answers'] == 70
-          assert report['wrong_supported_answers'] == 0
-          print('REASONING_TOOLS_HELDOUT_OK', report['exact_answers'], '/', report['task_count'])
-          PY
-      - name: Verify the 200 coding problem-solving lessons are present
-        run: |
-          python - <<'PY'
-          import json
-          from pathlib import Path
-          path = Path("engine/own_model/curriculum/multilingual_foundations.jsonl")
-          records = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
-          lessons = [item for item in records if "Category: coding-problem-solving" in item.get("text", "")]
-          assert len(lessons) == 200, f"Expected exactly 200 coding lessons, found {len(lessons)}"
-          assert all(item.get("source") and item.get("license") for item in lessons)
-          print("CODING_PROBLEM_SOLVING_LESSONS_OK:", len(lessons))
-          PY
-      - name: Train pass 1 on authored curriculum
-        run: |
-          PYTHONPATH=engine python -m own_model.train \
-            --data artifacts/combined-curriculum/train.jsonl \
-            --validation-data artifacts/combined-curriculum/validation.jsonl \
-            --output artifacts/curriculum-model-pass-1 \
-            --steps 6000 --batch-size 2 --gradient-accumulation-steps 2 --context 128 \
-            --width 64 --layers 2 --heads 4 --kv-heads 2 \
-            --normalization rms_norm --feed-forward-type swiglu \
-            --tokenizer-type bpe --tokenizer-merges 500 \
-            --position-encoding rope \
-            --learning-rate 0.0005 --seed 42 --device cpu \
-            --dataset-source "Project-authored programming/defensive cybersecurity and generated reasoning curriculum; see per-record source/license metadata."
-      - name: Verify pass 1 checkpoint and evaluate held-out test data
-        run: |
-          PYTHONPATH=engine python - <<'PY'
-          from pathlib import Path
-          from own_model.inference import load_owned_model, generate_text
-          model, tokenizer, manifest = load_owned_model(Path("artifacts/curriculum-model-pass-1"), "cpu")
-          assert manifest["training_origin"] == "random_initialization"
-          assert manifest["training_data"]["examples"] >= 20
-          result = generate_text(model, tokenizer, "Python: x = 10", max_new_tokens=12, temperature=0.8)
-          assert result.startswith("Python: x = 10")
-          print("CURRICULUM_TRAINING_PASS_1_OK")
-          print("Examples:", manifest["training_data"]["examples"])
-          print("Generated characters:", len(result))
-          PY
-          PYTHONPATH=engine python -m own_model.evaluate \
-            --model-dir artifacts/curriculum-model-pass-1 \
-            --data artifacts/combined-curriculum/test.jsonl \
-            --output artifacts/curriculum-model-pass-1/evaluation.json
-      - name: Repeat from scratch — verification pass 2
-        run: |
-          PYTHONPATH=engine python -m own_model.train \
-            --data artifacts/combined-curriculum/train.jsonl \
-            --validation-data artifacts/combined-curriculum/validation.jsonl \
-            --output artifacts/curriculum-model-pass-2 \
-            --steps 6000 --batch-size 2 --gradient-accumulation-steps 2 --context 128 \
-            --width 64 --layers 2 --heads 4 --kv-heads 2 \
-            --normalization rms_norm --feed-forward-type swiglu \
-            --tokenizer-type bpe --tokenizer-merges 500 \
-            --position-encoding rope \
-            --learning-rate 0.0005 --seed 43 --device cpu \
-            --dataset-source "Project-authored programming/defensive cybersecurity and generated reasoning curriculum; see per-record source/license metadata."
-          PYTHONPATH=engine python - <<'PY'
-          from pathlib import Path
-          from own_model.inference import load_owned_model, generate_text
-          model, tokenizer, manifest = load_owned_model(Path("artifacts/curriculum-model-pass-2"), "cpu")
-          assert manifest["training_origin"] == "random_initialization"
-          assert manifest["training"]["steps"] == 6000
-          result = generate_text(model, tokenizer, "Python: x = 10", max_new_tokens=12, temperature=0.8)
-          assert result.startswith("Python: x = 10")
-          print("CURRICULUM_TRAINING_PASS_2_OK")
-          print("Examples:", manifest["training_data"]["examples"])
-          print("Generated characters:", len(result))
-          PY
-          PYTHONPATH=engine python -m own_model.evaluate \
-            --model-dir artifacts/curriculum-model-pass-2 \
-            --data artifacts/combined-curriculum/test.jsonl \
-            --output artifacts/curriculum-model-pass-2/evaluation.json
-      - name: Run independent coding-task benchmark on both checkpoints
-        run: |
-          cat > /tmp/coding-benchmark.jsonl <<'EOF'
-          {"prompt":"Python: def add(a, b):","language":"python","expected_contains":["Python: def add"]}
-          {"prompt":"JavaScript: const answer =","language":"javascript","expected_contains":["JavaScript: const"]}
-          {"prompt":"SQL: SELECT id FROM students","language":"text","expected_contains":["SQL: SELECT"]}
-          {"prompt":"HTML: <main>","language":"text","expected_contains":["HTML: <main>"]}
-          {"prompt":"Dart: void main()","language":"text","expected_contains":["Dart: void main"]}
-          EOF
-          PYTHONPATH=engine python -m own_model.benchmark --model-dir artifacts/curriculum-model-pass-1 --tasks /tmp/coding-benchmark.jsonl --max-new-tokens 12 --output artifacts/curriculum-model-pass-1/benchmark.json
-          PYTHONPATH=engine python -m own_model.benchmark --model-dir artifacts/curriculum-model-pass-2 --tasks /tmp/coding-benchmark.jsonl --max-new-tokens 12 --output artifacts/curriculum-model-pass-2/benchmark.json
-          PYTHONPATH=engine python -m own_model.benchmark --model-dir artifacts/curriculum-model-pass-1 --tasks engine/own_model/benchmarks/multilingual_reasoning.jsonl --max-new-tokens 16 --output artifacts/curriculum-model-pass-1/multilingual-reasoning.json
-          PYTHONPATH=engine python -m own_model.benchmark --model-dir artifacts/curriculum-model-pass-2 --tasks engine/own_model/benchmarks/multilingual_reasoning.jsonl --max-new-tokens 16 --output artifacts/curriculum-model-pass-2/multilingual-reasoning.json
-          PYTHONPATH=engine python -m own_model.benchmark --model-dir artifacts/curriculum-model-pass-1 --tasks artifacts/reasoning-curriculum/reasoning-benchmark.jsonl --max-new-tokens 64 --output artifacts/curriculum-model-pass-1/deep-reasoning-benchmark.json
-          PYTHONPATH=engine python -m own_model.benchmark --model-dir artifacts/curriculum-model-pass-2 --tasks artifacts/reasoning-curriculum/reasoning-benchmark.jsonl --max-new-tokens 64 --output artifacts/curriculum-model-pass-2/deep-reasoning-benchmark.json
-          python - <<'PY'
-          import json
-          from pathlib import Path
-          for name in ("curriculum-model-pass-1", "curriculum-model-pass-2"):
-              report = json.loads((Path("artifacts") / name / "deep-reasoning-benchmark.json").read_text())
-              assert report["exact_answer_tasks"] == 70
-              print(name, "exact answers:", report["exact_answer_passed"], "/", report["exact_answer_tasks"], "pass rate:", report["pass_rate"])
-          PY
-      - name: Upload curriculum reports and checkpoints
+          find artifacts/phase6 -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > artifacts/phase6/SHA256SUMS
+          cat artifacts/phase6/SHA256SUMS
+      - name: Upload generated corpus and audit reports
         uses: actions/upload-artifact@v4
         with:
-          name: multilingual-curriculum-training-experiment
-          path: |
-            artifacts/curriculum/
-            artifacts/uci/
-            artifacts/reasoning-curriculum/
-            artifacts/combined-curriculum/
-            artifacts/curriculum-model-pass-1/
-            artifacts/curriculum-model-pass-2/
+          name: phase6-original-only-corpus
+          path: artifacts/phase6/
           if-no-files-found: error
           retention-days: 30
