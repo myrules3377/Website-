@@ -73,13 +73,7 @@ jobs:
       - name: Generate 500 coding examples across 50 archetypes
         run: |
           PYTHONPATH=engine python -m own_model.coding_expansion_500_seed_bank --output artifacts/phase6/coding-expansion-500.jsonl
-      - name: Generate large-code-generation skill examples
-        run: |
-          PYTHONPATH=engine python -m own_model.large_code_generation_seed_bank --output artifacts/phase6/large-code-generation-seeds.jsonl
-              artifacts/phase6/coding-expansion-500.jsonl \
-      - name: Generate 500 coding examples across 50 archetypes
-        run: |
-          PYTHONPATH=engine python -m own_model.coding_expansion_500_seed_bank --output artifacts/phase6/coding-expansion-500.jsonl
+      - name: Generate priority coding and reasoning examples
         run: |
           PYTHONPATH=engine python -m own_model.priority_skill_expansion_seed_bank --output artifacts/phase6/priority-expansion-seeds.jsonl
       - name: Generate advanced verification skill examples
