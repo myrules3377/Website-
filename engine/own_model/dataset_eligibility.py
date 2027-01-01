@@ -26,6 +26,55 @@ SECRET_PATTERNS = (
     re.compile(r"\bsk-[A-Za-z0-9_-]{24,}\b"),
     re.compile(r"""(?i)(?:api[_-]?key|access[_-]?token|secret)\s*[:=]\s*['"][^'"]{12,}['"]"""),
 )
+def _read_jsonl(path: Path) -> Iterable[dict]:
+    """Stream plain JSONL or all pinned .jsonl.zst shards in a directory."""
+    sources = sorted(path.glob("*.jsonl.zst")) if path.is_dir() else [path]
+    if not sources:
+        raise ValueError(f"No JSONL source files found at {path}")
+    for source in sources:
+        if source.name.endswith(".zst"):
+            try:
+                import zstandard
+            except ImportError as exc:
+                raise RuntimeError("Install zstandard to read compressed dataset shards") from exc
+            with source.open("rb") as raw:
+                reader = zstandard.ZstdDecompressor().stream_reader(raw)
+                stream = io.TextIOWrapper(reader, encoding="utf-8", errors="strict")
+                try:
+                    yield from _decode_jsonl_lines(stream, source)
+                finally:
+                    stream.close()
+        else:
+            with source.open("r", encoding="utf-8") as stream:
+                yield from _decode_jsonl_lines(stream, source)
+
+
+def _decode_jsonl_lines(stream, source: Path) -> Iterable[dict]:
+    for line_no, line in enumerate(stream, 1):
+        if not line.strip():
+            continue
+        try:
+            item = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"{source}:{line_no}: malformed JSONL") from exc
+        if not isinstance(item, dict):
+            raise ValueError(f"{source}:{line_no}: each JSONL row must be an object")
+        yield item
+
+
+def _review_is_valid(item: dict) -> bool:
+    if item.get("review_status") != "approved":
+        return False
+    if not all(isinstance(item.get(key), str) and item[key].strip()
+               for key in ("reviewed_by", "reviewed_at", "review_notes")):
+        return False
+    try:
+        stamp = datetime.fromisoformat(item["reviewed_at"].replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return stamp.tzinfo is not None and stamp.utcoffset() is not None
+
+
 EMAIL = re.compile(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b")
 URL = re.compile(r"(?i)\b(?:https?://|www\.)[^\s<>]+")
 SOCIAL_HANDLE = re.compile(r"(?<!\w)@[A-Za-z0-9_]{2,}")
