@@ -24,6 +24,26 @@ PHONE_RE = re.compile("|".join([
     r"(?<!\d)(?:00)?(?:92|0)?3\d{9,}(?!\d)",
 ]))
 
+EMAIL_RE = re.compile(r"(?i)\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b")
+URL_RE = re.compile(r"(?i)\\b(?:https?://|www\\.)[^\\s<>]+")
+SOCIAL_HANDLE_RE = re.compile(r"(?<!\\w)@[A-Za-z0-9_]{2,}")
+
+
+def _sanitize_review(review: str) -> tuple[str, dict[str, int]]:
+    """Mask common contact identifiers before any training artifact is written."""
+    redactions: dict[str, int] = {}
+    for name, pattern, replacement in (
+        ("email", EMAIL_RE, "<EMAIL>"),
+        ("url", URL_RE, "<URL>"),
+        ("social_handle", SOCIAL_HANDLE_RE, "<HANDLE>"),
+        ("phone", PHONE_RE, "<PHONE>"),
+    ):
+        review, count = pattern.subn(replacement, review)
+        if count:
+            redactions[name] = count
+    return review, redactions
+
+
 
 def _normalize_label(label: str, spec: dict) -> str | None:
     return spec["label_map"].get(label.strip().casefold())
@@ -114,7 +134,8 @@ def import_dataset(input_path: Path, output_path: Path, *, dataset: str,
     grouped: dict[str, list[dict]] = defaultdict(list)
     seen: dict[str, str] = {}
     conflicting_hashes: set[str] = set()
-    malformed = duplicate = conflicts = 0
+    malformed = duplicate = conflicts = privacy_rejected_unicode = 0
+    privacy_redactions: dict[str, int] = defaultdict(int)
     for row in reader:
         if has_header and row is None:
             continue
@@ -127,7 +148,16 @@ def import_dataset(input_path: Path, output_path: Path, *, dataset: str,
         if not review or label is None:
             malformed += 1
             continue
-        review = PHONE_RE.sub("<PHONE>", review)
+        # Corrupted replacement characters are excluded rather than guessed/repaired.
+        if "\\ufffd" in review:
+            privacy_rejected_unicode += 1
+            continue
+        review, redactions = _sanitize_review(review)
+        for name, count in redactions.items():
+            privacy_redactions[name] += count
+        if not review.strip():
+            malformed += 1
+            continue
         digest = hashlib.sha256(review.encode("utf-8")).hexdigest()
         if digest in seen:
             duplicate += 1
@@ -204,6 +234,9 @@ def import_dataset(input_path: Path, output_path: Path, *, dataset: str,
         "malformed": malformed,
         "duplicates": duplicate,
         "conflicting_duplicate_labels": conflicts,
+        "privacy_redactions": dict(sorted(privacy_redactions.items())),
+        "privacy_rejected_unicode_rows": privacy_rejected_unicode,
+        "privacy_status": "automated_contact_redaction_applied_manual_review_still_required",
         "available_by_label": available_by_label,
         "imported_by_label": dict(sorted(label_counts.items())),
         "max_per_label": max_per_label,
