@@ -12,7 +12,7 @@ permissions:
   actions: write
 
 concurrency:
-  group: phase6-cc0-full-audit
+  group: phase6-cc0-full-audit-v2
   cancel-in-progress: true
 
 jobs:
