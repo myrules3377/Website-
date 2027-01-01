@@ -36,12 +36,21 @@ def _solution_fingerprint(row: dict) -> str:
     return language + ":" + _normalize_text(solution)
 
 
+def _category(row: dict) -> str | None:
+    category = row.get("category")
+    if isinstance(category, str) and category.strip():
+        return category.strip()
+    text = row.get("text", "")
+    match = re.search(r"(?m)^Category:\\s*([^\\r\\n]+)", text) if isinstance(text, str) else None
+    return match.group(1).strip() if match else None
+
+
 def audit_quality(records: list[dict], profiles: dict) -> dict:
     required = set(profiles["skills"])
     grouped = defaultdict(list)
     unrecognized = 0
     for row in records:
-        category = row.get("category") if isinstance(row, dict) else None
+        category = _category(row) if isinstance(row, dict) else None
         if category not in required:
             unrecognized += 1
             continue
