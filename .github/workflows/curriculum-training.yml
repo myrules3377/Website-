@@ -64,7 +64,7 @@ jobs:
               "note": "Generated corpus candidate only. Successful generation and schema/licence-field checks do not prove semantic correctness or model capability."
           }
           Path("artifacts/phase6/generation-report.json").write_text(
-              json.dumps(report, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8"
+              json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
           )
           print(json.dumps(report, ensure_ascii=False, indent=2))
           PY
