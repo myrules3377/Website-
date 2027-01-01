@@ -41,7 +41,7 @@ def _category(row: dict) -> str | None:
     if isinstance(category, str) and category.strip():
         return category.strip()
     text = row.get("text", "")
-    match = re.search(r"(?m)^Category:\\s*([^\\r\\n]+)", text) if isinstance(text, str) else None
+    match = re.search(r"(?m)^Category:\s*([^\r\n]+)", text) if isinstance(text, str) else None
     return match.group(1).strip() if match else None
 
 
