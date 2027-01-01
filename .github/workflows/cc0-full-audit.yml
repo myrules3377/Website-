@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: phase6-cc0-full-audit
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   full-dataset-audit:
@@ -117,6 +117,7 @@ jobs:
           email_pattern = re.compile(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b")
           missing_text = missing_meta = 0
           for shard in names:
+              print(f"Starting shard scan: {shard}; records scanned so far: {rows}", flush=True)
               path = Path("artifacts/cc0-full-audit/shards") / shard
               if not path.is_file() or path.stat().st_size == 0:
                   raise SystemExit(f"Missing or empty shard: {shard}")
@@ -134,6 +135,8 @@ jobs:
                           malformed += 1
                           continue
                       rows += 1
+                      if rows % 100000 == 0:
+                          print(f"Dataset scan progress: {rows:,} valid records across {len(repo_names):,} repositories", flush=True)
                       top_keys.update(row.keys())
                       content = row.get("text")
                       meta = row.get("meta")
@@ -153,6 +156,8 @@ jobs:
                       combined = content + " " + " ".join(str(v) for v in meta.values())
                       secret_rows += int(any(p.search(combined) for p in secret_patterns))
                       email_matches += len(email_pattern.findall(combined))
+              print(f"Finished shard: {shard}; cumulative valid records: {rows:,}", flush=True)
+          print(f"Dataset scan complete: {rows:,} valid records; {len(repo_names):,} repositories", flush=True)
           # Resume repository licence lookups from the Actions cache. Only completed
           # results are reused; rate-limited and failed lookups are retried.
           import sys
