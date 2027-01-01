@@ -120,18 +120,20 @@ def collect_licences(
     checkpoint_every: int = 25,
     request_delay_seconds: float = 0.2,
     timeout_seconds: int = 20,
+    max_total_rate_limit_wait_seconds: int = 0,
 ) -> list[dict]:
     """Resume missing/retryable lookups; never infer a licence from repository metadata."""
     if not token:
         raise ValueError("A GitHub token is required for complete repository licence collection")
-    if checkpoint_every < 1 or request_delay_seconds < 0 or timeout_seconds < 1:
-        raise ValueError("Invalid checkpoint, delay, or timeout configuration")
+    if checkpoint_every < 1 or request_delay_seconds < 0 or timeout_seconds < 1 or max_total_rate_limit_wait_seconds < 0:
+        raise ValueError("Invalid checkpoint, delay, timeout, or rate-limit wait configuration")
     licence_dir.mkdir(parents=True, exist_ok=True)
     index_path = licence_dir / "repository-licence-index.jsonl"
     rows = _load_index(index_path)
     ordered = sorted(set(repositories))
     terminal = {"LICENSE_FOUND", "LICENSE_METADATA_ONLY", "NO_LICENSE_FOUND", "INVALID_REPO_NAME"}
     processed_this_run = 0
+    total_rate_limit_waited = 0
 
     for repo in ordered:
         previous = rows.get(repo)
@@ -143,13 +145,29 @@ def collect_licences(
                 continue
 
         item = _fetch_one(repo, token, licence_dir, timeout_seconds)
+        while item["status"] == "PENDING_RATE_LIMIT":
+            retry_after = item.get("retry_after")
+            reset_at = item.get("rate_limit_reset")
+            if isinstance(retry_after, str) and retry_after.isdigit():
+                wait_seconds = int(retry_after) + 2
+            elif isinstance(reset_at, str) and reset_at.isdigit():
+                wait_seconds = max(2, int(reset_at) - int(time.time()) + 2)
+            else:
+                break
+            remaining_wait = max_total_rate_limit_wait_seconds - total_rate_limit_waited
+            if wait_seconds > remaining_wait:
+                break
+            print(f"GitHub API rate limit reached; safely waiting {wait_seconds}s before retrying {repo}.")
+            time.sleep(wait_seconds)
+            total_rate_limit_waited += wait_seconds
+            item = _fetch_one(repo, token, licence_dir, timeout_seconds)
         rows[repo] = item
         processed_this_run += 1
         if processed_this_run % checkpoint_every == 0:
             _write_index(index_path, rows)
             print(f"Licence audit checkpoint: {len(rows)}/{len(ordered)} repositories indexed")
         if item["status"] == "PENDING_RATE_LIMIT":
-            print("GitHub API rate limit reached; remaining repositories are left pending for the next scheduled run.")
+            print("GitHub API rate limit remains active; remaining repositories are left pending for the next cached run.")
             break
         if request_delay_seconds:
             time.sleep(request_delay_seconds)
