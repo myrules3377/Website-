@@ -10,8 +10,8 @@ from pathlib import Path
 
 
 def _normalize_text(value: str) -> str:
-    value = re.sub(r"\\b[0-9a-f]{8,}\\b", "<ID>", value, flags=re.I)
-    value = re.sub(r"\\b\\d+(?:\\.\\d+)?\\b", "<N>", value)
+    value = re.sub(r"\b[0-9a-f]{8,}\b", "<ID>", value, flags=re.I)
+    value = re.sub(r"\b\d+(?:\.\d+)?\b", "<N>", value)
     value = re.sub(r"'[^']*'|\"[^\"]*\"", "<STR>", value)
     return " ".join(value.casefold().split())
 
@@ -52,10 +52,7 @@ def audit_quality(records: list[dict], profiles: dict) -> dict:
     results = {}
     for skill, dimensions in profiles["skills"].items():
         rows = grouped[skill]
-        prompt_templates = {
-            _normalize_text(str(row.get("prompt", "")))
-            for row in rows
-        }
+        prompt_templates = {_normalize_text(str(row.get("prompt", ""))) for row in rows}
         solution_shapes = {_solution_fingerprint(row) for row in rows}
         prompt_count = len(prompt_templates)
         solution_count = len(solution_shapes)
@@ -94,7 +91,7 @@ def main() -> int:
     records = [json.loads(line) for line in args.input.read_text(encoding="utf-8").splitlines() if line.strip()]
     report = audit_quality(records, profiles)
     args.report.parent.mkdir(parents=True, exist_ok=True)
-    args.report.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    args.report.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0
 
