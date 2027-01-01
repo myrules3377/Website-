@@ -144,7 +144,9 @@ def collect_licences(
             ):
                 continue
 
+        previous_attempts = int(previous.get("transient_attempts", 0)) if previous else 0
         item = _fetch_one(repo, token, licence_dir, timeout_seconds)
+        transient_attempts = previous_attempts + int(item["status"] in {"HTTP_ERROR", "FETCH_ERROR"})
         while item["status"] == "PENDING_RATE_LIMIT":
             retry_after = item.get("retry_after")
             reset_at = item.get("rate_limit_reset")
@@ -161,6 +163,14 @@ def collect_licences(
             time.sleep(wait_seconds)
             total_rate_limit_waited += wait_seconds
             item = _fetch_one(repo, token, licence_dir, timeout_seconds)
+        while item["status"] in {"HTTP_ERROR", "FETCH_ERROR"} and transient_attempts < 3:
+            delay = min(30, 2 ** transient_attempts)
+            print(f"Transient licence lookup failure for {repo}; retry {transient_attempts + 1}/3 in {delay}s.")
+            time.sleep(delay)
+            item = _fetch_one(repo, token, licence_dir, timeout_seconds)
+            if item["status"] in {"HTTP_ERROR", "FETCH_ERROR"}:
+                transient_attempts += 1
+        item["transient_attempts"] = transient_attempts
         rows[repo] = item
         processed_this_run += 1
         if processed_this_run % checkpoint_every == 0:
