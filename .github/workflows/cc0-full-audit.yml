@@ -274,12 +274,12 @@ jobs:
         shell: bash
         run: |
           set +e
-          PYTHONPATH=engine python engine/own_model/dataset_eligibility.py \\
-            --records artifacts/cc0-full-audit/shards \\
-            --licence-index artifacts/cc0-full-audit/licenses/repository-licence-index.jsonl \\
-            --licence-dir artifacts/cc0-full-audit/licenses \\
-            --shard-checksums artifacts/cc0-full-audit/shards.sha256 \\
-            --audit-report artifacts/cc0-full-audit/full-dataset-report.json \\
+          PYTHONPATH=engine python engine/own_model/dataset_eligibility.py \
+            --records artifacts/cc0-full-audit/shards \
+            --licence-index artifacts/cc0-full-audit/licenses/repository-licence-index.jsonl \
+            --licence-dir artifacts/cc0-full-audit/licenses \
+            --shard-checksums artifacts/cc0-full-audit/shards.sha256 \
+            --audit-report artifacts/cc0-full-audit/full-dataset-report.json \
             --output artifacts/cc0-full-audit/eligibility
           result=$?
           set -e
