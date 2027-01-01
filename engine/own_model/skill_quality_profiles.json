@@ -1,0 +1,166 @@
+{
+  "profile_version": "1.0.0",
+  "policy": "Project-authored synthetic examples only; no external websites, datasets, or cloud AI generation.",
+  "minimum_distinct_prompt_archetypes_per_skill": 5,
+  "minimum_distinct_solution_structures_per_skill": 3,
+  "skills": {
+    "python-functions": [
+      "pure functions",
+      "input validation",
+      "collections transformations",
+      "error handling",
+      "type-aware interfaces"
+    ],
+    "debugging": [
+      "boundary defects",
+      "incorrect state",
+      "type errors",
+      "exception paths",
+      "regression fixes"
+    ],
+    "algorithms": [
+      "search",
+      "sorting",
+      "graph traversal",
+      "dynamic programming",
+      "complexity analysis"
+    ],
+    "data-structures": [
+      "lists and maps",
+      "stacks and queues",
+      "trees",
+      "sets and heaps",
+      "invariants"
+    ],
+    "unit-testing": [
+      "examples and edge cases",
+      "parameterized tests",
+      "mocks and fakes",
+      "property checks",
+      "regression tests"
+    ],
+    "code-review": [
+      "correctness",
+      "security and validation",
+      "performance",
+      "maintainability",
+      "API compatibility"
+    ],
+    "software-design": [
+      "separation of concerns",
+      "dependency inversion",
+      "state management",
+      "error boundaries",
+      "extensibility"
+    ],
+    "sql-data-modeling": [
+      "relational schema",
+      "keys and constraints",
+      "joins and aggregation",
+      "indexes and query plans",
+      "read-only query reasoning"
+    ],
+    "state-machines": [
+      "state definitions",
+      "valid transitions",
+      "invalid transitions",
+      "terminal states",
+      "invariant checks"
+    ],
+    "file-processing": [
+      "parsing",
+      "streaming",
+      "validation",
+      "encoding and formats",
+      "failure recovery"
+    ],
+    "api-design": [
+      "request validation",
+      "response contracts",
+      "pagination",
+      "idempotency",
+      "error semantics"
+    ],
+    "plugin-architecture": [
+      "interfaces",
+      "registration",
+      "lifecycle",
+      "capability boundaries",
+      "failure isolation"
+    ],
+    "multi-step-arithmetic-en": [
+      "multi-operation arithmetic",
+      "units and conversions",
+      "rates and ratios",
+      "reverse calculations",
+      "constraint checking"
+    ],
+    "multi-step-arithmetic-roman-urdu": [
+      "multi-operation arithmetic",
+      "units and conversions",
+      "rates and ratios",
+      "reverse calculations",
+      "constraint checking"
+    ],
+    "multi-step-arithmetic-urdu": [
+      "multi-operation arithmetic",
+      "units and conversions",
+      "rates and ratios",
+      "reverse calculations",
+      "constraint checking"
+    ],
+    "transitive-deduction": [
+      "category chains",
+      "necessary conclusions",
+      "counterexamples",
+      "quantifier scope",
+      "insufficient information"
+    ],
+    "ordering-constraints": [
+      "partial orders",
+      "topological ordering",
+      "before-after constraints",
+      "uniqueness checks",
+      "contradiction detection"
+    ],
+    "python-code-tracing": [
+      "variable updates",
+      "loops",
+      "branches",
+      "function calls",
+      "collections and mutation"
+    ],
+    "conditional-logic": [
+      "modus ponens",
+      "modus tollens",
+      "converse fallacy",
+      "necessary versus sufficient",
+      "multi-condition reasoning"
+    ],
+    "ethical-cybersecurity-defensive": [
+      "secure configuration",
+      "input validation",
+      "access control",
+      "logging and incident response",
+      "defensive threat modeling"
+    ]
+  },
+  "required_record_fields": [
+    "prompt",
+    "solution",
+    "expected_answer",
+    "category",
+    "locale",
+    "source",
+    "license",
+    "source_type"
+  ],
+  "validation_requirements": [
+    "schema validation",
+    "prompt and solution deduplication",
+    "category-specific semantic checks",
+    "held-out split leakage checks",
+    "secret and sensitive-data scan",
+    "language review"
+  ]
+}
