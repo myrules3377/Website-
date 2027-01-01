@@ -87,8 +87,10 @@ jobs:
           print("Category counts:", report["category_counts"])
           print("Language counts:", report["language_counts"])
           PY
+      - name: Install test runner
+        run: python -m pip install --disable-pip-version-check pytest
       - name: Run dataset preparation tests
-        run: PYTHONPATH=engine python -m unittest discover -s engine/tests -p 'test_prepare_dataset.py' -v
+        run: PYTHONPATH=engine python -m pytest -q engine/tests/test_prepare_dataset.py
       - name: Write SHA-256 manifest
         run: |
           find artifacts/phase6 -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > artifacts/phase6/SHA256SUMS
