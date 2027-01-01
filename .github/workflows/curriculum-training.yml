@@ -109,7 +109,7 @@ jobs:
               artifacts/phase6/per-skill-200-expansion.jsonl \
               artifacts/phase6/per-skill-5-logical-seeds.jsonl \
               artifacts/phase6/self-verification-500.jsonl \
-              artifacts/phase6/python-functions-minimum.jsonl \\
+              artifacts/phase6/python-functions-minimum.jsonl \
               artifacts/phase6/priority-expansion-seeds.jsonl \
               artifacts/phase6/reasoning-expansion-seeds.jsonl \
               artifacts/phase6/advanced-verification-seeds.jsonl \
