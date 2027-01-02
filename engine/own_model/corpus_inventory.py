@@ -183,7 +183,6 @@ def audit_corpora(project_root: Path) -> dict[str, Any]:
             "independent_human_review": (
                 "USER_ATTESTED_NOT_INDEPENDENT" if user_review_attested else "PENDING"
             ),
-            "provenance_and_licence_review": "PENDING",
             "privacy_and_secret_scan": "PENDING",
             "train_validation_test_leakage_audit": "PENDING",
             "comprehensive_training_eligibility": "BLOCKED",
