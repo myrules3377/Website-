@@ -25,7 +25,7 @@ def test_runs_in_hardened_docker_profile(mock_run, _which):
     assert "--read-only" in command
     assert "--cap-drop" in command and "ALL" in command
     assert "--pids-limit" in command
-    assert args.kwargs["timeout"] == 5
+    assert args.kwargs["timeout"] == 10
 
 
 @patch("own_model.isolated_code_execution.shutil.which", return_value="/usr/bin/docker")
