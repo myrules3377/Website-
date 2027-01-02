@@ -49,9 +49,17 @@ export function buildOwnModelTaskPrompt(input: OwnModelTaskInput): string {
     "\nUser task: " + task + "\nReturn a concise draft only. Do not claim tests ran.";
 }
 
+export const MIN_USEFUL_MODEL_TOKENS = 8;
+
 export function assertNonEmptyModelOutput(output: string, generatedTokens: number): string {
   if (!Number.isInteger(generatedTokens) || generatedTokens < 1 || !output.trim()) {
     throw new Error("Model generation failed: no text was produced. No output draft was saved.");
+  }
+  if (generatedTokens < MIN_USEFUL_MODEL_TOKENS) {
+    throw new Error(
+      "Local checkpoint sirf " + generatedTokens + " token generate kar saka. Useful code draft ke liye kam az kam " +
+      MIN_USEFUL_MODEL_TOKENS + " tokens chahiye. Checkpoint ki coding capability abhi verified nahi; koi incomplete draft save nahi kiya gaya."
+    );
   }
   return output.trim();
 }
