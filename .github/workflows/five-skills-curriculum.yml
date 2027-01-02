@@ -1,0 +1,39 @@
+name: Five Advanced Skills Curriculum
+
+on:
+  workflow_dispatch:
+    inputs:
+      count:
+        description: "Unique examples per skill (minimum 23000)"
+        required: true
+        default: "23000"
+  push:
+    paths:
+      - "engine/own_model/generate_five_skills_curriculum.py"
+      - ".github/workflows/five-skills-curriculum.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  generate-and-validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Generate five independent skill datasets
+        run: |
+          COUNT="${{ github.event.inputs.count || '23000' }}"
+          python engine/own_model/generate_five_skills_curriculum.py --output /tmp/five-skills --count "$COUNT"
+      - name: Upload private-use training candidate artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: my-own-vip-five-skills-curriculum
+          path: /tmp/five-skills/
+          if-no-files-found: error
+          retention-days: 30
