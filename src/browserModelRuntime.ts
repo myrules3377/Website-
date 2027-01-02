@@ -295,7 +295,7 @@ function decode(ids: number[], tokenizer: ModelManifest["tokenizer"]): string {
 
 export async function generateWithBrowserModel(
   model: BrowserModel, prompt: string, maxNewTokens = 32,
-  onProgress?: (generated: number) => void,
+  onProgress?: (generated: number, partialText: string) => void,
 ): Promise<{ text: string; generatedTokens: number; elapsedMs: number; tokensPerSecond: number }> {
   assert(prompt.trim().length > 0, "Prompt cannot be empty.");
   assert(Number.isInteger(maxNewTokens) && maxNewTokens >= 1 && maxNewTokens <= 64, "Generation limit must be between 1 and 64 tokens.");
@@ -316,7 +316,7 @@ export async function generateWithBrowserModel(
     if (next === tokenizer.eos_id) break;
     generated.push(next);
     ids.push(next);
-    onProgress?.(generated.length);
+    onProgress?.(generated.length, decode(generated, tokenizer));
     await new Promise<void>(resolve => setTimeout(resolve, 0));
   }
   const elapsedMs = performance.now() - started;
