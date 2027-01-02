@@ -40,7 +40,8 @@ describe("own-model project workflow", () => {
   it("rejects EOS-only and whitespace-only model output instead of saving a false success", () => {
     expect(() => assertNonEmptyModelOutput("", 0)).toThrow("no text was produced");
     expect(() => assertNonEmptyModelOutput("   ", 2)).toThrow("no text was produced");
-    expect(assertNonEmptyModelOutput("  const answer = 42;  ", 4)).toBe("const answer = 42;");
+    expect(() => assertNonEmptyModelOutput("x", 1)).toThrow("kam az kam 8 tokens");
+    expect(assertNonEmptyModelOutput("  const answer = 42;  ", 8)).toBe("const answer = 42;");
   });
 
   it("creates a separate reviewable output file without replacing source files", () => {
