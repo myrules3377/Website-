@@ -1,7 +1,7 @@
 name: Phase 4 Studio CI
 on:
   push:
-    branches: [main, "phase-2/**", "phase-3/**", "phase-4/**", "phase-5/**", "remove-local-http-engine"]
+    branches: [main, "phase-2/**", "phase-3/**", "phase-4/**", "phase-5/**", "chore/**", "remove-local-http-engine"]
   pull_request:
     branches: [main, "phase-2/**", "phase-3/**", "phase-4/**", "phase-5/**", "remove-local-http-engine"]
   workflow_dispatch:
