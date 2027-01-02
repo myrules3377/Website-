@@ -72,6 +72,13 @@ jobs:
         run: |
           set -euo pipefail
           docker pull python:3.11-slim
+          # Warm the freshly pulled image before the runner's strict 10-second
+          # execution timeout. This avoids treating cold Docker startup as code timeout.
+          docker run --rm -i --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges --pids-limit 16 --memory 128m \
+            --cpus 0.5 --user 65534:65534 \
+            --tmpfs /tmp:rw,noexec,nosuid,size=8m \
+            python:3.11-slim python -I -S -c "print('sandbox-image-warm')"
           PYTHONPATH=. python -m own_model.isolated_code_execution --smoke-test
       - name: Verify representative code answers in isolated sandbox
         working-directory: engine
