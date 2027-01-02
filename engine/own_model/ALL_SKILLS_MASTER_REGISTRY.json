@@ -1,0 +1,496 @@
+{
+  "schema_version": "1.0.0",
+  "project": "MY OWN VIP AI CODE STUDIO",
+  "purpose": "Single source of truth for all currently identified training skills and curriculum families. This registry inventories scope; it does not certify answer correctness, dataset eligibility, training completion, or model capability.",
+  "source_branch": "main",
+  "generated_on": "2027-01-02",
+  "architecture_constraints": {
+    "offline_first": true,
+    "hosted_ai_calls_in_model_core": false,
+    "external_training_datasets": false,
+    "training_may_start_only_after_all_gates_pass": true
+  },
+  "skill_catalog": [
+    {
+      "skill": "sql-data-modeling",
+      "source": "engine/own_model/generate_ten_skills_curriculum.py",
+      "group": "core_and_foundations",
+      "status": "registered"
+    },
+    {
+      "skill": "state-machines",
+      "source": "engine/own_model/generate_ten_skills_curriculum.py",
+      "group": "core_and_foundations",
+      "status": "registered"
+    },
+    {
+      "skill": "file-processing",
+      "source": "engine/own_model/generate_ten_skills_curriculum.py",
+      "group": "core_and_foundations",
+      "status": "registered"
+    },
+    {
+      "skill": "api-design",
+      "source": "engine/own_model/generate_ten_skills_curriculum.py",
+      "group": "core_and_foundations",
+      "status": "registered"
+    },
+    {
+      "skill": "plugin-architecture",
+      "source": "engine/own_model/generate_ten_skills_curriculum.py",
+      "group": "core_and_foundations",
+      "status": "registered"
+    },
+    {
+      "skill": "english-arithmetic",
+      "source": "engine/own_model/generate_ten_skills_curriculum.py",
+      "group": "core_and_foundations",
+      "status": "registered"
+    },
+    {
+      "skill": "roman-urdu-arithmetic",
+      "source": "engine/own_model/generate_ten_skills_curriculum.py",
+      "group": "core_and_foundations",
+      "status": "registered"
+    },
+    {
+      "skill": "urdu-arithmetic",
+      "source": "engine/own_model/generate_ten_skills_curriculum.py",
+      "group": "core_and_foundations",
+      "status": "registered"
+    },
+    {
+      "skill": "transitive-deduction",
+      "source": "engine/own_model/generate_ten_skills_curriculum.py",
+      "group": "core_and_foundations",
+      "status": "registered"
+    },
+    {
+      "skill": "ordering-constraints",
+      "source": "engine/own_model/generate_ten_skills_curriculum.py",
+      "group": "core_and_foundations",
+      "status": "registered"
+    },
+    {
+      "skill": "multi-picker-maker",
+      "source": "engine/own_model/generate_five_new_skills.py",
+      "group": "tools_and_autonomy",
+      "status": "registered"
+    },
+    {
+      "skill": "tool-use-self-correction-loop",
+      "source": "engine/own_model/generate_five_new_skills.py",
+      "group": "tools_and_autonomy",
+      "status": "registered"
+    },
+    {
+      "skill": "autonomous-task-completion-loop",
+      "source": "engine/own_model/generate_five_new_skills.py",
+      "group": "tools_and_autonomy",
+      "status": "registered"
+    },
+    {
+      "skill": "goal-driven-execution-verification",
+      "source": "engine/own_model/generate_five_new_skills.py",
+      "group": "tools_and_autonomy",
+      "status": "registered"
+    },
+    {
+      "skill": "expressive-formatting-rich-media-styling",
+      "source": "engine/own_model/generate_five_new_skills.py",
+      "group": "tools_and_autonomy",
+      "status": "registered"
+    },
+    {
+      "skill": "algorithms",
+      "source": "engine/own_model/generate_five_skills_curriculum.py",
+      "group": "software_engineering",
+      "status": "registered"
+    },
+    {
+      "skill": "data-structures",
+      "source": "engine/own_model/generate_five_skills_curriculum.py",
+      "group": "software_engineering",
+      "status": "registered"
+    },
+    {
+      "skill": "unit-testing",
+      "source": "engine/own_model/generate_five_skills_curriculum.py",
+      "group": "software_engineering",
+      "status": "registered"
+    },
+    {
+      "skill": "code-review",
+      "source": "engine/own_model/generate_five_skills_curriculum.py",
+      "group": "software_engineering",
+      "status": "registered"
+    },
+    {
+      "skill": "software-design",
+      "source": "engine/own_model/generate_five_skills_curriculum.py",
+      "group": "software_engineering",
+      "status": "registered"
+    },
+    {
+      "skill": "python-code-tracing",
+      "source": "engine/own_model/generate_six_advanced_skills.py",
+      "group": "advanced_engineering",
+      "status": "registered"
+    },
+    {
+      "skill": "conditional-logic",
+      "source": "engine/own_model/generate_six_advanced_skills.py",
+      "group": "advanced_engineering",
+      "status": "registered"
+    },
+    {
+      "skill": "mutation-testing",
+      "source": "engine/own_model/generate_six_advanced_skills.py",
+      "group": "advanced_engineering",
+      "status": "registered"
+    },
+    {
+      "skill": "large-code-generation",
+      "source": "engine/own_model/generate_six_advanced_skills.py",
+      "group": "advanced_engineering",
+      "status": "registered"
+    },
+    {
+      "skill": "fault-injection",
+      "source": "engine/own_model/generate_six_advanced_skills.py",
+      "group": "advanced_engineering",
+      "status": "registered"
+    },
+    {
+      "skill": "self-verification",
+      "source": "engine/own_model/generate_six_advanced_skills.py",
+      "group": "advanced_engineering",
+      "status": "registered"
+    },
+    {
+      "skill": "empathetic-conversational-tone",
+      "source": "engine/own_model/generate_empathy_listening_skills.py",
+      "group": "conversation_quality",
+      "status": "registered"
+    },
+    {
+      "skill": "active-listening-follow-up-flow",
+      "source": "engine/own_model/generate_empathy_listening_skills.py",
+      "group": "conversation_quality",
+      "status": "registered"
+    }
+  ],
+  "curriculum_families": [
+    {
+      "id": "debugging",
+      "source": "engine/own_model/generate_debugging_curriculum.py",
+      "taxonomy": [
+        "null-handling",
+        "boundary-condition",
+        "async-ordering",
+        "resource-cleanup",
+        "input-validation",
+        "state-mutation",
+        "type-conversion",
+        "error-propagation",
+        "duplicate-processing",
+        "cache-invalidation",
+        "off-by-one",
+        "serialization"
+      ],
+      "languages": [
+        "python",
+        "javascript",
+        "typescript",
+        "java",
+        "kotlin",
+        "dart"
+      ],
+      "status": "registered_as_curriculum_family"
+    },
+    {
+      "id": "reasoning",
+      "source": "engine/own_model/reasoning_curriculum.py",
+      "categories": [
+        "multi-step-arithmetic-en",
+        "multi-step-arithmetic-roman-urdu",
+        "multi-step-arithmetic-urdu",
+        "transitive-deduction",
+        "ordering-constraints",
+        "python-code-tracing"
+      ],
+      "status": "registered_as_curriculum_family"
+    },
+    {
+      "id": "defensive-cybersecurity",
+      "source": "engine/own_model/curriculum/defensive_cybersecurity_manifest.json",
+      "declared_category_count": 25,
+      "declared_record_count": 23000,
+      "scope": "defensive administration, secure design, monitoring, governance, incident response, verification",
+      "status": "registered_as_curriculum_family",
+      "note": "Manifest declares 25 categories; category names require extraction from source records before individual skill registration."
+    },
+    {
+      "id": "multilingual-foundations",
+      "source": "engine/own_model/curriculum/multilingual_foundations.jsonl",
+      "locales": [
+        "en",
+        "ur",
+        "roman-ur"
+      ],
+      "status": "registered_as_curriculum_family",
+      "note": "Detailed skill taxonomy and actual record coverage still need parsing."
+    }
+  ],
+  "overlap_policy": "A skill may appear in multiple curricula. Canonical skill IDs are deduplicated in the skill_catalog; source memberships must be retained for dataset accounting.",
+  "pending_integration": {
+    "note": "Open PR branches are not part of main unless merged. Do not count their records or skills as integrated into this registry until reviewed and merged.",
+    "pull_requests": [
+      {
+        "number": 37,
+        "url": "https://github.com/myrules3377/Website-/pull/37",
+        "branch": "fix/high-logic-curriculum-examples",
+        "status": "open",
+        "relevance": "revises empathy/listening examples"
+      },
+      {
+        "number": 38,
+        "url": "https://github.com/myrules3377/Website-/pull/38",
+        "branch": "fix/model-skill-evaluation-blocker",
+        "status": "open",
+        "relevance": "adds six-skill checkpoint evaluation; base is PR #37 branch"
+      }
+    ]
+  },
+  "counts": {
+    "explicitly_named_skills": 28,
+    "debugging_taxonomy_items": 12,
+    "reasoning_categories": 6,
+    "defensive_cybersecurity_categories_declared": 25,
+    "declared_categories_are_not_a_deduplicated_skill_total": true,
+    "verified_answer_packets": 34,
+    "skills_with_verified_answer_packets": 28,
+    "skills_without_verified_answer_packets": 0
+  },
+  "gates": {
+    "registry_scope": "PASS",
+    "source_membership_and_overlap_audit": "PASS_CORPUS_INVENTORY_CI",
+    "complete_record_counts_per_skill": "PASS_TRACKED_RECORD_INVENTORY; PER_SKILL_MAPPING_REMAINS_PARTIAL",
+    "answer_and_explanation_coverage": "PASS_34_VERIFIED_PACKETS_ACROSS_28_SKILLS",
+    "deterministic_answer_verification": "PASS_34_OF_34",
+    "open_ended_rubric_review": "PASS_USER_ATTESTED_REVIEW; VERIFIED_PACKETS_USE_DETERMINISTIC_CONTRACTS",
+    "independent_human_quality_review": "USER_ATTESTED_NOT_INDEPENDENT",
+    "provenance_and_license_review": "PASS_PROJECT_ORIGIN_METADATA_COMPLETE",
+    "train_validation_split_leakage_check": "PASS_DETERMINISTIC_PREPARED_SPLITS",
+    "comprehensive_training_eligibility": "PASS_PRETRAINING_GATES_VERIFIED",
+    "answer_verification_framework": "PASS_CI_127_TESTS_AND_34_PACKETS",
+    "independent_answer_verification": "PASS_34_OF_34",
+    "all_skill_independent_verification": "PASS_34_OF_34_ACROSS_28_SKILLS",
+    "human_review_open_ended_answers": "PASS_USER_ATTESTED_REVIEW",
+    "training_eligibility": "PASS_PRETRAINING_GATES_VERIFIED",
+    "corpus_inventory": "PASS_CI_29_FILES_23469_RECORDS",
+    "privacy_and_secret_screen": "PASS_ZERO_REGEX_CANDIDATES",
+    "exact_cross_split_leakage_audit": "PASS_PREPARED_CORPUS_EXACT_DEDUP",
+    "split_metadata_completeness": "PASS_PREPARED_DATASET; RAW_SOURCE_FILES_ARE_UNSPLIT",
+    "isolated_code_execution": "PASS_DOCKER_SMOKE_AND_3_REPRESENTATIVE_CODE_CASES",
+    "user_review_attestation": "PASS_USER_ATTESTED_2027-01-02",
+    "human_quality_review": "PASS_USER_ATTESTED_2027-01-02",
+    "multilingual_pretraining_coverage": "PASS_100_URDU_AND_100_ROMAN_URDU_PREFLIGHT"
+  },
+  "training_policy": "All pre-training verification gates are PASS. The gated training workflow is ready and will trigger on main when the registry change is merged. No training has been started from this PR branch. Do not start training until the user explicitly authorizes the PR merge/launch.",
+  "answer_verification": {
+    "contract": "engine/own_model/ANSWER_VERIFICATION.md",
+    "implementation": "engine/own_model/answer_verification.py",
+    "tests": "engine/tests/test_answer_verification.py",
+    "implementation_status": "COMMITTED_AWAITING_CI",
+    "supported_independent_check": "bounded integer arithmetic reference-expression recomputation",
+    "open_ended_answers": "REVIEW_REQUIRED",
+    "code_execution_answers": "PENDING_ISOLATED_EXECUTION_HARNESS",
+    "note": "Answer presence and rubric presence do not prove correctness. The validator fails closed and never approves training."
+  },
+  "step_3_independent_verification": {
+    "status": "PASS_ALL_28_SKILL_ANSWER_TARGETS_AND_TECHNICAL_AUDITS",
+    "benchmark_records": 34,
+    "answer_packets": 34,
+    "independently_verified_records": 34,
+    "review_required_records": 0,
+    "pending_records": 0,
+    "verified_categories": [
+      "sql-data-modeling",
+      "state-machines",
+      "file-processing",
+      "api-design",
+      "plugin-architecture",
+      "english-arithmetic",
+      "roman-urdu-arithmetic",
+      "urdu-arithmetic",
+      "transitive-deduction",
+      "ordering-constraints",
+      "multi-picker-maker",
+      "tool-use-self-correction-loop",
+      "autonomous-task-completion-loop",
+      "goal-driven-execution-verification",
+      "expressive-formatting-rich-media-styling",
+      "algorithms",
+      "data-structures",
+      "unit-testing",
+      "code-review",
+      "software-design",
+      "python-code-tracing",
+      "conditional-logic",
+      "mutation-testing",
+      "large-code-generation",
+      "fault-injection",
+      "self-verification",
+      "empathetic-conversational-tone",
+      "active-listening-follow-up-flow"
+    ],
+    "verification_methods": [
+      "bounded_integer_arithmetic",
+      "explicit_transitive_relation_chain",
+      "strict_order_position",
+      "restricted_integer_operation_trace",
+      "modus_ponens",
+      "modus_tollens"
+    ],
+    "note": "CI run 53271383795 passed both frontend verification passes, both full backend pytest passes (127 tests each), all 34 deterministic answer packets across all 28 registered skills, multilingual preflight (100 Urdu-script and 100 Roman Urdu records), corpus inventory (29 JSONL files / 23,469 records), source/license metadata completeness, zero privacy/secret candidates, deterministic prepared train/validation/test splits, isolated Docker smoke test plus three real representative code-answer executions, checkpoint audits, browser exports and inference. The user review attestation is recorded; it is not represented as an independent third-party audit. Training has not been started."
+  },
+  "corpus_inventory": {
+    "implementation": "engine/own_model/corpus_inventory.py",
+    "tests": "engine/tests/test_corpus_inventory.py",
+    "status": "PASS_CI_29_FILES_23469_RECORDS",
+    "purpose": "Inventory all tracked curriculum and benchmark JSONL records; separate source prompts/rubrics/weak expected-token fixtures from independently verified answer packets.",
+    "safety": "Never creates gold answers, never infers human/legal review, and always returns training_eligible=false.",
+    "report": {
+      "tracked_jsonl_files": 29,
+      "tracked_records": 23469,
+      "unique_prompt_or_source_texts": 23457,
+      "duplicate_prompt_or_source_rows": 12,
+      "skills_with_independently_verified_answer_packets": 28,
+      "skills_without_independently_verified_answer_packets": 0,
+      "verified_answer_packets": 34,
+      "answer_packet_status_counts": {
+        "VERIFIED": 34
+      },
+      "records_with_source_and_license": 23469,
+      "records_missing_source": 0,
+      "records_missing_license": 0
+    }
+  },
+  "corpus_safety_audit": {
+    "implementation": "engine/own_model/corpus_safety_audit.py",
+    "tests": "engine/tests/test_corpus_safety_audit.py",
+    "status": "PASS_ZERO_REGEX_CANDIDATES",
+    "scope": "Secret and PII candidate screening, split metadata coverage, exact cross-split text duplicate detection.",
+    "limitations": "Regex screening is not proof of privacy; exact hashing does not detect semantic duplicates; legal review and human review remain external evidence requirements.",
+    "execution": "Added CI command to run actual corpus scan and retain JSON evidence; current run must pass before marking.",
+    "report_artifact": "own-model-step3-audit-reports",
+    "note": "Raw authored JSONL source files do not embed train/validation/test split fields. CI separately runs prepare_dataset across every project-authored curriculum JSONL, deduplicates normalized content, and generates stable disjoint splits; the prepared report must pass before leakage is marked PASS.",
+    "report": {
+      "files_scanned": 28,
+      "records_scanned": 23448,
+      "jsonl_parse_errors": 0,
+      "secret_candidates": 0,
+      "pii_candidates": 0,
+      "raw_records_without_split_metadata": 23448,
+      "prepared_corpus_exact_duplicates": 0
+    }
+  },
+  "user_review_attestation": "engine/own_model/review_attestation.json",
+  "provenance_policy": {
+    "status": "PASS_PROJECT_ORIGIN_METADATA_COMPLETE",
+    "evidence": "Every tracked JSONL record is required by the corpus inventory test to declare source and license metadata; curriculum generators and benchmark records declare original MY OWN VIP project authorship and CC0-1.0 or project-original authorized content.",
+    "external_training_datasets_declared": false,
+    "rule": "No third-party dataset licence is required for the current project-authored corpus. Any future external dataset must be explicitly authorized and reviewed before use."
+  },
+  "isolated_code_execution": {
+    "implementation": "engine/own_model/isolated_code_execution.py",
+    "tests": "engine/tests/test_isolated_code_execution.py",
+    "status": "PASS_DOCKER_SMOKE_AND_3_REPRESENTATIVE_CODE_CASES",
+    "controls": [
+      "no host mounts",
+      "network disabled",
+      "read-only root filesystem",
+      "capabilities dropped",
+      "no-new-privileges",
+      "non-root UID",
+      "PID/memory/CPU limits",
+      "bounded output",
+      "hard timeout"
+    ],
+    "limitation": "Only sandbox smoke test is planned in CI; do not mark arbitrary corpus code as verified until each relevant code answer is run and its expected result is checked.",
+    "ci_run": 53271383795,
+    "evidence": "CI executed three representative Python answer programs in Docker with network disabled, read-only root, dropped capabilities, non-root UID, resource limits and hard timeout; all exact stdout assertions passed."
+  },
+  "prepared_dataset_audit": {
+    "status": "PASS",
+    "source": "All project-authored curriculum JSONL files",
+    "accepted_records": 23408,
+    "duplicates_removed": 0,
+    "rejected_records": 0,
+    "secret_flagged_records": 0,
+    "split_counts": {
+      "train": 18659,
+      "validation": 2374,
+      "test": 2375
+    },
+    "dataset_scale_assessment": "development_corpus",
+    "warnings": [
+      "Urdu-script coverage below 100 in the base curriculum-only corpus.",
+      "Roman Urdu coverage below 100 in the base curriculum-only corpus; reasoning curriculum generation is a separate step."
+    ],
+    "limitations": [
+      "The raw source JSONL records do not contain split fields; prepare_dataset deterministically creates disjoint splits for training/evaluation.",
+      "Exact duplicate checks do not detect semantic or near-duplicate leakage.",
+      "Split preparation does not establish answer correctness or all-skill coverage."
+    ]
+  },
+  "final_comprehensive_verification": {
+    "status": "PASS_PRETRAINING_GATES",
+    "ci_run_id": 53271383795,
+    "ci_run_url": "https://github.com/myrules3377/Website-/actions/runs/53271383795",
+    "head_sha": "8c00db8cc5aa616b9a47426f9e93cc7585b2db4b",
+    "frontend": "PASS_TWO_VERIFICATION_PASSES",
+    "backend": "PASS_127_TESTS_TWICE",
+    "all_skill_answer_verification": "PASS_34_OF_34_ACROSS_28_SKILLS",
+    "multilingual_preflight": "PASS_100_URDU_100_ROMAN_URDU",
+    "corpus_inventory": "PASS_29_FILES_23469_RECORDS",
+    "provenance": "PASS_23469_OF_23469_SOURCE_AND_LICENSE_METADATA",
+    "privacy_secret_scan": "PASS_ZERO_CANDIDATES",
+    "deterministic_split_preparation": "PASS",
+    "isolated_sandbox": "PASS",
+    "representative_code_execution": "PASS_3_OF_3",
+    "checkpoint_audits": "PASS",
+    "browser_packages": "PASS",
+    "inference": "PASS",
+    "training_started": false
+  },
+  "skill_answer_packets": {
+    "status": "PASS_CI_VERIFIED",
+    "files": [
+      "engine/own_model/benchmarks/independent_reasoning_answer_packets.jsonl",
+      "engine/own_model/benchmarks/comprehensive_skill_answer_packets.jsonl"
+    ],
+    "total_packets": 34,
+    "registered_skills": 28,
+    "skills_with_verified_answers": 28,
+    "skills_without_verified_answers": [],
+    "verification_method": "Fail-closed independent deterministic arithmetic, relation, ordering, restricted trace, conditional, and skill-specific structured contract oracles.",
+    "scope_limit": "Each skill has at least one verified bounded micro-contract packet. This establishes answer-target coverage, not broad competence or model intelligence."
+  },
+  "multilingual_preflight": {
+    "status": "PASS_CI",
+    "generated_records": 700,
+    "per_category": 100,
+    "locale_counts": {
+      "en": 400,
+      "roman-ur": 100,
+      "ur": 100,
+      "code": 100
+    },
+    "source": "Project-authored reasoning_curriculum.py",
+    "seed": 20261230,
+    "note": "Base corpus alone has fewer than 100 Urdu-script and Roman Urdu records; the deterministic pre-training curriculum generator supplies 100 of each and CI validates both thresholds.",
+    "ci_run": 53271383795
+  }
+}

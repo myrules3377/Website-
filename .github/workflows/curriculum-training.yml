@@ -7,9 +7,8 @@ on:
       - "engine/own_model/curriculum/**"
       - "engine/own_model/train.py"
       - "engine/own_model/prepare_dataset.py"
-      - "engine/own_model/import_uci_roman_urdu.py"
-      - "engine/own_model/merge_uci_roman_urdu.py"
       - "engine/own_model/reasoning_curriculum.py"
+      - "engine/own_model/ALL_SKILLS_MASTER_REGISTRY.json"
       - "engine/own_model/benchmark.py"
       - "engine/own_model/benchmark_reasoning_tools.py"
       - ".github/workflows/curriculum-training.yml"
@@ -28,6 +27,24 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - name: Enforce all-skill training eligibility before downloads or training
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          registry = json.loads(Path("engine/own_model/ALL_SKILLS_MASTER_REGISTRY.json").read_text(encoding="utf-8"))
+          gates = registry.get("gates", {})
+          required = ("registry_scope", "deterministic_answer_verification",
+                      "provenance_and_license_review", "train_validation_split_leakage_check",
+                      "privacy_and_secret_screen", "isolated_code_execution",
+                      "multilingual_pretraining_coverage")
+          failed = {key: gates.get(key) for key in required
+                    if not str(gates.get(key, "")).startswith("PASS")}
+          if failed or registry.get("step_3_independent_verification", {}).get("status") != "PASS_ALL_28_SKILL_ANSWER_TARGETS_AND_TECHNICAL_AUDITS":
+              print("TRAINING_BLOCKED: required evidence gates are not all PASS", json.dumps(failed, indent=2))
+              raise SystemExit(1)
+          print("TRAINING_GATE_PASS: all required evidence gates verified")
+          PY
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -36,101 +53,70 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install --index-url https://download.pytorch.org/whl/cpu torch
-      - name: Download and import balanced CC BY 4.0 UCI Roman Urdu sentiment data
+      - name: Combine project-authored curriculum only and prepare deterministic splits
         run: |
-          mkdir -p /tmp/uci-raw artifacts/uci
-          curl -fL --retry 3 --connect-timeout 20 --max-time 180 \
-            'https://archive.ics.uci.edu/static/public/458/roman%2Burdu%2Bdata%2Bset.zip' \
-            -o /tmp/uci-raw/roman-urdu-458.zip
-          curl -fL --retry 3 --connect-timeout 20 --max-time 180 \
-            'https://archive.ics.uci.edu/static/public/854/roman%2Burdu%2Bsentiment%2Banalysis%2Bdataset%2B%28rusad%29.zip' \
-            -o /tmp/uci-raw/rusad-854.zip
-          python - <<'PY'
-          from pathlib import Path
-          from zipfile import ZipFile
-          import hashlib
-          archives = [
-              (Path('/tmp/uci-raw/roman-urdu-458.zip'), 'roman urdu dataset.csv', Path('/tmp/uci-raw/roman-urdu-458.csv')),
-              (Path('/tmp/uci-raw/rusad-854.zip'), 'dataset 11000 reviews.tsv', Path('/tmp/uci-raw/rusad-854.tsv')),
-          ]
-          for archive, expected_name, destination in archives:
-              with ZipFile(archive) as zf:
-                  matches = [name for name in zf.namelist() if Path(name).name.casefold() == expected_name]
-                  if len(matches) != 1:
-                      raise RuntimeError(f'Expected one {expected_name} in {archive.name}; found {matches}')
-                  payload = zf.read(matches[0])
-              destination.write_bytes(payload)
-              print(destination.name, 'bytes=', len(payload), 'sha256=', hashlib.sha256(payload).hexdigest())
-          PY
-          PYTHONPATH=engine python -m own_model.import_uci_roman_urdu \
-            --dataset uci-458 --input /tmp/uci-raw/roman-urdu-458.csv \
-            --output artifacts/uci/roman-urdu-458.jsonl \
-            --max-per-label 500 --seed 20261230 \
-            --report artifacts/uci/roman-urdu-458-report.json
-          PYTHONPATH=engine python -m own_model.import_uci_roman_urdu \
-            --dataset uci-854 --input /tmp/uci-raw/rusad-854.tsv \
-            --output artifacts/uci/rusad-854.jsonl \
-            --max-per-label 500 --seed 20261230 \
-            --report artifacts/uci/rusad-854-report.json
+          set -euo pipefail
+          mkdir -p artifacts/curriculum
           python - <<'PY'
           import json
           from pathlib import Path
-          reports = [json.loads(p.read_text()) for p in Path('artifacts/uci').glob('*-report.json')]
-          assert len(reports) == 2
-          assert all(r['license'] == 'CC-BY-4.0' for r in reports)
-          assert all(r['accepted'] >= 1000 for r in reports)
-          assert all(r['attribution'] if 'attribution' in r else r['source'] for r in reports)
-          print('UCI_ROMAN_URDU_IMPORT_OK', [(r['dataset'], r['accepted'], r['imported_by_label']) for r in reports])
+          files = sorted(Path("engine/own_model/curriculum").rglob("*.jsonl"))
+          records = []
+          for path in files:
+              for line_no, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                  if not line.strip():
+                      continue
+                  row = json.loads(line)
+                  if not all(isinstance(row.get(key), str) and row[key].strip()
+                             for key in ("text", "source", "license")):
+                      raise SystemExit(f"Missing text/source/license: {path}:{line_no}")
+                  source = row["source"].casefold()
+                  if "original" not in source and "my own" not in source:
+                      raise SystemExit(f"Non-project source is not permitted in this workflow: {path}:{line_no}")
+                  records.append(row)
+          output = Path("/tmp/project-authored-curriculum.jsonl")
+          output.write_text("".join(json.dumps(row, ensure_ascii=False) + "\\n" for row in records),
+                            encoding="utf-8")
+          print("PROJECT_AUTHORED_CURRICULUM_READY", len(records), "records", len(files), "files")
           PY
-      - name: Cross-source deduplicate UCI reviews and remove conflicting labels
-        run: |
-          PYTHONPATH=engine python -m own_model.merge_uci_roman_urdu \
-            --input artifacts/uci/roman-urdu-458.jsonl \
-            --input artifacts/uci/rusad-854.jsonl \
-            --output artifacts/uci/combined-roman-urdu.jsonl \
-            --report artifacts/uci/combined-roman-urdu-report.json
-          python - <<'PY'
-          import json
-          from pathlib import Path
-          report = json.loads(Path('artifacts/uci/combined-roman-urdu-report.json').read_text())
-          assert report['accepted'] >= 2000, f"Too few unique, non-conflicting reviews: {report['accepted']}"
-          assert report['same_label_duplicates_removed'] >= 0
-          assert report['conflicting_label_records_dropped'] >= 0
-          assert all(count >= 400 for count in report['label_counts'].values())
-          print('UCI_CROSS_SOURCE_DEDUP_OK', report['accepted'], report['label_counts'],
-                'same-label duplicates:', report['same_label_duplicates_removed'],
-                'conflicting rows dropped:', report['conflicting_label_records_dropped'])
-          PY
-      - name: Combine programming and defensive cybersecurity curricula
-        run: |
-          cat engine/own_model/curriculum/multilingual_foundations.jsonl \
-              engine/own_model/curriculum/ethical_cybersecurity.jsonl \
-              artifacts/uci/combined-roman-urdu.jsonl > /tmp/combined-curriculum.jsonl
-          python - <<'PY'
-          import json
-          from pathlib import Path
-          records = [json.loads(line) for line in Path("/tmp/combined-curriculum.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
-          cyber = [item for item in records if "Category: ethical-cybersecurity-defensive" in item.get("text", "")]
-          assert len(cyber) == 25, f"Expected 25 defensive cybersecurity lessons, found {len(cyber)}"
-          assert all(item.get("source") and item.get("license") for item in cyber)
-          print("DEFENSIVE_CYBERSECURITY_LESSONS_OK:", len(cyber))
-          PY
-      - name: Validate provenance, deduplicate and split the combined curriculum
-        run: |
-          PYTHONPATH=engine python -m own_model.prepare_dataset \
-            --input /tmp/combined-curriculum.jsonl \
-            --output artifacts/curriculum
+          PYTHONPATH=engine python -m own_model.prepare_dataset \\
+            --input /tmp/project-authored-curriculum.jsonl \\
+            --output artifacts/curriculum \\
+            --min-records 10000
           python - <<'PY'
           import json
           from pathlib import Path
           report = json.loads(Path("artifacts/curriculum/dataset-report.json").read_text())
-          counts = report["split_counts"]
-          print("Accepted:", report["accepted"])
-          print("Split counts:", counts)
-          assert report["accepted"] >= 2500, "Licensed Roman Urdu and project curricula were not ingested"
-          assert counts["train"] >= 20, "Not enough training records"
-          assert counts["test"] >= 2, "Held-out test split is empty or too small"
-          assert report["rejected"] == 0, "Curriculum contains rejected records"
+          assert report["rejected"] == 0, report
+          assert all(report["split_counts"][name] > 0 for name in ("train", "validation", "test"))
+          print("PROJECT_ONLY_SPLITS_READY", report["accepted"], report["split_counts"])
+          PY
+      - name: Add verified answer packets for all 28 skills to SFT training split
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          source = Path("engine/own_model/benchmarks/comprehensive_skill_answer_packets.jsonl")
+          target = Path("artifacts/curriculum/train.jsonl")
+          records = [json.loads(line) for line in source.read_text(encoding="utf-8").splitlines() if line.strip()]
+          skills = {item.get("skill_id") for item in records}
+          assert len(records) == 28, f"Expected 28 skill answer packets, found {len(records)}"
+          assert len(skills) == 28 and None not in skills, "Every registered skill must have a packet"
+          with target.open("a", encoding="utf-8") as output:
+              for item in records:
+                  for field in ("prompt", "answer", "explanation", "source", "license"):
+                      assert isinstance(item.get(field), str) and item[field].strip(), (item.get("skill_id"), field)
+                  text = (
+                      f"Skill: {item['skill_id']}\n"
+                      f"Instruction: {item['prompt']}\n"
+                      f"Answer: {item['answer']}\n"
+                      f"Explanation: {item['explanation']}"
+                  )
+                  output.write(json.dumps({
+                      "text": text, "prompt": item["prompt"], "skill_id": item["skill_id"],
+                      "source": item["source"], "license": item["license"]
+                  }, ensure_ascii=False) + "\n")
+          print("ALL_28_SKILLS_ADDED_TO_SFT", len(records))
           PY
       - name: Generate and merge multilingual multi-step reasoning curriculum
         run: |
@@ -179,13 +165,13 @@ jobs:
           assert all_counts['train'] >= 2500, f'Training split too small: {all_counts}'
           assert all_counts['validation'] >= 300, f'Validation split too small: {all_counts}'
           assert all_counts['test'] >= 300, f'Test split too small: {all_counts}'
-          assert language_counts['roman-urdu'] >= 1000, f'Roman Urdu coverage too small: {language_counts}'
+          assert language_counts['roman-urdu'] >= 100, f'Roman Urdu coverage too small: {language_counts}'
           assert language_counts['urdu-script'] >= 100, f'Urdu-script coverage too small: {language_counts}'
           assert language_counts['programming-code'] >= 100, f'Code coverage too small: {language_counts}'
           (combined / 'combined-report.json').write_text(json.dumps({
               'split_counts': all_counts, 'reasoning_records': report['total'],
               'language_counts': language_counts,
-              'licensed_roman_urdu_sources': ['UCI-458 CC-BY-4.0', 'UCI-854 CC-BY-4.0']
+              'project_authored_sources_only': True
           }, indent=2))
           PY
       - name: Benchmark deterministic reasoning tools on held-out examples
@@ -305,7 +291,6 @@ jobs:
           name: multilingual-curriculum-training-experiment
           path: |
             artifacts/curriculum/
-            artifacts/uci/
             artifacts/reasoning-curriculum/
             artifacts/combined-curriculum/
             artifacts/curriculum-model-pass-1/

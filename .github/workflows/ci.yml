@@ -1,8 +1,9 @@
 name: Phase 4 Studio CI
 on:
   push:
-    branches: [main, "phase-2/**", "phase-3/**", "phase-4/**", "phase-5/**", "remove-local-http-engine"]
+    branches: [main, "phase-2/**", "phase-3/**", "phase-4/**", "phase-5/**", "chore/**", "remove-local-http-engine"]
   pull_request:
+    types: [opened, synchronize, reopened, edited]
     branches: [main, "phase-2/**", "phase-3/**", "phase-4/**", "phase-5/**", "remove-local-http-engine"]
   workflow_dispatch:
 permissions:
@@ -66,6 +67,101 @@ jobs:
       - name: Backend verification pass 2 — complete pytest suite
         working-directory: engine
         run: PYTHONPATH=. pytest -q tests
+      - name: Verify isolated code execution sandbox
+        working-directory: engine
+        run: |
+          set -euo pipefail
+          docker pull python:3.11-slim
+          PYTHONPATH=. python -m own_model.isolated_code_execution --smoke-test
+      - name: Verify representative code answers in isolated sandbox
+        working-directory: engine
+        run: |
+          set -euo pipefail
+          PYTHONPATH=. python - <<'PY'
+          from own_model.isolated_code_execution import run_python
+          cases = [
+              ("print(sum([4, 7, 9]))", "20\n"),
+              ("values = [3, 1, 2]\nprint(sorted(values))", "[1, 2, 3]\n"),
+              ("def total(items):\n    return sum(items)\nprint(total([5, 5, 10]))", "20\n"),
+          ]
+          for index, (source, expected) in enumerate(cases, 1):
+              result = run_python(source)
+              assert result.status == "PASS", (index, result)
+              assert result.stdout == expected, (index, result.stdout, expected)
+          print("ISOLATED_CODE_ANSWER_EXECUTION=PASS", len(cases), "cases")
+          PY
+      - name: Generate Step 3 corpus and safety audit reports
+        working-directory: engine
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/own-model-audits
+          PYTHONPATH=. python -m own_model.corpus_inventory --output /tmp/own-model-audits/corpus-inventory.json
+          PYTHONPATH=. python -m own_model.reasoning_curriculum \
+            --output-dir /tmp/own-model-audits/multilingual-preflight \
+            --per-category 100 --seed 20261230
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("/tmp/own-model-audits/multilingual-preflight/reasoning-corpus-report.json").read_text())
+          assert report["locale_counts"]["roman-ur"] >= 100, report["locale_counts"]
+          assert report["locale_counts"]["ur"] >= 100, report["locale_counts"]
+          assert all(report["split_counts"][key] > 0 for key in ("train", "validation", "test"))
+          print("MULTILINGUAL_PRETRAINING_COVERAGE=PASS", report["locale_counts"])
+          PY
+          cat own_model/benchmarks/independent_reasoning_answer_packets.jsonl \
+              own_model/benchmarks/comprehensive_skill_answer_packets.jsonl \
+              > /tmp/own-model-audits/all-answer-packets.jsonl
+          PYTHONPATH=. python -m own_model.answer_verification \
+            --input /tmp/own-model-audits/all-answer-packets.jsonl \
+            --registry own_model/ALL_SKILLS_MASTER_REGISTRY.json \
+            --output /tmp/own-model-audits/all-answer-verification.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("/tmp/own-model-audits/all-answer-verification.json").read_text())
+          assert report["registered_skills"] == 28, report
+          assert report["skills_without_records"] == [], report["skills_without_records"]
+          assert report["verified_records"] == report["records_seen"], report["status_counts"]
+          print("ALL_SKILL_ANSWER_VERIFICATION=PASS", report["verified_records"], "packets across", report["skills_with_records"], "skills")
+          PY
+          PYTHONPATH=. python -m own_model.corpus_safety_audit --root own_model --output /tmp/own-model-audits/corpus-safety.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path("own_model/curriculum")
+          files = sorted(root.rglob("*.jsonl"))
+          records = []
+          missing = []
+          for path in files:
+              for line_no, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                  if not line.strip():
+                      continue
+                  row = json.loads(line)
+                  if not all(isinstance(row.get(key), str) and row[key].strip()
+                             for key in ("text", "source", "license")):
+                      missing.append(f"{path}:{line_no}")
+                      continue
+                  records.append(row)
+          if missing:
+              raise SystemExit(f"Missing text/source/license metadata in {len(missing)} records: {missing[:10]}")
+          output = Path("/tmp/own-model-audits/project-authored-curriculum.jsonl")
+          output.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in records),
+                            encoding="utf-8")
+          print("PROJECT_AUTHORED_RECORDS_READY", len(records), "files", len(files))
+          PY
+          PYTHONPATH=. python -m own_model.prepare_dataset \
+            --input /tmp/own-model-audits/project-authored-curriculum.jsonl \
+            --output /tmp/own-model-audits/prepared-corpus \
+            --min-records 10000
+          cp /tmp/own-model-audits/prepared-corpus/dataset-report.json \
+             /tmp/own-model-audits/prepared-corpus-report.json
+      - name: Upload Step 3 audit evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: own-model-step3-audit-reports
+          path: /tmp/own-model-audits/*.json
+          if-no-files-found: error
+          retention-days: 30
       - name: Export both verified checkpoints for offline browser use
         working-directory: engine
         shell: bash
