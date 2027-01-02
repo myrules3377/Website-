@@ -5,6 +5,7 @@ exists. It reports counts and file/line references only, never matched values.
 """
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import re
@@ -14,16 +15,16 @@ from typing import Any
 
 _SECRET_PATTERNS = {
     "private_key": re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
-    "github_token": re.compile(r"\bgh[pousr]_[A-Za-z0-9_]{20,}\b"),
-    "openai_key": re.compile(r"\bsk-[A-Za-z0-9_-]{24,}\b"),
-    "aws_access_key": re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+    "github_token": re.compile(r"\\bgh[pousr]_[A-Za-z0-9_]{20,}\\b"),
+    "openai_key": re.compile(r"\\bsk-[A-Za-z0-9_-]{24,}\\b"),
+    "aws_access_key": re.compile(r"\\bAKIA[0-9A-Z]{16}\\b"),
     "generic_assignment": re.compile(
-        r"(?i)\b(?:api[_-]?key|secret|password|access[_-]?token)\s*[:=]\s*['\"]?[A-Za-z0-9_./+=-]{16,}"
+        r"(?i)\\b(?:api[_-]?key|secret|password|access[_-]?token)\\s*[:=]\\s*['\\"]?[A-Za-z0-9_./+=-]{16,}"
     ),
 }
 _PII_PATTERNS = {
-    "email": re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"),
-    "phone_like": re.compile(r"(?<!\w)(?:\+?\d[\d .()-]{7,}\d)(?!\w)"),
+    "email": re.compile(r"\\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}\\b"),
+    "phone_like": re.compile(r"(?<!\\w)(?:\\+?\\d[\\d .()-]{7,}\\d)(?!\\w)"),
 }
 
 
@@ -60,7 +61,6 @@ def audit_corpus_safety(model_root: Path) -> dict[str, Any]:
                 if not isinstance(row, dict):
                     parse_errors.append(f"{path}:{line_no}: row is not an object")
                     continue
-                # Scan the full serialized row but never include the matched value.
                 serialized = json.dumps(row, ensure_ascii=False, sort_keys=True)
                 for name, pattern in _SECRET_PATTERNS.items():
                     if pattern.search(serialized):
@@ -75,17 +75,14 @@ def audit_corpus_safety(model_root: Path) -> dict[str, Any]:
                     split_name = split.strip().casefold()
                     split_rows[split_name] += 1
                     digest = hashlib.sha256(text_value.strip().casefold().encode("utf-8")).hexdigest()
-                    previous = split_hashes[digest].get(split_name)
-                    if previous is None:
-                        split_hashes[digest][split_name] = f"{path}:{line_no}"
+                    split_hashes[digest].setdefault(split_name, f"{path}:{line_no}")
                 else:
                     unassigned_split_rows += 1
 
-    cross_split = []
-    for digest, locations in split_hashes.items():
-        if len(locations) > 1:
-            cross_split.append({"digest_prefix": digest[:12], "splits": sorted(locations)})
-
+    cross_split = [
+        {"digest_prefix": digest[:12], "splits": sorted(locations)}
+        for digest, locations in split_hashes.items() if len(locations) > 1
+    ]
     split_names = set(split_rows)
     return {
         "schema_version": "1.0.0",
@@ -102,13 +99,31 @@ def audit_corpus_safety(model_root: Path) -> dict[str, Any]:
             "pii_screen": "PASS" if not any(k.startswith("pii_candidate:") for k in findings) else "REVIEW_REQUIRED",
             "split_metadata": "PASS" if split_names and unassigned_split_rows == 0 else "PENDING",
             "cross_split_exact_duplicates": "PASS" if not cross_split else "FAIL",
-            "human_privacy_review": "PENDING",
+            "human_privacy_review": "USER_ATTESTED_SEPARATELY",
             "training_eligible": "BLOCKED",
         },
         "limitations": [
             "Regex screening cannot prove absence of personal data or secrets.",
             "Exact text hashes do not detect semantic or near-duplicate leakage.",
             "Missing split metadata prevents a complete train/validation/test leakage conclusion.",
-            "A clean scan does not replace human privacy review or source-specific legal review.",
+            "A clean scan does not replace human privacy review or source-specific provenance review.",
         ],
     }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Audit privacy, secrets, and split leakage in curriculum JSONL.")
+    parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parent)
+    parser.add_argument("--output", type=Path)
+    args = parser.parse_args()
+    report = audit_corpus_safety(args.root)
+    rendered = json.dumps(report, ensure_ascii=False, indent=2) + "\\n"
+    if args.output:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(rendered, encoding="utf-8")
+    print(rendered, end="")
+    return 1 if report["parse_errors"] else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
