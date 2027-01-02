@@ -1,0 +1,39 @@
+name: Six Advanced Skills Curriculum
+
+on:
+  workflow_dispatch:
+    inputs:
+      count:
+        description: "Unique examples per skill (minimum 25000)"
+        required: true
+        default: "25000"
+  push:
+    paths:
+      - "engine/own_model/generate_six_advanced_skills.py"
+      - ".github/workflows/six-advanced-skills.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  generate-and-validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Generate six independent skill datasets and validate
+        run: |
+          COUNT="${{ github.event.inputs.count || '25000' }}"
+          python engine/own_model/generate_six_advanced_skills.py --output /tmp/six-advanced-skills --count "$COUNT"
+      - name: Upload curriculum artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: my-own-vip-six-advanced-skills-curriculum
+          path: /tmp/six-advanced-skills/
+          if-no-files-found: error
+          retention-days: 30
