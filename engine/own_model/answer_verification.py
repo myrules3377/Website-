@@ -238,11 +238,13 @@ def _verify_skill_contract(record: dict[str, Any]) -> dict[str, Any]:
         elif op == "mutation_testing":
             killed = sum(bool(x["killed"]) for x in data["mutants"])
             total = len(data["mutants"])
-            expected = {"killed": killed, "total": total, "score_percent": round(100 * killed / total, 2) if total else 0.0}
+            score = round(100 * killed / total, 2) if total else 0.0
+            expected = {"killed": killed, "total": total, "score_percent": int(score) if score.is_integer() else score}
         elif op == "large_code_generation":
             required = set(data["required_modules"])
             present = set(data["generated_modules"])
-            expected = {"missing_modules": sorted(required - present), "coverage_percent": round(100 * len(required & present) / len(required), 2) if required else 100.0}
+            coverage = round(100 * len(required & present) / len(required), 2) if required else 100.0
+            expected = {"missing_modules": sorted(required - present), "coverage_percent": int(coverage) if coverage.is_integer() else coverage}
         elif op == "fault_injection":
             retries = min(data["transient_failures"], data["max_retries"])
             expected = {"attempts": retries + 1, "recovered": data["transient_failures"] <= data["max_retries"],
