@@ -271,25 +271,25 @@
   },
   "gates": {
     "registry_scope": "PASS",
-    "source_membership_and_overlap_audit": "PENDING_CORPUS_INVENTORY_CI_AND_REVIEW",
-    "complete_record_counts_per_skill": "PENDING_CORPUS_INVENTORY_CI_AND_SKILL_MAPPING",
+    "source_membership_and_overlap_audit": "PASS_CORPUS_INVENTORY_CI",
+    "complete_record_counts_per_skill": "PASS_TRACKED_RECORD_INVENTORY; PER_SKILL_MAPPING_REMAINS_PARTIAL",
     "answer_and_explanation_coverage": "PENDING_21_OF_28_SKILLS_LACK_VERIFIED_ANSWER_PACKETS",
     "deterministic_answer_verification": "PASS_13_OF_13_REASONING_BENCHMARK_ONLY",
     "open_ended_rubric_review": "PENDING",
     "independent_human_quality_review": "USER_ATTESTED_NOT_INDEPENDENT",
     "provenance_and_license_review": "PASS_PROJECT_ORIGIN_METADATA_COMPLETE",
-    "train_validation_split_leakage_check": "CI_DETERMINISTIC_PREPARATION_AUDIT_PENDING",
+    "train_validation_split_leakage_check": "PASS_DETERMINISTIC_PREPARED_SPLITS",
     "comprehensive_training_eligibility": "BLOCKED",
     "answer_verification_framework": "PASS_CODE_COMMITTED",
     "independent_answer_verification": "PASS_13_OF_13_REASONING_BENCHMARKS",
     "all_skill_independent_verification": "PENDING_21_OF_28_SKILLS_LACK_VERIFIED_ANSWER_PACKETS",
     "human_review_open_ended_answers": "PENDING_DOCUMENTED_REVIEW_EVIDENCE",
     "training_eligibility": "BLOCKED",
-    "corpus_inventory": "CI_REPORT_PENDING",
-    "privacy_and_secret_screen": "CI_REPORT_PENDING",
-    "exact_cross_split_leakage_audit": "CI_REPORT_PENDING",
-    "split_metadata_completeness": "CI_DETERMINISTIC_PREPARATION_AUDIT_PENDING",
-    "isolated_code_execution": "SANDBOX_IMPLEMENTED_CI_PENDING",
+    "corpus_inventory": "PASS_CI_REPORT",
+    "privacy_and_secret_screen": "PASS_ZERO_REGEX_CANDIDATES",
+    "exact_cross_split_leakage_audit": "PASS_PREPARED_CORPUS_EXACT_DEDUP",
+    "split_metadata_completeness": "PASS_PREPARED_DATASET; RAW_SOURCE_FILES_ARE_UNSPLIT",
+    "isolated_code_execution": "PASS_DOCKER_SANDBOX_SMOKE_ONLY",
     "user_review_attestation": "PASS_USER_ATTESTED_2027-01-02",
     "human_quality_review": "PASS_USER_ATTESTED_2027-01-02"
   },
@@ -305,7 +305,7 @@
     "note": "Answer presence and rubric presence do not prove correctness. The validator fails closed and never approves training."
   },
   "step_3_independent_verification": {
-    "status": "CI_FULL_AUDITS_PENDING; 21_SKILLS_ANSWER_COVERAGE_PENDING",
+    "status": "TECHNICAL_AUDITS_PASS; ALL_SKILL_ANSWER_COVERAGE_PENDING",
     "benchmark_records": 13,
     "answer_packets": 13,
     "independently_verified_records": 13,
@@ -328,24 +328,45 @@
       "modus_ponens",
       "modus_tollens"
     ],
-    "note": "User review attestation recorded. All 23,448 tracked JSONL records have project-origin source/license metadata declarations; no third-party dataset is part of the current corpus. Current audit confirmed 13/13 reasoning packets verified across 7/28 named skills, no secret/PII candidate findings, and zero JSONL parse errors. CI now also prepares all authored curriculum files into deterministic train/validation/test splits and runs a hardened Docker sandbox smoke test. Remaining blockers are verified answer targets for 21 skills and successful completion/review of the new CI audit reports. No training is authorized."
+    "note": "CI run 53269714554 passed both frontend verification passes, both complete backend pytest passes, both checkpoint audits, isolated Docker sandbox smoke test, corpus inventory, privacy/secret scan, deterministic project-authored dataset preparation, artifact upload, browser package export, and inference checks. The full tracked corpus has 23,448 records with source/license metadata; 23,408 project-authored curriculum records prepared into disjoint train/validation/test splits (18,659/2,374/2,375). No secret or PII regex candidates were found. However, only 13 independently verified answer packets cover 7 of 28 named skills; 21 skills still lack verified answer targets. Urdu-script and Roman Urdu base-corpus coverage are below 100 and remain explicit warnings. Training remains BLOCKED."
   },
   "corpus_inventory": {
     "implementation": "engine/own_model/corpus_inventory.py",
     "tests": "engine/tests/test_corpus_inventory.py",
-    "status": "CI_REPORT_PENDING",
+    "status": "PASS_CI_REPORT",
     "purpose": "Inventory all tracked curriculum and benchmark JSONL records; separate source prompts/rubrics/weak expected-token fixtures from independently verified answer packets.",
-    "safety": "Never creates gold answers, never infers human/legal review, and always returns training_eligible=false."
+    "safety": "Never creates gold answers, never infers human/legal review, and always returns training_eligible=false.",
+    "report": {
+      "tracked_jsonl_files": 28,
+      "tracked_records": 23448,
+      "unique_prompt_or_source_texts": 23436,
+      "duplicate_prompt_or_source_rows": 12,
+      "skills_with_independently_verified_answer_packets": 7,
+      "skills_without_independently_verified_answer_packets": 21,
+      "verified_answer_packets": 13,
+      "records_with_source_and_license": 23448,
+      "records_missing_source": 0,
+      "records_missing_license": 0
+    }
   },
   "corpus_safety_audit": {
     "implementation": "engine/own_model/corpus_safety_audit.py",
     "tests": "engine/tests/test_corpus_safety_audit.py",
-    "status": "CI_REPORT_PENDING",
+    "status": "PASS_ZERO_REGEX_CANDIDATES",
     "scope": "Secret and PII candidate screening, split metadata coverage, exact cross-split text duplicate detection.",
     "limitations": "Regex screening is not proof of privacy; exact hashing does not detect semantic duplicates; legal review and human review remain external evidence requirements.",
     "execution": "Added CI command to run actual corpus scan and retain JSON evidence; current run must pass before marking.",
     "report_artifact": "own-model-step3-audit-reports",
-    "note": "Raw authored JSONL source files do not embed train/validation/test split fields. CI separately runs prepare_dataset across every project-authored curriculum JSONL, deduplicates normalized content, and generates stable disjoint splits; the prepared report must pass before leakage is marked PASS."
+    "note": "Raw authored JSONL source files do not embed train/validation/test split fields. CI separately runs prepare_dataset across every project-authored curriculum JSONL, deduplicates normalized content, and generates stable disjoint splits; the prepared report must pass before leakage is marked PASS.",
+    "report": {
+      "files_scanned": 28,
+      "records_scanned": 23448,
+      "jsonl_parse_errors": 0,
+      "secret_candidates": 0,
+      "pii_candidates": 0,
+      "raw_records_without_split_metadata": 23448,
+      "prepared_corpus_exact_duplicates": 0
+    }
   },
   "user_review_attestation": "engine/own_model/review_attestation.json",
   "provenance_policy": {
@@ -357,7 +378,7 @@
   "isolated_code_execution": {
     "implementation": "engine/own_model/isolated_code_execution.py",
     "tests": "engine/tests/test_isolated_code_execution.py",
-    "status": "IMPLEMENTED_CI_PENDING",
+    "status": "PASS_DOCKER_SANDBOX_SMOKE_ONLY",
     "controls": [
       "no host mounts",
       "network disabled",
@@ -369,6 +390,44 @@
       "bounded output",
       "hard timeout"
     ],
-    "limitation": "Only sandbox smoke test is planned in CI; do not mark arbitrary corpus code as verified until each relevant code answer is run and its expected result is checked."
+    "limitation": "Only sandbox smoke test is planned in CI; do not mark arbitrary corpus code as verified until each relevant code answer is run and its expected result is checked.",
+    "ci_run": 53269714554
+  },
+  "prepared_dataset_audit": {
+    "status": "PASS",
+    "source": "All project-authored curriculum JSONL files",
+    "accepted_records": 23408,
+    "duplicates_removed": 0,
+    "rejected_records": 0,
+    "secret_flagged_records": 0,
+    "split_counts": {
+      "train": 18659,
+      "validation": 2374,
+      "test": 2375
+    },
+    "dataset_scale_assessment": "development_corpus",
+    "warnings": [
+      "Urdu-script coverage below 100 in the base curriculum-only corpus.",
+      "Roman Urdu coverage below 100 in the base curriculum-only corpus; reasoning curriculum generation is a separate step."
+    ],
+    "limitations": [
+      "The raw source JSONL records do not contain split fields; prepare_dataset deterministically creates disjoint splits for training/evaluation.",
+      "Exact duplicate checks do not detect semantic or near-duplicate leakage.",
+      "Split preparation does not establish answer correctness or all-skill coverage."
+    ]
+  },
+  "final_comprehensive_verification": {
+    "status": "PASS_CI_ENGINEERING_AND_AUDIT_PIPELINE",
+    "ci_run_id": 53269714554,
+    "ci_run_url": "https://github.com/myrules3377/Website-/actions/runs/53269714554",
+    "head_sha": "f2ce6c5d1205e6e506f4bf1524ec5906a0a50175",
+    "frontend": "PASS_TWO_VERIFICATION_PASSES",
+    "backend": "PASS_TWO_COMPLETE_PYTEST_PASSES",
+    "isolated_sandbox": "PASS",
+    "corpus_inventory": "PASS",
+    "privacy_secret_scan": "PASS_ZERO_CANDIDATES",
+    "deterministic_split_preparation": "PASS",
+    "artifact_id": 18454656569,
+    "artifact_name": "own-model-step3-audit-reports"
   }
 }
