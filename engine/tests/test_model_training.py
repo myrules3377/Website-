@@ -8,6 +8,7 @@ from own_model.train import (
     capture_rng_state, file_sha256, measure_validation_loss, restore_rng_state,
     train_accumulated_step, encode_instruction_examples, make_instruction_batches,
     train_instruction_accumulated_step, measure_instruction_validation_loss,
+    build_category_balanced_sampling_weights,
 )
 
 
@@ -185,3 +186,40 @@ def test_main_trainer_runs_completion_only_objective_end_to_end(tmp_path, monkey
     assert manifest["training"]["objective"] == "completion-only-supervised-finetuning-with-full-text-fallback"
     assert manifest["validation"]["completion_tokens_scored"] > 0
     assert "average_completion_cross_entropy" in manifest["validation"]
+
+def test_bpe_prompt_completion_boundary_preserves_completion_targets():
+    from own_model.tokenizer import ByteBPETokenizer
+
+    text = "Sentiment: Positive"
+    prompt = "Sentiment:"
+    tokenizer = ByteBPETokenizer.train([text] * 8, num_merges=40)
+    examples = encode_instruction_examples([{"prompt": prompt, "text": text}], tokenizer)
+    tokens, loss_start = examples[0]
+
+    expected = [
+        tokenizer.bos_id,
+        *tokenizer.encode(prompt, add_special_tokens=False),
+        *tokenizer.encode(text[len(prompt):], add_special_tokens=False),
+        tokenizer.eos_id,
+    ]
+    assert tokens == expected
+    # At least one completion token plus EOS must receive loss; prompt tokens
+    # must not be counted as completion merely because a BPE merge crosses it.
+    assert len(tokens) - 1 - loss_start >= 2
+    assert tokens[loss_start] != tokenizer.eos_id
+
+
+def test_category_balanced_sampling_gives_each_category_equal_total_weight():
+    tokenizer = ByteTokenizer()
+    records = [
+        {"prompt": "Q:", "text": f"Q: sentiment answer {i}", "category": "sentiment"}
+        for i in range(10)
+    ] + [
+        {"prompt": "Q:", "text": f"Q: coding answer {i}", "category": "coding"}
+        for i in range(2)
+    ]
+    weights = build_category_balanced_sampling_weights(records, tokenizer)
+    assert len(weights) == len(records)
+    sentiment_total = sum(weights[:10])
+    coding_total = sum(weights[10:])
+    assert sentiment_total == pytest.approx(coding_total)
