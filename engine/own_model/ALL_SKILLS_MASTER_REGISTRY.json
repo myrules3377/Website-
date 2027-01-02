@@ -274,12 +274,23 @@
     "source_membership_and_overlap_audit": "PENDING",
     "complete_record_counts_per_skill": "PENDING",
     "answer_and_explanation_coverage": "PENDING",
-    "deterministic_answer_verification": "PENDING",
+    "deterministic_answer_verification": "PENDING_CI_AND_CORPUS_AUDIT",
     "open_ended_rubric_review": "PENDING",
     "independent_human_quality_review": "PENDING",
     "provenance_and_license_review": "PENDING",
     "train_validation_split_leakage_check": "PENDING",
-    "comprehensive_training_eligibility": "BLOCKED"
+    "comprehensive_training_eligibility": "BLOCKED",
+    "answer_verification_framework": "PASS_CODE_COMMITTED"
   },
-  "training_policy": "Do not dispatch training from this registry alone. Comprehensive training is allowed only after every registered skill has eligible, verified examples and all required quality, provenance, privacy, split, and workflow gates pass."
+  "training_policy": "Do not dispatch training from this registry alone. Comprehensive training is allowed only after every registered skill has eligible, verified examples and all required quality, provenance, privacy, split, and workflow gates pass.",
+  "answer_verification": {
+    "contract": "engine/own_model/ANSWER_VERIFICATION.md",
+    "implementation": "engine/own_model/answer_verification.py",
+    "tests": "engine/tests/test_answer_verification.py",
+    "implementation_status": "COMMITTED_AWAITING_CI",
+    "supported_independent_check": "bounded integer arithmetic reference-expression recomputation",
+    "open_ended_answers": "REVIEW_REQUIRED",
+    "code_execution_answers": "PENDING_ISOLATED_EXECUTION_HARNESS",
+    "note": "Answer presence and rubric presence do not prove correctness. The validator fails closed and never approves training."
+  }
 }
