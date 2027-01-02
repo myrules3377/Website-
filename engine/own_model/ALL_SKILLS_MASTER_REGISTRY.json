@@ -271,20 +271,21 @@
   },
   "gates": {
     "registry_scope": "PASS",
-    "source_membership_and_overlap_audit": "PENDING",
-    "complete_record_counts_per_skill": "PENDING",
-    "answer_and_explanation_coverage": "PENDING",
-    "deterministic_answer_verification": "PARTIAL_REASONING_BENCHMARK_PASS_ALL_SKILL_CORPUS_AUDIT_PENDING",
+    "source_membership_and_overlap_audit": "PENDING_CORPUS_INVENTORY_CI_AND_REVIEW",
+    "complete_record_counts_per_skill": "PENDING_CORPUS_INVENTORY_CI_AND_SKILL_MAPPING",
+    "answer_and_explanation_coverage": "PENDING_ALL_SKILLS",
+    "deterministic_answer_verification": "PASS_13_OF_13_REASONING_BENCHMARK_ONLY",
     "open_ended_rubric_review": "PENDING",
-    "independent_human_quality_review": "PENDING",
-    "provenance_and_license_review": "PENDING",
-    "train_validation_split_leakage_check": "PENDING",
+    "independent_human_quality_review": "PENDING_DOCUMENTED_EVIDENCE",
+    "provenance_and_license_review": "PENDING_INDEPENDENT_REVIEW",
+    "train_validation_split_leakage_check": "PENDING_FULL_CORPUS_AUDIT",
     "comprehensive_training_eligibility": "BLOCKED",
     "answer_verification_framework": "PASS_CODE_COMMITTED",
     "independent_answer_verification": "PASS_13_OF_13_REASONING_BENCHMARKS",
     "all_skill_independent_verification": "PENDING",
     "human_review_open_ended_answers": "PENDING_DOCUMENTED_REVIEW_EVIDENCE",
-    "training_eligibility": "BLOCKED"
+    "training_eligibility": "BLOCKED",
+    "corpus_inventory": "PASS_CODE_COMMITTED_AWAITING_CI"
   },
   "training_policy": "Do not dispatch training from this registry alone. Comprehensive training is allowed only after every registered skill has eligible, verified examples and all required quality, provenance, privacy, split, and workflow gates pass.",
   "answer_verification": {
@@ -298,7 +299,7 @@
     "note": "Answer presence and rubric presence do not prove correctness. The validator fails closed and never approves training."
   },
   "step_3_independent_verification": {
-    "status": "BENCHMARK_VERIFICATION_PASS_ALL_SKILL_VERIFICATION_PENDING",
+    "status": "REASONING_BENCHMARK_PASS_ALL_SKILL_CORPUS_AUDIT_IN_PROGRESS",
     "benchmark_records": 13,
     "answer_packets": 13,
     "independently_verified_records": 13,
@@ -321,6 +322,13 @@
       "modus_ponens",
       "modus_tollens"
     ],
-    "note": "All 13 independent reasoning benchmark answer packets now pass deterministic, bounded proof oracles. This closes the 13-record reasoning benchmark only. It does not certify all 28 registered skills, generated curriculum corpora, human-reviewed open-ended answers, provenance/licensing, privacy, or split leakage."
+    "note": "All 13 reasoning benchmark answer packets pass deterministic bounded proof oracles. A new tracked-corpus inventory tool and regression test have been committed but await CI. The 13-record benchmark does not certify all 28 registered skills, prompt-only curricula, human review, provenance/licensing, privacy, or split leakage."
+  },
+  "corpus_inventory": {
+    "implementation": "engine/own_model/corpus_inventory.py",
+    "tests": "engine/tests/test_corpus_inventory.py",
+    "status": "COMMITTED_AWAITING_CI",
+    "purpose": "Inventory all tracked curriculum and benchmark JSONL records; separate source prompts/rubrics/weak expected-token fixtures from independently verified answer packets.",
+    "safety": "Never creates gold answers, never infers human/legal review, and always returns training_eligible=false."
   }
 }
