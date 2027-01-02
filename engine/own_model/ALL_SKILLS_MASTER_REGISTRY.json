@@ -276,8 +276,8 @@
     "answer_and_explanation_coverage": "PENDING_ALL_SKILLS",
     "deterministic_answer_verification": "PASS_13_OF_13_REASONING_BENCHMARK_ONLY",
     "open_ended_rubric_review": "PENDING",
-    "independent_human_quality_review": "PENDING_DOCUMENTED_EVIDENCE",
-    "provenance_and_license_review": "PENDING_INDEPENDENT_REVIEW",
+    "independent_human_quality_review": "PENDING_HUMAN_EVIDENCE",
+    "provenance_and_license_review": "PENDING_SOURCE_SPECIFIC_REVIEW",
     "train_validation_split_leakage_check": "PENDING_FULL_CORPUS_AUDIT",
     "comprehensive_training_eligibility": "BLOCKED",
     "answer_verification_framework": "PASS_CODE_COMMITTED",
@@ -285,7 +285,11 @@
     "all_skill_independent_verification": "PENDING",
     "human_review_open_ended_answers": "PENDING_DOCUMENTED_REVIEW_EVIDENCE",
     "training_eligibility": "BLOCKED",
-    "corpus_inventory": "PASS_CODE_COMMITTED_AWAITING_CI"
+    "corpus_inventory": "PASS_CODE_COMMITTED_AWAITING_CI",
+    "privacy_and_secret_screen": "PASS_CODE_COMMITTED_AWAITING_CI",
+    "exact_cross_split_leakage_audit": "PASS_CODE_COMMITTED_AWAITING_CI",
+    "split_metadata_completeness": "PENDING_AUDIT_OUTPUT",
+    "isolated_code_execution": "PENDING_SAFE_HARNESS_AND_SCOPE"
   },
   "training_policy": "Do not dispatch training from this registry alone. Comprehensive training is allowed only after every registered skill has eligible, verified examples and all required quality, provenance, privacy, split, and workflow gates pass.",
   "answer_verification": {
@@ -330,5 +334,12 @@
     "status": "COMMITTED_AWAITING_CI",
     "purpose": "Inventory all tracked curriculum and benchmark JSONL records; separate source prompts/rubrics/weak expected-token fixtures from independently verified answer packets.",
     "safety": "Never creates gold answers, never infers human/legal review, and always returns training_eligible=false."
+  },
+  "corpus_safety_audit": {
+    "implementation": "engine/own_model/corpus_safety_audit.py",
+    "tests": "engine/tests/test_corpus_safety_audit.py",
+    "status": "COMMITTED_AWAITING_CI",
+    "scope": "Secret and PII candidate screening, split metadata coverage, exact cross-split text duplicate detection.",
+    "limitations": "Regex screening is not proof of privacy; exact hashing does not detect semantic duplicates; legal review and human review remain external evidence requirements."
   }
 }
