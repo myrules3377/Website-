@@ -91,12 +91,12 @@ def snippet(language: str, bug: str, n: int) -> str:
             "resource-cleanup": "String read(Path path) throws Exception { var r = Files.newBufferedReader(path); return r.readLine(); }",
             "input-validation": "int pageSize(String value) { return Integer.parseInt(value); }",
             "state-mutation": "List<String> addTag(List<String> tags, String tag) { tags.add(tag); return tags; }",
-            "type-conversion": "boolean isAdult(String age) { return age.compareTo("18") >= 0; }",
+            "type-conversion": 'boolean isAdult(String age) { return age.compareTo("18") >= 0; }',
             "error-propagation": "Config load(Reader r) { try { return parse(r); } catch (Exception e) { return new Config(); } }",
             "duplicate-processing": "void apply(Event e, List<Event> events) { events.add(e); }",
             "cache-invalidation": "Item get(String key) { return cache.getOrDefault(key, store.get(key)); }",
             "off-by-one": "for (int i = 1; i < items.size(); i++) total += items.get(i).value();",
-            "serialization": "Item decode(String json) { return parser.parse(json).get("title"); }",
+            "serialization": 'Item decode(String json) { return parser.parse(json).get("title"); }',
         }
     elif language == "kotlin":
         samples = {
@@ -106,12 +106,12 @@ def snippet(language: str, bug: str, n: int) -> str:
             "resource-cleanup": "fun read(path: Path) = Files.newBufferedReader(path).readLine()",
             "input-validation": "fun pageSize(value: String) = value.toInt()",
             "state-mutation": "fun addTag(tags: MutableList<String>, tag: String) = tags.apply { add(tag) }",
-            "type-conversion": "fun isAdult(age: String) = age >= "18"",
+            "type-conversion": 'fun isAdult(age: String) = age >= "18"',
             "error-propagation": "fun loadConfig(read: () -> Config) = try { read() } catch (_: Exception) { Config() }",
             "duplicate-processing": "fun apply(event: Event, records: MutableList<Event>) { records.add(event) }",
             "cache-invalidation": "fun getItem(key: String) = cache[key] ?: store[key]",
             "off-by-one": "for (i in 1 until items.size) total += items[i].value",
-            "serialization": "fun decode(json: JsonObject) = json["title"]!!.jsonPrimitive.content",
+            "serialization": 'fun decode(json: JsonObject) = json["title"]!!.jsonPrimitive.content',
         }
     else:
         samples = {
