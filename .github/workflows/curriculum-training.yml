@@ -7,8 +7,6 @@ on:
       - "engine/own_model/curriculum/**"
       - "engine/own_model/train.py"
       - "engine/own_model/prepare_dataset.py"
-      - "engine/own_model/import_uci_roman_urdu.py"
-      - "engine/own_model/merge_uci_roman_urdu.py"
       - "engine/own_model/reasoning_curriculum.py"
       - "engine/own_model/benchmark.py"
       - "engine/own_model/benchmark_reasoning_tools.py"
@@ -134,13 +132,13 @@ jobs:
           assert all_counts['train'] >= 2500, f'Training split too small: {all_counts}'
           assert all_counts['validation'] >= 300, f'Validation split too small: {all_counts}'
           assert all_counts['test'] >= 300, f'Test split too small: {all_counts}'
-          assert language_counts['roman-urdu'] >= 1000, f'Roman Urdu coverage too small: {language_counts}'
+          assert language_counts['roman-urdu'] >= 100, f'Roman Urdu coverage too small: {language_counts}'
           assert language_counts['urdu-script'] >= 100, f'Urdu-script coverage too small: {language_counts}'
           assert language_counts['programming-code'] >= 100, f'Code coverage too small: {language_counts}'
           (combined / 'combined-report.json').write_text(json.dumps({
               'split_counts': all_counts, 'reasoning_records': report['total'],
               'language_counts': language_counts,
-              'licensed_roman_urdu_sources': ['UCI-458 CC-BY-4.0', 'UCI-854 CC-BY-4.0']
+              'project_authored_sources_only': True
           }, indent=2))
           PY
       - name: Benchmark deterministic reasoning tools on held-out examples
@@ -260,7 +258,6 @@ jobs:
           name: multilingual-curriculum-training-experiment
           path: |
             artifacts/curriculum/
-            artifacts/uci/
             artifacts/reasoning-curriculum/
             artifacts/combined-curriculum/
             artifacts/curriculum-model-pass-1/
