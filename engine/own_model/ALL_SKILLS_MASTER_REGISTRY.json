@@ -274,14 +274,14 @@
     "source_membership_and_overlap_audit": "PENDING",
     "complete_record_counts_per_skill": "PENDING",
     "answer_and_explanation_coverage": "PENDING",
-    "deterministic_answer_verification": "PENDING_CI_AND_CORPUS_AUDIT",
+    "deterministic_answer_verification": "PARTIAL_REASONING_BENCHMARK_PASS_ALL_SKILL_CORPUS_AUDIT_PENDING",
     "open_ended_rubric_review": "PENDING",
     "independent_human_quality_review": "PENDING",
     "provenance_and_license_review": "PENDING",
     "train_validation_split_leakage_check": "PENDING",
     "comprehensive_training_eligibility": "BLOCKED",
     "answer_verification_framework": "PASS_CODE_COMMITTED",
-    "independent_answer_verification": "PARTIAL_5_OF_13_ARITHMETIC_VERIFIED_8_REVIEW_REQUIRED",
+    "independent_answer_verification": "PASS_13_OF_13_REASONING_BENCHMARKS",
     "all_skill_independent_verification": "PENDING",
     "human_review_open_ended_answers": "PENDING_DOCUMENTED_REVIEW_EVIDENCE",
     "training_eligibility": "BLOCKED"
@@ -298,23 +298,29 @@
     "note": "Answer presence and rubric presence do not prove correctness. The validator fails closed and never approves training."
   },
   "step_3_independent_verification": {
-    "status": "IN_PROGRESS",
+    "status": "BENCHMARK_VERIFICATION_PASS_ALL_SKILL_VERIFICATION_PENDING",
     "benchmark_records": 13,
     "answer_packets": 13,
-    "independently_verified_records": 5,
-    "review_required_records": 8,
+    "independently_verified_records": 13,
+    "review_required_records": 0,
     "pending_records": 0,
-    "independently_verified_categories": [
+    "verified_categories": [
       "english-arithmetic",
       "roman-urdu-arithmetic",
-      "urdu-arithmetic"
-    ],
-    "review_required_categories": [
+      "urdu-arithmetic",
       "transitive-deduction",
       "ordering-constraints",
       "python-code-tracing",
       "conditional-logic"
     ],
-    "note": "All 13 benchmark prompts now have answer packets and worked explanations. Five arithmetic answers are independently recomputed by the bounded arithmetic oracle. Eight logic/code-tracing answers are authored with explicit rubrics but remain REVIEW_REQUIRED; answer presence and rubric presence are not independent proof."
+    "verification_methods": [
+      "bounded_integer_arithmetic",
+      "explicit_transitive_relation_chain",
+      "strict_order_position",
+      "restricted_integer_operation_trace",
+      "modus_ponens",
+      "modus_tollens"
+    ],
+    "note": "All 13 independent reasoning benchmark answer packets now pass deterministic, bounded proof oracles. This closes the 13-record reasoning benchmark only. It does not certify all 28 registered skills, generated curriculum corpora, human-reviewed open-ended answers, provenance/licensing, privacy, or split leakage."
   }
 }
