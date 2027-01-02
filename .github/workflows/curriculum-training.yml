@@ -91,21 +91,51 @@ jobs:
           assert all(report["split_counts"][name] > 0 for name in ("train", "validation", "test"))
           print("PROJECT_ONLY_SPLITS_READY", report["accepted"], report["split_counts"])
           PY
-      - name: Add verified answer packets for all 28 skills to SFT training split
+      - name: Add independently verified answer packets for all 28 skills to SFT training split
         run: |
           python - <<'PY'
           import json
           from pathlib import Path
-          source = Path("engine/own_model/benchmarks/comprehensive_skill_answer_packets.jsonl")
+
+          registry = json.loads(Path("engine/own_model/ALL_SKILLS_MASTER_REGISTRY.json").read_text(encoding="utf-8"))
+          expected_skills = {item["skill"] for item in registry["skill_catalog"]}
+          expected_packets = registry["counts"]["verified_answer_packets"]
+          verification = registry["step_3_independent_verification"]
+          assert verification["status"] == "PASS_ALL_28_SKILL_ANSWER_TARGETS_AND_TECHNICAL_AUDITS"
+          assert verification["independently_verified_records"] == expected_packets
+          assert verification["review_required_records"] == 0
+          assert verification["pending_records"] == 0
+
+          packet_files = (
+              Path("engine/own_model/benchmarks/independent_reasoning_answer_packets.jsonl"),
+              Path("engine/own_model/benchmarks/comprehensive_skill_answer_packets.jsonl"),
+          )
+          records = []
+          for source in packet_files:
+              for line_no, line in enumerate(source.read_text(encoding="utf-8").splitlines(), 1):
+                  if not line.strip():
+                      continue
+                  item = json.loads(line)
+                  item["_packet_file"] = source.name
+                  item["_packet_line"] = line_no
+                  records.append(item)
+
+          actual_skills = {item.get("skill_id") for item in records}
+          assert len(records) == expected_packets, (
+              f"Registry expects {expected_packets} verified packets; found {len(records)}"
+          )
+          assert actual_skills == expected_skills, (
+              f"Skill packet mismatch; missing={sorted(expected_skills - actual_skills)}, "
+              f"unexpected={sorted(actual_skills - expected_skills)}"
+          )
+
           target = Path("artifacts/curriculum/train.jsonl")
-          records = [json.loads(line) for line in source.read_text(encoding="utf-8").splitlines() if line.strip()]
-          skills = {item.get("skill_id") for item in records}
-          assert len(records) == 28, f"Expected 28 skill answer packets, found {len(records)}"
-          assert len(skills) == 28 and None not in skills, "Every registered skill must have a packet"
           with target.open("a", encoding="utf-8") as output:
               for item in records:
-                  for field in ("prompt", "answer", "explanation", "source", "license"):
-                      assert isinstance(item.get(field), str) and item[field].strip(), (item.get("skill_id"), field)
+                  for field in ("skill_id", "prompt", "answer", "explanation", "source", "license", "verification_method"):
+                      assert isinstance(item.get(field), str) and item[field].strip(), (
+                          item.get("skill_id"), field, item.get("_packet_file"), item.get("_packet_line")
+                      )
                   text = (
                       f"Skill: {item['skill_id']}\n"
                       f"Instruction: {item['prompt']}\n"
@@ -113,10 +143,17 @@ jobs:
                       f"Explanation: {item['explanation']}"
                   )
                   output.write(json.dumps({
-                      "text": text, "prompt": item["prompt"], "skill_id": item["skill_id"],
-                      "source": item["source"], "license": item["license"]
+                      "text": text,
+                      "prompt": item["prompt"],
+                      "skill_id": item["skill_id"],
+                      "source": item["source"],
+                      "license": item["license"],
+                      "verification_method": item["verification_method"],
+                      "packet_file": item["_packet_file"],
                   }, ensure_ascii=False) + "\n")
-          print("ALL_28_SKILLS_ADDED_TO_SFT", len(records))
+
+          print("ALL_VERIFIED_SKILL_PACKETS_ADDED_TO_SFT", len(records))
+          print("REGISTERED_SKILLS_COVERED", len(actual_skills))
           PY
       - name: Generate and merge multilingual multi-step reasoning curriculum
         run: |
