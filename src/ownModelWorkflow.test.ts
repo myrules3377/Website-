@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  assertNonEmptyModelOutput,
   buildOwnModelTaskPrompt,
   createOwnModelOutputFile,
   isSafeProjectPath,
@@ -34,6 +35,12 @@ describe("own-model project workflow", () => {
     expect(() => validateProjectFiles([{ path: "a.js", content: "" }, { path: "a.js", content: "" }])).toThrow("Duplicate");
     expect(() => validateProjectFiles([{ path: "a.js", content: "x".repeat(2 * 1024 * 1024 + 1) }])).toThrow("2 MB");
     expect(() => validateProjectFiles(Array.from({ length: 201 }, (_, i) => ({ path: i + ".txt", content: "" })))).toThrow("200-file");
+  });
+
+  it("rejects EOS-only and whitespace-only model output instead of saving a false success", () => {
+    expect(() => assertNonEmptyModelOutput("", 0)).toThrow("no text was produced");
+    expect(() => assertNonEmptyModelOutput("   ", 2)).toThrow("no text was produced");
+    expect(assertNonEmptyModelOutput("  const answer = 42;  ", 4)).toBe("const answer = 42;");
   });
 
   it("creates a separate reviewable output file without replacing source files", () => {
