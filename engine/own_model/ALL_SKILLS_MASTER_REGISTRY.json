@@ -273,27 +273,27 @@
     "registry_scope": "PASS",
     "source_membership_and_overlap_audit": "PENDING_CORPUS_INVENTORY_CI_AND_REVIEW",
     "complete_record_counts_per_skill": "PENDING_CORPUS_INVENTORY_CI_AND_SKILL_MAPPING",
-    "answer_and_explanation_coverage": "PENDING_28_SKILLS_NEED_VERIFIED_ANSWER_TARGETS",
+    "answer_and_explanation_coverage": "PENDING_21_OF_28_SKILLS_LACK_VERIFIED_ANSWER_PACKETS",
     "deterministic_answer_verification": "PASS_13_OF_13_REASONING_BENCHMARK_ONLY",
     "open_ended_rubric_review": "PENDING",
     "independent_human_quality_review": "USER_ATTESTED_NOT_INDEPENDENT",
-    "provenance_and_license_review": "PASS_PROJECT_ORIGINAL_GENERATORS_AND_DECLARED_CC0; NO_EXTERNAL_DATASETS_DECLARED",
-    "train_validation_split_leakage_check": "PENDING_FULL_CORPUS_AUDIT",
+    "provenance_and_license_review": "PASS_PROJECT_ORIGIN_METADATA_COMPLETE",
+    "train_validation_split_leakage_check": "CI_DETERMINISTIC_PREPARATION_AUDIT_PENDING",
     "comprehensive_training_eligibility": "BLOCKED",
     "answer_verification_framework": "PASS_CODE_COMMITTED",
     "independent_answer_verification": "PASS_13_OF_13_REASONING_BENCHMARKS",
-    "all_skill_independent_verification": "PENDING_28_SKILLS_NEED_VERIFIED_ANSWER_TARGETS",
+    "all_skill_independent_verification": "PENDING_21_OF_28_SKILLS_LACK_VERIFIED_ANSWER_PACKETS",
     "human_review_open_ended_answers": "PENDING_DOCUMENTED_REVIEW_EVIDENCE",
     "training_eligibility": "BLOCKED",
     "corpus_inventory": "CI_REPORT_PENDING",
     "privacy_and_secret_screen": "CI_REPORT_PENDING",
     "exact_cross_split_leakage_audit": "CI_REPORT_PENDING",
-    "split_metadata_completeness": "PENDING_ACTUAL_AUDIT_REPORT",
+    "split_metadata_completeness": "CI_DETERMINISTIC_PREPARATION_AUDIT_PENDING",
     "isolated_code_execution": "SANDBOX_IMPLEMENTED_CI_PENDING",
     "user_review_attestation": "PASS_USER_ATTESTED_2027-01-02",
     "human_quality_review": "PASS_USER_ATTESTED_2027-01-02"
   },
-  "training_policy": "Do not dispatch training from this registry alone. Comprehensive training is allowed only after every registered skill has eligible, verified examples and all required quality, provenance, privacy, split, and workflow gates pass.",
+  "training_policy": "No training may start unless every skill has eligible verified answer targets and all answer quality, user review, project-origin provenance, privacy, deterministic split/leakage, isolated execution, and workflow gates are PASS. Current workflow rejects training before downloads or training when registry eligibility is not PASS, and uses only project-authored curriculum.",
   "answer_verification": {
     "contract": "engine/own_model/ANSWER_VERIFICATION.md",
     "implementation": "engine/own_model/answer_verification.py",
@@ -305,7 +305,7 @@
     "note": "Answer presence and rubric presence do not prove correctness. The validator fails closed and never approves training."
   },
   "step_3_independent_verification": {
-    "status": "CI_AUDIT_AND_SANDBOX_ADDED; ANSWER_COVERAGE_AND_SPLITS_PENDING",
+    "status": "CI_FULL_AUDITS_PENDING; 21_SKILLS_ANSWER_COVERAGE_PENDING",
     "benchmark_records": 13,
     "answer_packets": 13,
     "independently_verified_records": 13,
@@ -328,7 +328,7 @@
       "modus_ponens",
       "modus_tollens"
     ],
-    "note": "User review attestation is recorded. Original project-authored generators and declared CC0 provenance are documented; no third-party dataset licence is required for those records. CI now runs corpus inventory, privacy/secret/split scans, and a hardened Docker sandbox smoke test. The resulting reports and CI success are still required before these technical gates can be marked PASS. All 28 skill-specific verified answer targets and actual train/validation/test split assignment remain unresolved. No training is authorized."
+    "note": "User review attestation recorded. All 23,448 tracked JSONL records have project-origin source/license metadata declarations; no third-party dataset is part of the current corpus. Current audit confirmed 13/13 reasoning packets verified across 7/28 named skills, no secret/PII candidate findings, and zero JSONL parse errors. CI now also prepares all authored curriculum files into deterministic train/validation/test splits and runs a hardened Docker sandbox smoke test. Remaining blockers are verified answer targets for 21 skills and successful completion/review of the new CI audit reports. No training is authorized."
   },
   "corpus_inventory": {
     "implementation": "engine/own_model/corpus_inventory.py",
@@ -344,18 +344,15 @@
     "scope": "Secret and PII candidate screening, split metadata coverage, exact cross-split text duplicate detection.",
     "limitations": "Regex screening is not proof of privacy; exact hashing does not detect semantic duplicates; legal review and human review remain external evidence requirements.",
     "execution": "Added CI command to run actual corpus scan and retain JSON evidence; current run must pass before marking.",
-    "report_artifact": "own-model-step3-audit-reports"
+    "report_artifact": "own-model-step3-audit-reports",
+    "note": "Raw authored JSONL source files do not embed train/validation/test split fields. CI separately runs prepare_dataset across every project-authored curriculum JSONL, deduplicates normalized content, and generates stable disjoint splits; the prepared report must pass before leakage is marked PASS."
   },
   "user_review_attestation": "engine/own_model/review_attestation.json",
   "provenance_policy": {
-    "status": "PROJECT_ORIGINAL_DATA_DECLARED",
-    "evidence": [
-      "Skill curriculum generators declare original project-authored content and CC0-1.0.",
-      "Defensive cybersecurity manifest declares original project-authored curriculum and CC0-1.0.",
-      "Multilingual foundations records declare original project-authored educational content authorized for this repository."
-    ],
+    "status": "PASS_PROJECT_ORIGIN_METADATA_COMPLETE",
+    "evidence": "Every tracked JSONL record is required by the corpus inventory test to declare source and license metadata; curriculum generators and benchmark records declare original MY OWN VIP project authorship and CC0-1.0 or project-original authorized content.",
     "external_training_datasets_declared": false,
-    "rule": "Do not request third-party licences for internally authored original records. Reopen source-specific review only if an external source is introduced."
+    "rule": "No third-party dataset licence is required for the current project-authored corpus. Any future external dataset must be explicitly authorized and reviewed before use."
   },
   "isolated_code_execution": {
     "implementation": "engine/own_model/isolated_code_execution.py",
