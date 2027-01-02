@@ -141,37 +141,61 @@ def make_batches(tokens: list[int], context: int, batch_size: int, device: torch
 
 
 
-def encode_instruction_examples(records: list[dict], tokenizer) -> list[tuple[list[int], int]]:
-    """Encode each example and record the first target token after its prompt prefix.
+def _encode_instruction_record(record: dict, tokenizer) -> tuple[list[int], int] | None:
+    text = record["text"]
+    prompt = record.get("prompt")
+    if not isinstance(prompt, str) or not prompt or not text.startswith(prompt):
+        prompt = None
+        for marker in ("Reasoning summary:", "Sentiment:"):
+            position = text.rfind(marker)
+            if position >= 0:
+                prompt = text[:position + len(marker)]
+                break
 
-    If no explicit prompt exists, common instruction markers are used. Records
-    without a detectable prompt retain normal next-token loss over all tokens.
-    """
-    encoded: list[tuple[list[int], int]] = []
-    for record in records:
-        text = record["text"]
-        prompt = record.get("prompt")
-        if not isinstance(prompt, str) or not prompt or not text.startswith(prompt):
-            prompt = None
-            for marker in ("Reasoning summary:", "Sentiment:"):
-                position = text.rfind(marker)
-                if position >= 0:
-                    prompt = text[:position + len(marker)]
-                    break
+    if isinstance(prompt, str) and prompt and text.startswith(prompt):
+        # BPE merges may span the prompt/completion boundary. Encoding the
+        # prompt independently and counting its tokens in a full-text encoding
+        # can therefore mask completion tokens (or leave EOS as the only target).
+        # Tokenize the two byte strings separately so no merge crosses the
+        # supervision boundary, then add the special tokens exactly once.
+        prompt_tokens = tokenizer.encode(prompt, add_special_tokens=False)
+        completion_tokens = tokenizer.encode(text[len(prompt):], add_special_tokens=False)
+        tokens = [tokenizer.bos_id, *prompt_tokens, *completion_tokens, tokenizer.eos_id]
+        loss_start = len(prompt_tokens)
+    else:
         tokens = tokenizer.encode(text)
-        if len(tokens) < 3:
-            continue
         loss_start = 0
-        if isinstance(prompt, str) and prompt and text.startswith(prompt):
-            prompt_tokens = tokenizer.encode(prompt, add_special_tokens=False)
-            loss_start = min(len(tokens) - 2, len(prompt_tokens))
-        # Avoid samples whose entire content is prompt and has no completion.
-        if loss_start >= len(tokens) - 1:
-            continue
-        encoded.append((tokens, loss_start))
+
+    if len(tokens) < 3 or loss_start >= len(tokens) - 1:
+        return None
+    return tokens, loss_start
+
+
+def encode_instruction_examples(records: list[dict], tokenizer) -> list[tuple[list[int], int]]:
+    """Encode examples with a tokenization boundary that preserves completion labels."""
+    encoded = [
+        result for record in records
+        if (result := _encode_instruction_record(record, tokenizer)) is not None
+    ]
     if not encoded:
         raise ValueError("Instruction dataset has no usable completion targets")
     return encoded
+
+
+def build_category_balanced_sampling_weights(records: list[dict], tokenizer) -> list[float]:
+    """Give each category equal total sampling weight while retaining all valid rows."""
+    categories = []
+    for record in records:
+        if _encode_instruction_record(record, tokenizer) is None:
+            continue
+        category = record.get("category")
+        categories.append(category.strip() if isinstance(category, str) and category.strip() else "__uncategorized__")
+    if not categories:
+        raise ValueError("Instruction dataset has no usable categorized examples")
+    counts = {category: categories.count(category) for category in set(categories)}
+    weights = [1.0 / counts[category] for category in categories]
+    scale = len(weights) / sum(weights)
+    return [weight * scale for weight in weights]
 
 
 def make_instruction_batches(
@@ -181,14 +205,21 @@ def make_instruction_batches(
     device: torch.device,
     *,
     pad_id: int,
+    sample_weights: list[float] | None = None,
 ):
     """Create padded causal batches with prompt labels masked as -100."""
     if not examples or context <= 0 or batch_size <= 0:
         raise ValueError("Examples, context and batch size must be positive")
+    if sample_weights is not None:
+        if len(sample_weights) != len(examples) or any(weight <= 0 for weight in sample_weights):
+            raise ValueError("Sampling weights must be positive and match the examples")
+        selected_indices = random.choices(range(len(examples)), weights=sample_weights, k=batch_size)
+    else:
+        selected_indices = [random.randrange(len(examples)) for _ in range(batch_size)]
     input_rows = []
     target_rows = []
-    for _ in range(batch_size):
-        tokens, loss_start = random.choice(examples)
+    for selected_index in selected_indices:
+        tokens, loss_start = examples[selected_index]
         inputs = tokens[:-1]
         targets = tokens[1:]
         target_index = random.randrange(loss_start, len(targets))
@@ -223,6 +254,7 @@ def train_instruction_accumulated_step(
     accumulation_steps: int,
     device: torch.device,
     pad_id: int,
+    sample_weights: list[float] | None = None,
 ) -> float:
     """Update model using completion-only labels, with prompt tokens as context."""
     if micro_batch_size <= 0 or accumulation_steps <= 0:
@@ -232,7 +264,8 @@ def train_instruction_accumulated_step(
     accumulated_loss = 0.0
     for _ in range(accumulation_steps):
         inputs, targets = make_instruction_batches(
-            examples, context, micro_batch_size, device, pad_id=pad_id
+            examples, context, micro_batch_size, device, pad_id=pad_id,
+            sample_weights=sample_weights,
         )
         _, loss = model(inputs, targets)
         (loss / accumulation_steps).backward()
@@ -367,6 +400,9 @@ def main() -> int:
     tokenizer = (ByteTokenizer() if args.tokenizer_type == "byte"
                  else ByteBPETokenizer.train(texts, num_merges=args.tokenizer_merges))
     instruction_examples = encode_instruction_examples(records, tokenizer)
+    instruction_sample_weights = build_category_balanced_sampling_weights(records, tokenizer)
+    if len(instruction_sample_weights) != len(instruction_examples):
+        parser.error("Category-balanced sampler could not align with encoded training examples.")
     model = SmallCausalLM(
         vocab_size=tokenizer.vocab_size, context_length=args.context,
         width=args.width, layers=args.layers, heads=args.heads,
@@ -425,7 +461,7 @@ def main() -> int:
             model, optimizer, instruction_examples, context=args.context,
             micro_batch_size=args.batch_size,
             accumulation_steps=args.gradient_accumulation_steps, device=device,
-            pad_id=tokenizer.pad_id,
+            pad_id=tokenizer.pad_id, sample_weights=instruction_sample_weights,
         )
         if step == 1 or step % max(1, args.steps // 20) == 0:
             effective_batch = args.batch_size * args.gradient_accumulation_steps
@@ -459,7 +495,9 @@ def main() -> int:
         "tokenizer_sha256": tokenizer_sha256,
         "validation_data": {"path_name": args.validation_data.name, "sha256": file_sha256(args.validation_data),
                             "provenance": provenance_summary(args.validation_data)},
-        "training": {"objective": "completion-only-supervised-finetuning-with-full-text-fallback", "steps": starting_step + args.steps, "steps_this_run": args.steps, "total_steps": starting_step + args.steps, "resumed_from_step": starting_step, "micro_batch_size": args.batch_size, "gradient_accumulation_steps": args.gradient_accumulation_steps, "effective_batch_size": args.batch_size * args.gradient_accumulation_steps, "learning_rate": args.learning_rate, "seed": args.seed, "device": str(device), "rng_state_saved": True, "rng_state_restored": rng_state_restored},
+        "training": {"objective": "completion-only-supervised-finetuning-with-full-text-fallback",
+                      "prompt_completion_boundary": "separately_tokenized_no_cross_boundary_bpe_merges",
+                      "sampling_strategy": "category_balanced_equal_total_weight", "steps": starting_step + args.steps, "steps_this_run": args.steps, "total_steps": starting_step + args.steps, "resumed_from_step": starting_step, "micro_batch_size": args.batch_size, "gradient_accumulation_steps": args.gradient_accumulation_steps, "effective_batch_size": args.batch_size * args.gradient_accumulation_steps, "learning_rate": args.learning_rate, "seed": args.seed, "device": str(device), "rng_state_saved": True, "rng_state_restored": rng_state_restored},
         "validation": validation,
         "checkpoint": {"file": checkpoint.name, "sha256": digest},
         "created_at": datetime.now(timezone.utc).isoformat(),
