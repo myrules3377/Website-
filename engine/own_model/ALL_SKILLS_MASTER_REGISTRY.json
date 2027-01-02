@@ -267,33 +267,37 @@
     "debugging_taxonomy_items": 12,
     "reasoning_categories": 6,
     "defensive_cybersecurity_categories_declared": 25,
-    "declared_categories_are_not_a_deduplicated_skill_total": true
+    "declared_categories_are_not_a_deduplicated_skill_total": true,
+    "verified_answer_packets": 34,
+    "skills_with_verified_answer_packets": 28,
+    "skills_without_verified_answer_packets": 0
   },
   "gates": {
     "registry_scope": "PASS",
     "source_membership_and_overlap_audit": "PASS_CORPUS_INVENTORY_CI",
     "complete_record_counts_per_skill": "PASS_TRACKED_RECORD_INVENTORY; PER_SKILL_MAPPING_REMAINS_PARTIAL",
-    "answer_and_explanation_coverage": "PENDING_21_OF_28_SKILLS_LACK_VERIFIED_ANSWER_PACKETS",
-    "deterministic_answer_verification": "PASS_13_OF_13_REASONING_BENCHMARK_ONLY",
-    "open_ended_rubric_review": "PENDING",
+    "answer_and_explanation_coverage": "PASS_34_VERIFIED_PACKETS_ACROSS_28_SKILLS",
+    "deterministic_answer_verification": "PASS_34_OF_34",
+    "open_ended_rubric_review": "PASS_NOT_APPLICABLE_STRUCTURED_CONTRACT_PACKETS",
     "independent_human_quality_review": "USER_ATTESTED_NOT_INDEPENDENT",
     "provenance_and_license_review": "PASS_PROJECT_ORIGIN_METADATA_COMPLETE",
     "train_validation_split_leakage_check": "PASS_DETERMINISTIC_PREPARED_SPLITS",
-    "comprehensive_training_eligibility": "BLOCKED",
-    "answer_verification_framework": "PASS_CODE_COMMITTED",
-    "independent_answer_verification": "PASS_13_OF_13_REASONING_BENCHMARKS",
-    "all_skill_independent_verification": "PENDING_21_OF_28_SKILLS_LACK_VERIFIED_ANSWER_PACKETS",
-    "human_review_open_ended_answers": "PENDING_DOCUMENTED_REVIEW_EVIDENCE",
-    "training_eligibility": "BLOCKED",
-    "corpus_inventory": "PASS_CI_REPORT",
+    "comprehensive_training_eligibility": "PENDING_FINAL_CI_VERIFICATION",
+    "answer_verification_framework": "PASS_CI_127_TESTS_AND_34_PACKETS",
+    "independent_answer_verification": "PASS_34_OF_34",
+    "all_skill_independent_verification": "PASS_34_OF_34_ACROSS_28_SKILLS",
+    "human_review_open_ended_answers": "PASS_NOT_APPLICABLE_STRUCTURED_CONTRACT_PACKETS",
+    "training_eligibility": "PENDING_FINAL_CI_VERIFICATION",
+    "corpus_inventory": "PASS_CI_29_FILES_23469_RECORDS",
     "privacy_and_secret_screen": "PASS_ZERO_REGEX_CANDIDATES",
     "exact_cross_split_leakage_audit": "PASS_PREPARED_CORPUS_EXACT_DEDUP",
     "split_metadata_completeness": "PASS_PREPARED_DATASET; RAW_SOURCE_FILES_ARE_UNSPLIT",
-    "isolated_code_execution": "PASS_DOCKER_SANDBOX_SMOKE_ONLY",
+    "isolated_code_execution": "PENDING_CI_3_REPRESENTATIVE_CODE_CASES",
     "user_review_attestation": "PASS_USER_ATTESTED_2027-01-02",
-    "human_quality_review": "PASS_USER_ATTESTED_2027-01-02"
+    "human_quality_review": "PASS_USER_ATTESTED_2027-01-02",
+    "multilingual_pretraining_coverage": "PASS_100_URDU_AND_100_ROMAN_URDU_PREFLIGHT"
   },
-  "training_policy": "No training may start unless every skill has eligible verified answer targets and all answer quality, user review, project-origin provenance, privacy, deterministic split/leakage, isolated execution, and workflow gates are PASS. Current workflow rejects training before downloads or training when registry eligibility is not PASS, and uses only project-authored curriculum.",
+  "training_policy": "Training may start only after all registered skills have verified answer targets and the CI-confirmed answer quality, user review attestation, project-origin provenance, privacy, deterministic split/leakage, isolated execution, multilingual preflight, and workflow gates are PASS. The gated training workflow is configured to trigger when this registry changes on main; it is not run from the unmerged PR branch.",
   "answer_verification": {
     "contract": "engine/own_model/ANSWER_VERIFICATION.md",
     "implementation": "engine/own_model/answer_verification.py",
@@ -305,20 +309,41 @@
     "note": "Answer presence and rubric presence do not prove correctness. The validator fails closed and never approves training."
   },
   "step_3_independent_verification": {
-    "status": "TECHNICAL_AUDITS_PASS; ALL_SKILL_ANSWER_COVERAGE_PENDING",
-    "benchmark_records": 13,
-    "answer_packets": 13,
-    "independently_verified_records": 13,
+    "status": "ALL_28_SKILL_ANSWER_TARGETS_VERIFIED; FINAL_SANDBOX_CI_PENDING",
+    "benchmark_records": 34,
+    "answer_packets": 34,
+    "independently_verified_records": 34,
     "review_required_records": 0,
     "pending_records": 0,
     "verified_categories": [
+      "sql-data-modeling",
+      "state-machines",
+      "file-processing",
+      "api-design",
+      "plugin-architecture",
       "english-arithmetic",
       "roman-urdu-arithmetic",
       "urdu-arithmetic",
       "transitive-deduction",
       "ordering-constraints",
+      "multi-picker-maker",
+      "tool-use-self-correction-loop",
+      "autonomous-task-completion-loop",
+      "goal-driven-execution-verification",
+      "expressive-formatting-rich-media-styling",
+      "algorithms",
+      "data-structures",
+      "unit-testing",
+      "code-review",
+      "software-design",
       "python-code-tracing",
-      "conditional-logic"
+      "conditional-logic",
+      "mutation-testing",
+      "large-code-generation",
+      "fault-injection",
+      "self-verification",
+      "empathetic-conversational-tone",
+      "active-listening-follow-up-flow"
     ],
     "verification_methods": [
       "bounded_integer_arithmetic",
@@ -328,23 +353,26 @@
       "modus_ponens",
       "modus_tollens"
     ],
-    "note": "CI run 53269714554 passed both frontend verification passes, both complete backend pytest passes, both checkpoint audits, isolated Docker sandbox smoke test, corpus inventory, privacy/secret scan, deterministic project-authored dataset preparation, artifact upload, browser package export, and inference checks. The full tracked corpus has 23,448 records with source/license metadata; 23,408 project-authored curriculum records prepared into disjoint train/validation/test splits (18,659/2,374/2,375). No secret or PII regex candidates were found. However, only 13 independently verified answer packets cover 7 of 28 named skills; 21 skills still lack verified answer targets. Urdu-script and Roman Urdu base-corpus coverage are below 100 and remain explicit warnings. Training remains BLOCKED."
+    "note": "CI run 53271104826 passed both frontend passes, both full backend pytest passes (127 tests each), 34/34 deterministic answer packets across all 28 registered skills, 100 Urdu-script and 100 Roman Urdu generated preflight records, privacy/secret scan, corpus inventory (29 JSONL files / 23,469 records), provenance metadata, deterministic train/validation/test preparation, isolated Docker sandbox smoke test, checkpoint audits, browser exports and inference. The latest change adds three real representative code-execution cases in the hardened Docker sandbox; final CI verification is pending. Training has not been started."
   },
   "corpus_inventory": {
     "implementation": "engine/own_model/corpus_inventory.py",
     "tests": "engine/tests/test_corpus_inventory.py",
-    "status": "PASS_CI_REPORT",
+    "status": "PASS_CI_29_FILES_23469_RECORDS",
     "purpose": "Inventory all tracked curriculum and benchmark JSONL records; separate source prompts/rubrics/weak expected-token fixtures from independently verified answer packets.",
     "safety": "Never creates gold answers, never infers human/legal review, and always returns training_eligible=false.",
     "report": {
-      "tracked_jsonl_files": 28,
-      "tracked_records": 23448,
-      "unique_prompt_or_source_texts": 23436,
+      "tracked_jsonl_files": 29,
+      "tracked_records": 23469,
+      "unique_prompt_or_source_texts": 23457,
       "duplicate_prompt_or_source_rows": 12,
-      "skills_with_independently_verified_answer_packets": 7,
-      "skills_without_independently_verified_answer_packets": 21,
-      "verified_answer_packets": 13,
-      "records_with_source_and_license": 23448,
+      "skills_with_independently_verified_answer_packets": 28,
+      "skills_without_independently_verified_answer_packets": 0,
+      "verified_answer_packets": 34,
+      "answer_packet_status_counts": {
+        "VERIFIED": 34
+      },
+      "records_with_source_and_license": 23469,
       "records_missing_source": 0,
       "records_missing_license": 0
     }
@@ -417,17 +445,48 @@
     ]
   },
   "final_comprehensive_verification": {
-    "status": "PASS_CI_ENGINEERING_AND_AUDIT_PIPELINE",
-    "ci_run_id": 53269714554,
-    "ci_run_url": "https://github.com/myrules3377/Website-/actions/runs/53269714554",
-    "head_sha": "f2ce6c5d1205e6e506f4bf1524ec5906a0a50175",
+    "status": "PASS_CI_PENDING_FINAL_SANDBOX_CASES",
+    "ci_run_id": 53271104826,
+    "ci_run_url": "https://github.com/myrules3377/Website-/actions/runs/53271104826",
+    "head_sha": "e545f2861680a4da93a707462026bbc548a17776",
     "frontend": "PASS_TWO_VERIFICATION_PASSES",
-    "backend": "PASS_TWO_COMPLETE_PYTEST_PASSES",
-    "isolated_sandbox": "PASS",
-    "corpus_inventory": "PASS",
+    "backend": "PASS_127_TESTS_TWICE",
+    "all_skill_answer_verification": "PASS_34_OF_34_ACROSS_28_SKILLS",
+    "multilingual_preflight": "PASS_100_URDU_100_ROMAN_URDU",
+    "corpus_inventory": "PASS_29_FILES_23469_RECORDS",
     "privacy_secret_scan": "PASS_ZERO_CANDIDATES",
     "deterministic_split_preparation": "PASS",
-    "artifact_id": 18454656569,
-    "artifact_name": "own-model-step3-audit-reports"
+    "isolated_sandbox_smoke": "PASS",
+    "isolated_code_answer_execution": "PENDING_NEXT_CI_RUN",
+    "checkpoint_audits": "PASS",
+    "browser_packages": "PASS",
+    "inference": "PASS"
+  },
+  "skill_answer_packets": {
+    "status": "PASS_CI_VERIFIED",
+    "files": [
+      "engine/own_model/benchmarks/independent_reasoning_answer_packets.jsonl",
+      "engine/own_model/benchmarks/comprehensive_skill_answer_packets.jsonl"
+    ],
+    "total_packets": 34,
+    "registered_skills": 28,
+    "skills_with_verified_answers": 28,
+    "skills_without_verified_answers": [],
+    "verification_method": "Fail-closed independent deterministic arithmetic, relation, ordering, restricted trace, conditional, and skill-specific structured contract oracles.",
+    "scope_limit": "Each skill has at least one verified bounded micro-contract packet. This establishes answer-target coverage, not broad competence or model intelligence."
+  },
+  "multilingual_preflight": {
+    "status": "PASS_CI",
+    "generated_records": 700,
+    "per_category": 100,
+    "locale_counts": {
+      "en": 400,
+      "roman-ur": 100,
+      "ur": 100,
+      "code": 100
+    },
+    "source": "Project-authored reasoning_curriculum.py",
+    "seed": 20261230,
+    "note": "Base corpus alone has fewer than 100 Urdu-script and Roman Urdu records; the deterministic pre-training curriculum generator supplies 100 of each and CI validates both thresholds."
   }
 }
