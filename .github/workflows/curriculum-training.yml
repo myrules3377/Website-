@@ -91,6 +91,33 @@ jobs:
           assert all(report["split_counts"][name] > 0 for name in ("train", "validation", "test"))
           print("PROJECT_ONLY_SPLITS_READY", report["accepted"], report["split_counts"])
           PY
+      - name: Add verified answer packets for all 28 skills to SFT training split
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          source = Path("engine/own_model/benchmarks/comprehensive_skill_answer_packets.jsonl")
+          target = Path("artifacts/curriculum/train.jsonl")
+          records = [json.loads(line) for line in source.read_text(encoding="utf-8").splitlines() if line.strip()]
+          skills = {item.get("skill_id") for item in records}
+          assert len(records) == 28, f"Expected 28 skill answer packets, found {len(records)}"
+          assert len(skills) == 28 and None not in skills, "Every registered skill must have a packet"
+          with target.open("a", encoding="utf-8") as output:
+              for item in records:
+                  for field in ("prompt", "answer", "explanation", "source", "license"):
+                      assert isinstance(item.get(field), str) and item[field].strip(), (item.get("skill_id"), field)
+                  text = (
+                      f"Skill: {item['skill_id']}\\n"
+                      f"Instruction: {item['prompt']}\\n"
+                      f"Answer: {item['answer']}\\n"
+                      f"Explanation: {item['explanation']}"
+                  )
+                  output.write(json.dumps({
+                      "text": text, "prompt": item["prompt"], "skill_id": item["skill_id"],
+                      "source": item["source"], "license": item["license"]
+                  }, ensure_ascii=False) + "\\n")
+          print("ALL_28_SKILLS_ADDED_TO_SFT", len(records))
+          PY
       - name: Generate and merge multilingual multi-step reasoning curriculum
         run: |
           PYTHONPATH=engine python -m own_model.reasoning_curriculum --output-dir artifacts/reasoning-curriculum --per-category 100 --seed 20261230
