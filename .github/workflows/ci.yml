@@ -196,5 +196,5 @@ jobs:
           for index in "${!model_dirs[@]}"; do
             output="/tmp/inference-pass-${index}.json"
             python -m own_model.inference_cli --model-dir "${model_dirs[$index]}" --prompt "Write a Python function that adds two numbers." --max-new-tokens 8 > "$output"
-            python -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["status"] == "ok"; assert d["checkpoint_audit"] == "passed"; assert d["training_origin"] == "random_initialization"; assert d["generated_tokens"] <= d["max_new_tokens"]; print("real-checkpoint-inference=PASS", d["architecture"], d["generated_tokens"])' "$output"
+            python -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["status"] == "ok"; assert d["checkpoint_audit"] == "passed"; assert d["training_origin"] == "random_initialization"; assert d["generated_tokens"] <= d["max_new_tokens"]; assert d["generated_tokens"] >= 8, f"checkpoint generated only {d['generated_tokens']} token(s); minimum useful-code smoke threshold is 8"; assert len(d["generated_text"].strip()) >= 8, "checkpoint output is too short to qualify as a useful code draft"; print("real-checkpoint-inference=PASS", d["architecture"], d["generated_tokens"])' "$output"
           done
