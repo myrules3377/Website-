@@ -53,10 +53,10 @@ async function fixtureFile(options: { corruptHash?: boolean; architecture?: stri
 describe("offline own-model browser runtime", () => {
   it("loads a hash-verified package and performs greedy token generation", async () => {
     const model = await loadBrowserModel(await fixtureFile());
-    const result = await generateWithBrowserModel(model, "A", 3);
+    const progress: Array<{ count: number; text: string }> = [];\n    const result = await generateWithBrowserModel(model, "A", 3, (count, text) => progress.push({ count, text }));
     expect(result.text).toBe("AAA");
     expect(result.generatedTokens).toBe(3);
-    expect(result.elapsedMs).toBeGreaterThanOrEqual(0);
+    expect(result.elapsedMs).toBeGreaterThanOrEqual(0);\n    expect(progress).toEqual([{ count: 1, text: "A" }, { count: 2, text: "AA" }, { count: 3, text: "AAA" }]);
   });
 
   it("rejects weights whose SHA-256 does not match the package manifest", async () => {
