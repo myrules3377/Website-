@@ -3,6 +3,7 @@ on:
   push:
     branches: [main, "phase-2/**", "phase-3/**", "phase-4/**", "phase-5/**", "chore/**", "remove-local-http-engine"]
   pull_request:
+    types: [opened, synchronize, reopened, edited]
     branches: [main, "phase-2/**", "phase-3/**", "phase-4/**", "phase-5/**", "remove-local-http-engine"]
   workflow_dispatch:
 permissions:
