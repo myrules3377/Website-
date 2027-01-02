@@ -61,6 +61,12 @@ def audit_corpora(project_root: Path) -> dict[str, Any]:
     packet_verified = Counter()
     packet_statuses = Counter()
     packet_records = 0
+    provenance_complete = 0
+    provenance_missing_source = 0
+    provenance_missing_license = 0
+    non_project_source_declarations = 0
+    source_declarations: Counter[str] = Counter()
+    license_declarations: Counter[str] = Counter()
     corpus_paths = sorted(
         path for folder in CORPUS_DIRS
         for path in (model_root / folder).rglob("*.jsonl")
@@ -76,6 +82,23 @@ def audit_corpora(project_root: Path) -> dict[str, Any]:
         for row in rows:
             all_rows += 1
             file_counts["records"] += 1
+            source_value = row.get("source")
+            license_value = row.get("license")
+            if not isinstance(source_value, str) or not source_value.strip():
+                provenance_missing_source += 1
+            else:
+                source_declarations[source_value.strip()] += 1
+                if "original" not in source_value.casefold() and "my own" not in source_value.casefold():
+                    non_project_source_declarations += 1
+            if not isinstance(license_value, str) or not license_value.strip():
+                provenance_missing_license += 1
+            else:
+                license_declarations[license_value.strip()] += 1
+            if (
+                isinstance(source_value, str) and source_value.strip()
+                and isinstance(license_value, str) and license_value.strip()
+            ):
+                provenance_complete += 1
             category = row.get("skill_id") or row.get("skill") or row.get("category")
             if isinstance(category, str) and category:
                 categories[category] += 1
@@ -133,12 +156,28 @@ def audit_corpora(project_root: Path) -> dict[str, Any]:
         "answer_packet_records": packet_records,
         "answer_packet_status_counts": dict(sorted(packet_statuses.items())),
         "verified_answer_counts_by_skill": dict(sorted(packet_verified.items())),
+        "provenance": {
+            "records_with_source_and_license": provenance_complete,
+            "records_missing_source": provenance_missing_source,
+            "records_missing_license": provenance_missing_license,
+            "non_project_source_declarations": non_project_source_declarations,
+            "source_declaration_counts": dict(sorted(source_declarations.items())),
+            "license_declaration_counts": dict(sorted(license_declarations.items())),
+        },
         "files": file_reports,
         "training_eligible": False,
         "gates": {
             "corpus_inventory": "PASS" if not errors else "FAIL",
             "all_skill_answer_coverage": (
                 "PASS" if not skills_without_verified_answers else "PENDING"
+            ),
+            "provenance_and_licence_review": (
+                "PASS_PROJECT_ORIGIN_METADATA_COMPLETE"
+                if provenance_complete == all_rows
+                and provenance_missing_source == 0
+                and provenance_missing_license == 0
+                and non_project_source_declarations == 0
+                else "PENDING_SOURCE_METADATA_REVIEW"
             ),
             "user_review_attestation": "PASS_USER_ATTESTED" if user_review_attested else "PENDING",
             "independent_human_review": (
