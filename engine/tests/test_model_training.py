@@ -151,6 +151,16 @@ def test_instruction_training_updates_weights_and_validates_completion_only():
     assert validation["average_completion_cross_entropy"] > 0
 
 
+def test_instruction_encoding_uses_full_text_when_no_prompt_is_available():
+    tokenizer = ByteTokenizer()
+    examples = encode_instruction_examples(
+        [{"text": "Plain authored text without an instruction prefix."}],
+        tokenizer,
+    )
+    assert len(examples) == 1
+    assert examples[0][1] == 0
+
+
 def test_main_trainer_runs_completion_only_objective_end_to_end(tmp_path, monkeypatch):
     import json
     import sys
@@ -182,6 +192,6 @@ def test_main_trainer_runs_completion_only_objective_end_to_end(tmp_path, monkey
     assert trainer.main() == 0
     manifest = json.loads((output_path / "model-manifest.json").read_text(encoding="utf-8"))
     assert manifest["training"]["steps"] == 1
-    assert manifest["training"]["objective"] == "completion-only-supervised-finetuning-with-full-text-fallback"
+    assert manifest["training"]["objective"] == "completion-only-supervised-finetuning"
     assert manifest["validation"]["completion_tokens_scored"] > 0
     assert "average_completion_cross_entropy" in manifest["validation"]
