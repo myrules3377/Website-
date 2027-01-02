@@ -49,6 +49,13 @@ export function buildOwnModelTaskPrompt(input: OwnModelTaskInput): string {
     "\nUser task: " + task + "\nReturn a concise draft only. Do not claim tests ran.";
 }
 
+export function assertNonEmptyModelOutput(output: string, generatedTokens: number): string {
+  if (!Number.isInteger(generatedTokens) || generatedTokens < 1 || !output.trim()) {
+    throw new Error("Model generation failed: no text was produced. No output draft was saved.");
+  }
+  return output.trim();
+}
+
 export function createOwnModelOutputFile(output: string): WorkflowFile {
   return {
     path: "model-output.md",
