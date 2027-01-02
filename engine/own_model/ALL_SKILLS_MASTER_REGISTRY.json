@@ -280,7 +280,11 @@
     "provenance_and_license_review": "PENDING",
     "train_validation_split_leakage_check": "PENDING",
     "comprehensive_training_eligibility": "BLOCKED",
-    "answer_verification_framework": "PASS_CODE_COMMITTED"
+    "answer_verification_framework": "PASS_CODE_COMMITTED",
+    "independent_answer_verification": "PARTIAL_3_OF_13_REASONING_BENCHMARKS",
+    "all_skill_independent_verification": "PENDING",
+    "human_review_open_ended_answers": "PENDING",
+    "training_eligibility": "BLOCKED"
   },
   "training_policy": "Do not dispatch training from this registry alone. Comprehensive training is allowed only after every registered skill has eligible, verified examples and all required quality, provenance, privacy, split, and workflow gates pass.",
   "answer_verification": {
@@ -292,5 +296,28 @@
     "open_ended_answers": "REVIEW_REQUIRED",
     "code_execution_answers": "PENDING_ISOLATED_EXECUTION_HARNESS",
     "note": "Answer presence and rubric presence do not prove correctness. The validator fails closed and never approves training."
+  },
+  "step_3_independent_verification": {
+    "status": "IN_PROGRESS",
+    "benchmark_file": "engine/own_model/benchmarks/independent_reasoning.jsonl",
+    "answer_packet_file": "engine/own_model/benchmarks/independent_reasoning_answer_packets.jsonl",
+    "benchmark_records": 13,
+    "independently_verified_records": 3,
+    "verified_categories": [
+      "english-arithmetic",
+      "roman-urdu-arithmetic",
+      "urdu-arithmetic"
+    ],
+    "pending_records": 10,
+    "pending_categories": [
+      "independent-deduction",
+      "independent-ordering",
+      "independent-code-tracing",
+      "independent-conditional",
+      "unseen-paraphrase",
+      "unseen-word-problem",
+      "independent-deduction-plural"
+    ],
+    "note": "Only the three arithmetic targets have been independently recomputed. Other benchmark answers remain pending until a separate proof/oracle or documented human review exists."
   }
 }
