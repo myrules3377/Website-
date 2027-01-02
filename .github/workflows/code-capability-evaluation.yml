@@ -57,3 +57,17 @@ jobs:
           path: artifacts/curriculum-model-pass-*/functional-code-benchmark.json
           if-no-files-found: error
           retention-days: 30
+      - name: Enforce minimum 50 percent coding capability on both checkpoints
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          for index in (1, 2):
+              path = Path("artifacts") / f"curriculum-model-pass-{index}" / "functional-code-benchmark.json"
+              report = json.loads(path.read_text())
+              assert report["passed"] >= 5, (
+                  f"Checkpoint {index} failed the 50% gate: "
+                  f"{report['passed']}/{report['task_count']}"
+              )
+          print("MINIMUM_50_PERCENT_CODING_CAPABILITY=PASS")
+          PY
