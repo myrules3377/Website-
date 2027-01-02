@@ -2,8 +2,9 @@ import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { strToU8, zipSync } from "fflate";
 import { generateWithBrowserModel, loadBrowserModel, type BrowserModel } from "./browserModelRuntime";
 import { generateBrowserWebsite } from "./browserGenerator";
+import { generateWorldwideWeatherApp } from "./worldwideWeatherTemplate";
 import { generateCoinCollectorGame } from "./gameTemplate";
-import { buildOwnModelTaskPrompt, createOwnModelOutputFile, isSafeProjectPath, validateProjectFiles } from "./ownModelWorkflow";
+import { buildOwnModelTaskPrompt, assertNonEmptyModelOutput, createOwnModelOutputFile, isSafeProjectPath, validateProjectFiles } from "./ownModelWorkflow";
 import { Activity, ChevronDown, ChevronRight, Code2, Crown, Download, FileCode2, Folder, Globe2, Menu, MessageCircle, Moon, Network as NetworkIcon, Plus, Save, Smartphone, Sparkles, Sun, X } from "lucide-react";
 import { resolveCapabilities } from "./capabilityRegistry";
 import { diagnoseProject } from "./projectDiagnostics";
@@ -167,12 +168,12 @@ export default function App() {
       const currentFiles = files.map(file => file.path === activePath ? { ...file, content: code } : file);
       const modelPrompt = buildOwnModelTaskPrompt({ task: prompt.trim(), projectName: project, mode, files: currentFiles, activePath });
       const result = await generateWithBrowserModel(browserModel, modelPrompt, modelTokens);
-      const output = result.text || "(Model ne EOS token return kiya; koi text output nahi aaya.)";
+      const output = assertNonEmptyModelOutput(result.text, result.generatedTokens);
       const outputFile = { ...createOwnModelOutputFile(output), name: "model-output.md", language: "markdown" };
       setFiles(old => [...old.filter(file => file.path !== outputFile.path), outputFile]);
       setActivePath(outputFile.path); setCode(outputFile.content); setMode("modify");
       setChatMessages(old => [...old, { role: "user", text: prompt.trim() }, { role: "assistant", text: output }]);
-      setAiReply("Own-model project task complete · " + result.generatedTokens + " tokens · " + result.elapsedMs + " ms · " + result.tokensPerSecond + " tokens/sec. Selected file context was included. Draft model-output.md mein alag save hai; source file automatically change nahi hui. Raw output ko review karein; code quality certified nahi.");
+      setAiReply("Own-model draft generated · " + result.generatedTokens + " tokens · " + result.elapsedMs + " ms · " + result.tokensPerSecond + " tokens/sec. Selected file context was included. Draft model-output.md mein alag save hai; source file automatically change nahi hui. Raw output ko review karein; code quality certified nahi.");
     } catch (error) {
       setAiReply(error instanceof Error ? error.message : "Local model inference fail ho gaya.");
     } finally { setModelBusy(false); }
@@ -203,7 +204,7 @@ export default function App() {
         setAiReply("Is waqt browser-only mode mein Web projects aur built-in 2D game template supported hain. Android/Flutter/Backend build ke liye dedicated runtime chahiye hoga.");
         return;
       }
-      const generated = generateBrowserWebsite(project || "My Website", request).map(item => ({
+      const generated = (/\b(weather|forecast|temperature|mausam)\b/i.test(prompt.trim()) ? generateWorldwideWeatherApp(project || "Worldwide Weather VIP") : generateBrowserWebsite(project || "My Website", request)).map(item => ({
         path: item.path, name: item.name, language: item.language, content: item.content
       }));
       setProject(project.trim() || "My Website");
