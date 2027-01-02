@@ -1,0 +1,39 @@
+name: Five New Skills Curriculum
+
+on:
+  workflow_dispatch:
+    inputs:
+      count:
+        description: "Unique examples per skill (minimum 25000)"
+        required: true
+        default: "25000"
+  push:
+    paths:
+      - "engine/own_model/generate_five_new_skills.py"
+      - ".github/workflows/five-new-skills.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  generate-and-validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Generate five original skill datasets and run second-pass validation
+        run: |
+          COUNT="${{ github.event.inputs.count || '25000' }}"
+          python engine/own_model/generate_five_new_skills.py --output /tmp/five-new-skills --count "$COUNT"
+      - name: Upload curriculum artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: my-own-vip-five-new-skills-curriculum
+          path: /tmp/five-new-skills/
+          if-no-files-found: error
+          retention-days: 30
