@@ -1,0 +1,34 @@
+{
+  "dataset": "MY OWN VIP — Defensive Cybersecurity Curriculum",
+  "version": "1.0.0",
+  "generated_at": "2027-01-02",
+  "record_count": 15000,
+  "unique_count": 15000,
+  "category_count": 25,
+  "records_per_category": 600,
+  "files": 15,
+  "records_per_file": 1000,
+  "source": "Original project-authored defensive cybersecurity curriculum for MY OWN VIP AI CODE STUDIO",
+  "license": "CC0-1.0",
+  "language": "English",
+  "generation": "Original project-authored scenario curriculum; deterministic combinatorial coverage across assets, teams, and defensive review events.",
+  "scope": "Defensive administration, secure design, monitoring, governance, incident response, and verification only.",
+  "exclusions": [
+    "unauthorized access",
+    "exploit construction",
+    "malware creation",
+    "credential theft",
+    "stealth or evasion",
+    "third-party probing"
+  ],
+  "validation": {
+    "json_serialization": "PASS",
+    "required_fields": "PASS",
+    "unique_texts": "PASS",
+    "record_count": "PASS",
+    "license_declaration": "PASS",
+    "independent_human_review": "PENDING",
+    "independent_legal_review": "PENDING",
+    "training_eligibility": "PENDING"
+  }
+}
