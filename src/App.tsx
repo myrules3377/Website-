@@ -177,7 +177,7 @@ export default function App() {
       const tokenBudget = Math.min(browserModel.manifest.limits.max_new_tokens_per_request, 64);
       const result = await generateWithBrowserModel(browserModel, modelPrompt, tokenBudget, (_generated, partialText) => {
         streamed = partialText;
-        const draft = "# Own model output\\n\\n" + partialText;
+        const draft = "# Own model output\n\n" + partialText;
         setStreamingText(partialText);
         setActivePath(outputPath);
         setActiveMobileView("workspace");
@@ -189,7 +189,7 @@ export default function App() {
         setAiReply("Local model code/text stream ho raha hai…");
       });
       const output = assertNonEmptyModelOutput(result.text, result.generatedTokens);
-      const finalContent = "# Own model output\\n\\n" + output + "\\n\\n---\\nRaw local model output; review before applying to project files.\\n";
+      const finalContent = "# Own model output\n\n" + output + "\n\n---\nRaw local model output; review before applying to project files.\n";
       setFiles(old => old.some(file => file.path === outputPath)
         ? old.map(file => file.path === outputPath ? { ...file, content: finalContent } : file)
         : [...old, { path: outputPath, name: "model-output.md", language: "markdown", content: finalContent }]);
@@ -200,11 +200,12 @@ export default function App() {
       setAiReply("Local model draft complete · " + result.generatedTokens + " tokens · " + result.elapsedMs + " ms · " + result.tokensPerSecond + " tokens/sec. Output editor mein live likha gaya. Source files review ke baghair change nahi hui.");
     } catch (error) {
       setStreamingText("");
-      if (!streamed) {
+      const message = error instanceof Error ? error.message : "Local model inference fail ho gaya.";
+      const insufficientOutput = message.includes("Useful code draft") || message.includes("kam az kam");
+      if (!streamed || insufficientOutput) {
         setFiles(old => old.filter(file => file.path !== outputPath));
         setActivePath(previousPath); setCode(previousCode);
       }
-      const message = error instanceof Error ? error.message : "Local model inference fail ho gaya.";
       setChatMessages(old => [...old, { role: "assistant", text: streamed ? "Generation ruk gayi. Partial draft editor mein hai; review zaroor karein. " + message : "Is prompt par model ne koi code/text generate nahi kiya. Checkpoint ki generation quality abhi pending hai. " + message }]);
       setAiReply(message);
     } finally { setModelBusy(false); }
