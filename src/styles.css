@@ -362,3 +362,17 @@
  .statusbar{height:25px!important;padding:0 9px!important;font-size:8px!important}
 }
 @media(min-width:601px){.app-shell{min-height:100vh}.workspace{min-height:0}}
+
+
+/* ChatGPT-style model-first composer and live generation */
+.think-build-btn{min-height:38px;padding:9px 16px!important;font-size:12px!important;letter-spacing:.2px}
+.streaming-message{border-color:#ff5265!important;box-shadow:0 0 18px #ff20381c!important}
+.streaming-message p{white-space:pre-wrap;overflow-wrap:anywhere}
+.own-model-controls{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.own-model-controls .model-bundle-label{color:#ff9aa6;font-weight:800;letter-spacing:.3px}
+.own-model-controls .muted{flex:1;min-width:140px}
+@media(max-width:600px){
+ .own-model-controls{gap:7px}
+ .think-build-btn{width:100%;min-height:44px;font-size:13px!important}
+ .app-shell.mobile-chat-mode .conversation-feed{padding-bottom:12px}
+}
