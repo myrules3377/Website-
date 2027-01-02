@@ -7,7 +7,6 @@
   "skill_count": 20,
   "records_per_skill": 1000,
   "files": 22,
-  "records_per_file": 1000,
   "source": "Original project-authored curriculum for MY OWN VIP AI CODE STUDIO",
   "license": "CC0-1.0",
   "languages": [
@@ -119,19 +118,22 @@
   "file_layout": "18 files of 1000 records plus 4 completion files of 500 records each for the final two skills.",
   "record_format": "JSONL records include text, prompt, expected_answer rubric, source, license, language, topic, quality_tier, scenario_id and id.",
   "validation": {
-    "uploaded_files": "PENDING - verify all 22 files from GitHub",
-    "jsonl_parse": "PENDING - verify every row",
-    "required_fields": "PENDING",
-    "unique_ids": "PENDING",
-    "unique_texts": "PENDING",
+    "uploaded_files": "PASS - all 22 expected files were fetched successfully from the branch",
+    "jsonl_parse": "PENDING - full row-by-row JSON parse not independently executed",
+    "required_fields": "PENDING - full corpus field audit not independently executed",
+    "unique_ids": "PENDING - full corpus uniqueness audit not independently executed",
+    "unique_texts": "PENDING - full corpus uniqueness audit not independently executed",
     "exact_record_count": "PASS - authored target 20000",
     "skill_balance": "PASS - authored target 1000 per skill",
     "code_execution_tests": "PENDING - no reference implementations executed",
     "independent_human_review": "PENDING",
     "independent_legal_review": "PENDING",
     "training_eligibility": "PENDING",
-    "workflow_integration": "PENDING"
+    "workflow_integration": "PENDING",
+    "record_line_counts": "PASS - verified file line counts total exactly 20000"
   },
   "quality_note": "Original programming tasks with answer-quality rubrics. These are not 20,000 independently verified reference solutions. CC0-1.0 is a project declaration, not independent legal proof.",
-  "training_note": "No training run was started. Dataset creation alone does not establish model capability."
+  "training_note": "No training run was started. Dataset creation alone does not establish model capability.",
+  "files_1000_records": 18,
+  "files_500_records": 4
 }
