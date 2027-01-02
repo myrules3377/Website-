@@ -1,12 +1,12 @@
 {
   "dataset": "MY OWN VIP — Defensive Cybersecurity Curriculum",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "generated_at": "2027-01-02",
-  "record_count": 15000,
-  "unique_count": 15000,
+  "record_count": 23000,
+  "unique_count": 23000,
   "category_count": 25,
-  "records_per_category": 600,
-  "files": 15,
+  "records_per_category": 920,
+  "files": 23,
   "records_per_file": 1000,
   "source": "Original project-authored defensive cybersecurity curriculum for MY OWN VIP AI CODE STUDIO",
   "license": "CC0-1.0",
@@ -29,6 +29,11 @@
     "license_declaration": "PASS",
     "independent_human_review": "PENDING",
     "independent_legal_review": "PENDING",
-    "training_eligibility": "PENDING"
-  }
+    "training_eligibility": "PENDING",
+    "human_quality_review": "PENDING",
+    "workflow_integration": "PENDING"
+  },
+  "additional_v2_records": 8000,
+  "v2_source": "Original project-authored defensive cybersecurity curriculum v2",
+  "quality_method": "Scenario variants include fictional evidence types, context, trigger, deliverable structure, evidence discipline, acceptance criteria, and safety boundaries."
 }
