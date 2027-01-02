@@ -79,6 +79,18 @@ jobs:
           set -euo pipefail
           mkdir -p /tmp/own-model-audits
           PYTHONPATH=. python -m own_model.corpus_inventory --output /tmp/own-model-audits/corpus-inventory.json
+          PYTHONPATH=. python -m own_model.reasoning_curriculum \
+            --output-dir /tmp/own-model-audits/multilingual-preflight \
+            --per-category 100 --seed 20261230
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("/tmp/own-model-audits/multilingual-preflight/reasoning-corpus-report.json").read_text())
+          assert report["locale_counts"]["roman-ur"] >= 100, report["locale_counts"]
+          assert report["locale_counts"]["ur"] >= 100, report["locale_counts"]
+          assert all(report["split_counts"][key] > 0 for key in ("train", "validation", "test"))
+          print("MULTILINGUAL_PRETRAINING_COVERAGE=PASS", report["locale_counts"])
+          PY
           cat own_model/benchmarks/independent_reasoning_answer_packets.jsonl \
               own_model/benchmarks/comprehensive_skill_answer_packets.jsonl \
               > /tmp/own-model-audits/all-answer-packets.jsonl
