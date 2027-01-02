@@ -1,40 +1,37 @@
 # Step 3 — Independent Answer Verification
 
-Status: IN PROGRESS — benchmark answer authoring complete; independent proof and all-skill coverage remain incomplete.
+Overall status: IN PROGRESS. The independent reasoning benchmark is complete; all-skill corpus verification is not complete.
 
-## Reasoning benchmark coverage
+## Independent reasoning benchmark — PASS
 
-All 13 prompts in `benchmarks/independent_reasoning.jsonl` now have separate answer packets in `benchmarks/independent_reasoning_answer_packets.jsonl`. Each packet includes the prompt, proposed exact answer, worked explanation, source record, and either a bounded arithmetic reference expression or an explicit review rubric.
+All 13 prompts in `benchmarks/independent_reasoning.jsonl` have answer packets and pass a deterministic independent oracle in `benchmarks/independent_reasoning_answer_packets.jsonl`.
 
-| Measure | Result |
-|---|---:|
-| Benchmark prompts inspected | 13 |
-| Answer packets authored | 13 |
-| Arithmetic answers independently recomputed | 5 |
-| Logic / ordering / code-tracing answers | 8 REVIEW_REQUIRED |
-| Benchmark prompts without an answer packet | 0 |
+| Verification | Records | Result |
+|---|---:|---|
+| English / Roman Urdu / Urdu arithmetic | 5 | PASS |
+| Transitive relation chains | 4 | PASS |
+| Strict ordering | 1 | PASS |
+| Restricted Python integer tracing | 1 | PASS |
+| Modus ponens / modus tollens | 2 | PASS |
+| **Total** | **13/13** | **PASS** |
 
-The five arithmetic results independently recomputed are 76, 79, 71, 33, and 35. The eight remaining answers have worked explanations and rubrics, but the current validator correctly classifies them as `REVIEW_REQUIRED`; they are not counted as independently verified.
+The verifier uses bounded integer arithmetic, explicit relation-chain validation, second-position ordering checks, restricted integer-operation tracing, and structured conditional inference. It does not execute arbitrary Python or trust a rubric as proof.
 
-## Automated tests
+Automated tests assert all 13 expected outputs and reject deliberately corrupted relation, ordering, trace, and conditional records.
 
-`tests/test_independent_reasoning_answers.py` now asserts:
-- exactly 13 answer packets exist;
-- the five arithmetic reference expressions recompute to the expected values;
-- the eight rubric-based records remain REVIEW_REQUIRED and are never silently promoted to VERIFIED.
+## All registered skills — still pending
 
-## All-skills completion gate
+The registry contains 28 named skills plus debugging, reasoning, defensive cybersecurity, and multilingual curriculum families. Repository inspection shows tracked curriculum JSONL files for defensive cybersecurity, multilingual foundations, and benchmark fixtures; it does not show complete materialized answer-target corpora for every registered skill. Several generator scripts create scenario prompts and quality rubrics, not independently verified gold answers.
 
-Step 3 is not complete for all registered skills. The repository currently registers 28 named skills plus additional curriculum families (debugging, reasoning, defensive cybersecurity, multilingual foundations). The complete source corpora have not yet been transformed into answer packets and independently verified. Some source files are task prompts/teaching text rather than answer-target datasets. Defensive cybersecurity also has large JSONL corpora that need systematic coverage and independent review.
-
-Required remaining work:
-1. Add deterministic reference oracles for logic, ordering, code tracing, algorithms, arithmetic and other objectively testable skills.
-2. Create isolated, resource-limited test execution for code-answer validation; never run arbitrary curriculum code in the general validator.
-3. Record documented human review evidence for conceptual, design, security, and conversational answers.
-4. Audit every source corpus and map each record to canonical skill IDs, retaining duplicates and provenance.
-5. Validate answer coverage, explanation coverage, correctness, safety, privacy, licensing/provenance, and train/validation/test splits.
-6. Run CI on the latest commit and inspect every relevant job.
+Therefore, the 13/13 benchmark PASS must not be misreported as 28-skill completion. Remaining work:
+1. Materialize and inventory each skill's project-authored source corpus, with canonical skill IDs and source memberships.
+2. Create complete answer targets and worked explanations for every record where appropriate.
+3. Add deterministic independent oracles for objectively testable answers; keep unsupported cases REVIEW_REQUIRED.
+4. Use isolated, resource-limited test execution for generated code; never execute arbitrary curriculum code in the general validator.
+5. Record human reviewer identity, scope, date, rubric version, decision, and evidence for conceptual/design/conversation/security records.
+6. Audit provenance, authorization/licensing, secrets/PII, duplicates, and train/validation/test leakage.
+7. Run and inspect CI after the final changes.
 
 ## Training gate
 
-Training remains BLOCKED. No model training was started. No hosted AI calls or external training datasets were introduced. The PR remains open and unmerged.
+Training remains BLOCKED until all-skill coverage and every required review, provenance, privacy, split, and workflow gate passes. No training was started. The Studio's offline-first architecture is unchanged; no hosted AI calls or external training datasets were introduced.
