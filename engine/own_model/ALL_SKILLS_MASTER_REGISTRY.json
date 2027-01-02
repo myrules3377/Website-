@@ -289,7 +289,7 @@
     "privacy_and_secret_screen": "CI_REPORT_PENDING",
     "exact_cross_split_leakage_audit": "CI_REPORT_PENDING",
     "split_metadata_completeness": "PENDING_ACTUAL_AUDIT_REPORT",
-    "isolated_code_execution": "PENDING_NO_HARDENED_EXECUTION_SANDBOX",
+    "isolated_code_execution": "SANDBOX_IMPLEMENTED_CI_PENDING",
     "user_review_attestation": "PASS_USER_ATTESTED_2027-01-02",
     "human_quality_review": "PASS_USER_ATTESTED_2027-01-02"
   },
@@ -305,7 +305,7 @@
     "note": "Answer presence and rubric presence do not prove correctness. The validator fails closed and never approves training."
   },
   "step_3_independent_verification": {
-    "status": "CORPUS_AND_SAFETY_REPORTS_ADDED_TO_CI_ANSWER_COVERAGE_STILL_PENDING",
+    "status": "CI_AUDIT_AND_SANDBOX_ADDED; ANSWER_COVERAGE_AND_SPLITS_PENDING",
     "benchmark_records": 13,
     "answer_packets": 13,
     "independently_verified_records": 13,
@@ -328,12 +328,12 @@
       "modus_ponens",
       "modus_tollens"
     ],
-    "note": "13 reasoning benchmark packets remain independently verified. User has attested completion of their Step 3 review; this is recorded separately and is not represented as independent third-party review. CI now generates full corpus and safety reports. All 28 skill-specific verified answer targets and hardened code execution remain unresolved; no training is authorized."
+    "note": "User review attestation is recorded. Original project-authored generators and declared CC0 provenance are documented; no third-party dataset licence is required for those records. CI now runs corpus inventory, privacy/secret/split scans, and a hardened Docker sandbox smoke test. The resulting reports and CI success are still required before these technical gates can be marked PASS. All 28 skill-specific verified answer targets and actual train/validation/test split assignment remain unresolved. No training is authorized."
   },
   "corpus_inventory": {
     "implementation": "engine/own_model/corpus_inventory.py",
     "tests": "engine/tests/test_corpus_inventory.py",
-    "status": "COMMITTED_AWAITING_CI",
+    "status": "CI_REPORT_PENDING",
     "purpose": "Inventory all tracked curriculum and benchmark JSONL records; separate source prompts/rubrics/weak expected-token fixtures from independently verified answer packets.",
     "safety": "Never creates gold answers, never infers human/legal review, and always returns training_eligible=false."
   },
@@ -343,7 +343,8 @@
     "status": "CI_REPORT_PENDING",
     "scope": "Secret and PII candidate screening, split metadata coverage, exact cross-split text duplicate detection.",
     "limitations": "Regex screening is not proof of privacy; exact hashing does not detect semantic duplicates; legal review and human review remain external evidence requirements.",
-    "execution": "Added CI command to run actual corpus scan and retain JSON evidence; current run must pass before marking."
+    "execution": "Added CI command to run actual corpus scan and retain JSON evidence; current run must pass before marking.",
+    "report_artifact": "own-model-step3-audit-reports"
   },
   "user_review_attestation": "engine/own_model/review_attestation.json",
   "provenance_policy": {
@@ -355,5 +356,22 @@
     ],
     "external_training_datasets_declared": false,
     "rule": "Do not request third-party licences for internally authored original records. Reopen source-specific review only if an external source is introduced."
+  },
+  "isolated_code_execution": {
+    "implementation": "engine/own_model/isolated_code_execution.py",
+    "tests": "engine/tests/test_isolated_code_execution.py",
+    "status": "IMPLEMENTED_CI_PENDING",
+    "controls": [
+      "no host mounts",
+      "network disabled",
+      "read-only root filesystem",
+      "capabilities dropped",
+      "no-new-privileges",
+      "non-root UID",
+      "PID/memory/CPU limits",
+      "bounded output",
+      "hard timeout"
+    ],
+    "limitation": "Only sandbox smoke test is planned in CI; do not mark arbitrary corpus code as verified until each relevant code answer is run and its expected result is checked."
   }
 }
