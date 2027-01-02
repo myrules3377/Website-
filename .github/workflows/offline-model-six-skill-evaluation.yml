@@ -1,6 +1,10 @@
 name: Offline Model Six-Skill Evaluation
 
 on:
+  pull_request:
+    paths:
+      - "engine/own_model/evaluate_six_skill_generation.py"
+      - ".github/workflows/offline-model-six-skill-evaluation.yml"
   workflow_dispatch:
     inputs:
       checkpoint_run_id:
@@ -17,7 +21,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: offline-model-six-skill-evaluation
+  group: offline-model-six-skill-evaluation-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -39,7 +43,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: empathy-listening-training-checkpoint
-          run-id: ${{ inputs.checkpoint_run_id }}
+          run-id: ${{ inputs.checkpoint_run_id || '53260050131' }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
           repository: ${{ github.repository }}
           path: artifacts/checkpoint
@@ -47,7 +51,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: my-own-vip-six-advanced-skills-curriculum
-          run-id: ${{ inputs.curriculum_run_id }}
+          run-id: ${{ inputs.curriculum_run_id || '53254925528' }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
           repository: ${{ github.repository }}
           path: artifacts/six-skills
