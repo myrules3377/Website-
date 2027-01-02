@@ -4,7 +4,7 @@ import { generateWithBrowserModel, loadBrowserModel, type BrowserModel } from ".
 import { generateBrowserWebsite } from "./browserGenerator";
 import { generateCoinCollectorGame } from "./gameTemplate";
 import { buildOwnModelTaskPrompt, createOwnModelOutputFile, isSafeProjectPath, validateProjectFiles } from "./ownModelWorkflow";
-import { Activity, ChevronDown, ChevronRight, Code2, Crown, Download, FileCode2, Folder, Globe2, Menu, Plus, Save, Smartphone, Sparkles, X } from "lucide-react";
+import { Activity, ChevronDown, ChevronRight, Code2, Crown, Download, FileCode2, Folder, Globe2, Menu, MessageCircle, Moon, Network as NetworkIcon, Plus, Save, Smartphone, Sparkles, Sun, X } from "lucide-react";
 import { resolveCapabilities } from "./capabilityRegistry";
 import { diagnoseProject } from "./projectDiagnostics";
 import { analyzePrompt, formatPromptPlan } from "./promptPlanner";
@@ -36,6 +36,8 @@ export default function App() {
   const [uiLanguage, setUiLanguage] = useState<"roman" | "en" | "ur">(() => (localStorage.getItem("studio-ui-language") as any) || "roman");
   const [showFiles, setShowFiles] = useState(() => !window.matchMedia("(max-width: 600px)").matches);
   const [preview, setPreview] = useState(false);
+  const [activeMobileView, setActiveMobileView] = useState<"chat" | "workspace" | "network">("chat");
+  const [lightTheme, setLightTheme] = useState(() => safeRead("vip-studio-light-theme", false));
   const [busy, setBusy] = useState(false);
   const [aiReply, setAiReply] = useState("Offline workspace tayyar hai. Prompt se web ya Android project scaffold banayein, ya files manually edit karein.");
   const [browserModel, setBrowserModel] = useState<BrowserModel | null>(null);
@@ -52,6 +54,8 @@ export default function App() {
   const active = files.find(file => file.path === activePath) || files[0];
   const capabilityList = resolveCapabilities(null);
   const groups = useMemo(() => files.reduce<Record<string, FileItem[]>>((acc, file) => { const group = file.path.includes("/") ? file.path.split("/")[0] : "root"; (acc[group] ??= []).push(file); return acc; }, {}), [files]);
+
+  useEffect(() => { safeWrite("vip-studio-light-theme", lightTheme); }, [lightTheme]);
 
   useEffect(() => {
     let cancelled = false;
@@ -262,13 +266,14 @@ export default function App() {
     previewDoc = previewDoc.includes("</body>") ? previewDoc.replace("</body>", scriptTag + "</body>") : previewDoc + scriptTag;
   }
 
-  return <div className="app-shell">
+  return <div className={"app-shell mobile-" + activeMobileView + "-mode" + (lightTheme ? " light-theme" : "")}>
     <header className="topbar">
       <div className="brand-mark vip-mark"><Crown size={20}/><span>VIP</span></div>
       <div className="brand-copy"><strong>MY OWN <i className="vip-word">VIP</i><span> / AI CODE STUDIO</span></strong><small>YOUR PRIVATE OFFLINE DEVELOPMENT WORKSPACE</small></div>
       <div className="top-spacer"/>
       <div className="engine-status"><i className="status-dot"/><span>Browser-only · No server required</span></div>
       <div className="language-control"><span>{copy.language}</span><select value={uiLanguage} onChange={event => { setUiLanguage(event.target.value as any); localStorage.setItem("studio-ui-language", event.target.value); }} aria-label="Interface language"><option value="roman">Roman Urdu</option><option value="en">English</option><option value="ur">اردو</option></select></div>
+      <button className="theme-toggle" onClick={() => setLightTheme(value => !value)} title={lightTheme ? "Switch to dark theme" : "Switch to light theme"}>{lightTheme ? <Moon size={15}/> : <Sun size={15}/>}<span>{lightTheme ? "Dark" : "Light"}</span></button>
       <button className="new-workspace-top" onClick={newWorkspace} title="New workspace"><Plus size={15}/> New tab</button>
     </header>
     <nav className="workspace-tabs" aria-label="Project workspaces">
@@ -289,6 +294,17 @@ export default function App() {
         <div className="sidebar-foot"><Smartphone size={13}/> Local device storage · No backend</div>
       </aside></>}
       <main className="main-area">
+        {activeMobileView === "network" && <section className="network-dashboard" aria-label="Model network and training overview">
+          <div className="network-hero"><div className="network-kicker"><NetworkIcon size={15}/> OWN MODEL NETWORK</div><h1>Model intelligence map</h1><p>Local browser inference · Private workspace · No hosted AI connection</p><div className="network-live"><i className={browserModel ? "network-pulse ready" : "network-pulse"}/>{browserModel ? "Built-in model loaded on this device" : "Waiting for local model package"}</div></div>
+          <div className="network-metrics">
+            <article><strong>28</strong><span>Registered skills</span></article><article><strong>200</strong><span>Coding lessons</span></article><article><strong>700</strong><span>Reasoning records</span></article><article><strong>34</strong><span>Verified answer packets</span></article>
+          </div>
+          <div className="network-visual-card"><div className="network-card-head"><div><strong>Offline inference network</strong><small>Transformer layers · attention · feed-forward blocks</small></div><span className="network-chip">LOCAL ONLY</span></div>
+            <div className="network-visual"><svg viewBox="0 0 340 210" role="img" aria-label="Conceptual diagram of tokenizer, transformer layers and output"><g className="network-lines"><path d="M45 105 L115 48 L170 105 L225 48 L295 105 M45 105 L115 162 L170 105 L225 162 L295 105 M115 48 L225 48 M115 162 L225 162 M115 48 L115 162 M225 48 L225 162 M170 105 L170 28 M170 105 L170 182"/></g><g className="network-nodes"><circle cx="45" cy="105" r="17"/><circle cx="115" cy="48" r="14"/><circle cx="115" cy="162" r="14"/><circle cx="170" cy="105" r="22"/><circle cx="225" cy="48" r="14"/><circle cx="225" cy="162" r="14"/><circle cx="295" cy="105" r="17"/></g><g className="network-node-labels"><text x="45" y="137" textAnchor="middle">Input</text><text x="115" y="22" textAnchor="middle">Tokens</text><text x="115" y="190" textAnchor="middle">KV cache</text><text x="170" y="109" textAnchor="middle">AI</text><text x="225" y="22" textAnchor="middle">Layer 1</text><text x="225" y="190" textAnchor="middle">Layer 2</text><text x="295" y="137" textAnchor="middle">Output</text></g></svg></div>
+          </div>
+          <div className="network-model-card"><div><span>MODEL STATUS</span><strong>{browserModel ? "Ready · local model loaded" : "Not loaded yet"}</strong><small>{modelStatus}</small></div><div><span>ARCHITECTURE</span><strong>{browserModel ? "Transformer V3" : "Awaiting package"}</strong><small>{browserModel ? `${browserModel.manifest.model_config.layers} layers · ${browserModel.manifest.model_config.width} width · ${browserModel.manifest.model_config.context_length} context` : "Model package is loaded automatically at startup"}</small></div><div><span>TRAINING</span><strong>Pass 1 + Pass 2 · PASS</strong><small>Latest training run completed successfully; code quality is evaluated separately.</small></div></div>
+          <p className="network-footnote">Data coverage is not the same as model intelligence. The 200 coding lessons and 700 reasoning records were included in the training workflow; model output remains experimental and must be reviewed.</p>
+        </section>}
         <div className="project-toolbar"><div className="crumb"><button className="icon-btn mobile-only" onClick={() => setShowFiles(!showFiles)}><Menu size={17}/></button><span>Project</span><ChevronRight size={13}/><b>{project || "Untitled project"}</b><ChevronRight size={13}/><span>{active?.name || "No file selected"}</span></div>
           <div className="toolbar-actions"><button className="subtle-btn" disabled={!files.length} onClick={saveDraft}>Save draft</button><button className="subtle-btn" disabled={!files.length} onClick={saveProject}>Save project</button><button className="subtle-btn" disabled={!active} onClick={() => void navigator.clipboard?.writeText(code).then(() => setAiReply("Code copied."), () => setAiReply("Clipboard permission unavailable."))}>Copy code</button><button className="primary-btn" disabled={!files.length} onClick={exportProject}><Download size={14}/> ZIP</button></div>
         </div>
@@ -315,6 +331,11 @@ export default function App() {
         </section>
       </main>
     </div>
+    <nav className="mobile-primary-nav" aria-label="Main sections">
+      <button className={activeMobileView === "chat" ? "active" : ""} onClick={() => setActiveMobileView("chat")}><MessageCircle size={18}/><span>Chat</span></button>
+      <button className={activeMobileView === "workspace" ? "active" : ""} onClick={() => setActiveMobileView("workspace")}><Code2 size={18}/><span>Workspace</span></button>
+      <button className={activeMobileView === "network" ? "active" : ""} onClick={() => setActiveMobileView("network")}><NetworkIcon size={18}/><span>Network</span></button>
+    </nav>
     <footer className="statusbar"><span>● VIP Offline Coding Workspace</span><span><Activity size={12}/> Local storage active</span><span className="status-spacer"/><span>{files.length} files · {mode === "create" ? "New project" : "Manual edit"}</span></footer>
   </div>;
 }

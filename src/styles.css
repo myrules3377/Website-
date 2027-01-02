@@ -167,3 +167,100 @@
   .new-project-empty p{font-size:11px;max-width:320px}
   .new-project-empty textarea{min-height:82px;font-size:12px}
 }
+
+
+/* Noor-inspired mobile-first VIP shell: Chat / Workspace / Network */
+.theme-toggle{display:inline-flex;align-items:center;gap:6px;padding:8px 10px;border:1px solid #6a5122;border-radius:9px;background:#19140b;color:#f2d27b;font-size:11px;font-weight:700}
+.mobile-primary-nav{display:none}
+.network-dashboard{display:flex;flex-direction:column;gap:14px;padding:18px;overflow:auto;background:radial-gradient(ellipse at 50% 0%,#26170e 0,#0d0b09 55%,#090807 100%);color:#f7ecd1}
+.network-hero{padding:18px;border:1px solid #583a27;border-radius:18px;background:linear-gradient(145deg,#24140fdd,#11100df2);box-shadow:0 12px 40px #0005}
+.network-kicker{display:flex;align-items:center;gap:8px;color:#f19b83;font-size:10px;font-weight:800;letter-spacing:1.4px}
+.network-hero h1{margin:10px 0 5px;font-size:25px;letter-spacing:-.6px}
+.network-hero p{margin:0;color:#bba99b;font-size:12px;line-height:1.5}
+.network-live{display:flex;align-items:center;gap:8px;margin-top:14px;color:#e6c995;font-size:11px}
+.network-pulse{width:8px;height:8px;border-radius:50%;background:#d49b55;box-shadow:0 0 12px #d49b5588}
+.network-pulse.ready{background:#60d6a1;box-shadow:0 0 12px #60d6a188}
+.network-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.network-metrics article{display:flex;flex-direction:column;gap:4px;min-width:0;padding:12px 9px;border:1px solid #4b3323;border-radius:13px;background:linear-gradient(145deg,#1b1510,#100e0b)}
+.network-metrics strong{color:#f1c77d;font-size:22px}
+.network-metrics span{color:#b8a899;font-size:9px;line-height:1.35}
+.network-visual-card,.network-model-card{padding:14px;border:1px solid #4b3323;border-radius:15px;background:#15110ddd}
+.network-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.network-card-head>div,.network-model-card>div{display:flex;flex-direction:column;gap:4px}
+.network-card-head strong{font-size:13px;color:#f5e7ca}
+.network-card-head small,.network-model-card small{font-size:10px;color:#aa9988;line-height:1.5}
+.network-chip{padding:5px 8px;border:1px solid #8a4333;border-radius:20px;color:#f2a28e;font-size:8px;letter-spacing:1px}
+.network-visual{display:grid;place-items:center;min-height:200px;margin-top:8px;border-radius:12px;background:radial-gradient(circle at 50% 50%,#54291d55,#0b0908 70%)}
+.network-visual svg{width:min(100%,360px);height:auto;overflow:visible}
+.network-lines path{fill:none;stroke:#b95d45;stroke-width:1.4;stroke-dasharray:4 5;opacity:.72}
+.network-nodes circle{fill:#25140f;stroke:#e28a67;stroke-width:1.8;filter:drop-shadow(0 0 5px #a94d36)}
+.network-nodes circle:nth-child(4){fill:#5c2b20;stroke:#f4b17f}
+.network-node-labels{fill:#d5bca4;font-size:9px}
+.network-node-labels text:nth-child(4){fill:#ffe0ae;font-weight:800}
+.network-model-card{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.network-model-card span{color:#c87c62;font-size:9px;font-weight:800;letter-spacing:1px}
+.network-model-card strong{color:#f2dfbc;font-size:12px}
+.network-footnote{margin:0;padding:0 3px;color:#9e8d7e;font-size:10px;line-height:1.6}
+.chat-message{backdrop-filter:blur(10px)}
+@media(max-width:600px){
+  .app-shell{min-height:100dvh;height:100dvh}
+  .topbar{height:56px;gap:6px;padding:0 8px}
+  .brand-copy strong{font-size:10px;letter-spacing:.55px}
+  .brand-copy small{display:block;font-size:7px;letter-spacing:.45px}
+  .engine-status{display:none}
+  .theme-toggle{padding:7px 8px;font-size:10px}
+  .new-workspace-top{padding:7px 8px;font-size:10px}
+  .workspace-tabs{height:36px}
+  .mobile-primary-nav{height:58px;flex:none;display:grid;grid-template-columns:repeat(3,1fr);gap:7px;padding:6px 12px calc(6px + env(safe-area-inset-bottom));border-top:1px solid #563b2c;background:rgba(14,10,9,.97);backdrop-filter:blur(18px)}
+  .mobile-primary-nav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:1px solid transparent;border-radius:11px;background:transparent;color:#a99889;font-size:9px}
+  .mobile-primary-nav button.active{border-color:#884331;background:linear-gradient(145deg,#3a1e17,#1a100d);color:#ffb08e;box-shadow:inset 0 0 0 1px #a94d3655}
+  .statusbar{height:25px;font-size:9px}
+  .app-shell.mobile-chat-mode .main-area{overflow:hidden}
+  .app-shell.mobile-chat-mode .project-toolbar,.app-shell.mobile-chat-mode .editor-tabs,.app-shell.mobile-chat-mode .editor-preview{display:none}
+  .app-shell.mobile-chat-mode .bottom-panel{display:block;flex:1;min-height:0;max-height:none;overflow:auto;padding-bottom:8px}
+  .app-shell.mobile-chat-mode .panel-title{height:40px}
+  .app-shell.mobile-chat-mode .assistant-panel{padding:8px 12px 14px}
+  .app-shell.mobile-chat-mode .conversation-feed{max-height:none;min-height:120px;overflow:auto;padding:5px 2px}
+  .app-shell.mobile-chat-mode .assistant-head small{max-width:290px;line-height:1.45}
+  .app-shell.mobile-chat-mode .prompt-row textarea{min-height:90px;max-height:180px}
+  .app-shell.mobile-workspace-mode .bottom-panel{display:none}
+  .app-shell.mobile-workspace-mode .main-area{overflow:hidden}
+  .app-shell.mobile-workspace-mode .project-toolbar{height:45px}
+  .app-shell.mobile-workspace-mode .editor-preview{flex:1;min-height:0}
+  .app-shell.mobile-workspace-mode .editor-pane .cm-editor{height:100%}
+  .app-shell.mobile-network-mode .project-toolbar,.app-shell.mobile-network-mode .editor-tabs,.app-shell.mobile-network-mode .editor-preview,.app-shell.mobile-network-mode .bottom-panel{display:none}
+  .app-shell.mobile-network-mode .main-area{overflow:hidden}
+  .app-shell.mobile-network-mode .network-dashboard{display:flex;flex:1;min-height:0;padding:12px;gap:10px}
+  .app-shell.mobile-network-mode .network-hero{padding:14px}
+  .app-shell.mobile-network-mode .network-hero h1{font-size:21px}
+  .app-shell.mobile-network-mode .network-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .app-shell.mobile-network-mode .network-metrics article{padding:10px}
+  .app-shell.mobile-network-mode .network-metrics strong{font-size:20px}
+  .app-shell.mobile-network-mode .network-model-card{grid-template-columns:1fr 1fr}
+  .app-shell.mobile-network-mode .network-visual{min-height:175px}
+  .app-shell.mobile-network-mode .network-visual svg{max-height:180px}
+  .file-sidebar{top:6px;bottom:6px}
+}
+.light-theme{color:#251d15;background:#f4f0e9}
+.light-theme.app-shell{background:linear-gradient(145deg,#f6f1e8,#e8e1d6)}
+.light-theme .topbar,.light-theme .workspace-tabs,.light-theme .mobile-primary-nav{background:rgba(250,247,241,.97);border-color:#d6c8b5}
+.light-theme .brand-copy strong,.light-theme .crumb b,.light-theme .assistant-head strong{color:#2b2118}
+.light-theme .brand-copy small,.light-theme .language-control,.light-theme .crumb{color:#766550}
+.light-theme .main-area,.light-theme .file-sidebar,.light-theme .activity-rail,.light-theme .bottom-panel{background:#f5f1e9;border-color:#d8c9b6}
+.light-theme .project-toolbar,.light-theme .editor-tabs,.light-theme .pane-label{background:#eee7dc;border-color:#d6c7b3}
+.light-theme .network-dashboard{background:linear-gradient(145deg,#f8f2e9,#e9dfd2);color:#2b2118}
+.light-theme .network-hero,.light-theme .network-visual-card,.light-theme .network-model-card,.light-theme .network-metrics article{background:#fffaf2;border-color:#d9c5ae}
+.light-theme .network-hero h1,.light-theme .network-card-head strong,.light-theme .network-model-card strong{color:#33251b}
+.light-theme .network-hero p,.light-theme .network-card-head small,.light-theme .network-model-card small,.light-theme .network-metrics span,.light-theme .network-footnote{color:#796957}
+.light-theme .network-visual{background:radial-gradient(circle at 50% 50%,#f4d8c8,#fffaf2 72%)}
+.light-theme .network-node-labels{fill:#6d4c3c}
+.light-theme .file-row,.light-theme .project-row input,.light-theme .pane-label{color:#3e3024}
+.light-theme .project-row,.light-theme .project-picker,.light-theme .context-details{background:#fffaf2;border-color:#d8c4a8}
+.light-theme .subtle-btn,.light-theme .theme-toggle,.light-theme .github-link{background:#fffaf2;color:#6d431d;border-color:#c7ad87}
+.light-theme .prompt-row textarea,.light-theme .new-project-empty textarea{background:#fffdf9;color:#2b2118;border-color:#cbb795}
+.light-theme .chat-message{background:#fffaf2;border-color:#d7c4ac}
+.light-theme .chat-message.user{background:#f4e6d7}
+.light-theme .chat-message p{color:#514235}
+.light-theme .mobile-primary-nav button.active{background:#f4e4d8;color:#984a32;border-color:#c68a70}
+.light-theme .statusbar{background:#d8a84f;color:#2b2118}
+.light-theme .statusbar button{color:#2b2118}

@@ -31,19 +31,20 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: multilingual-curriculum-training-experiment
-          path: /tmp/run59-model
+          path: /tmp/latest-curriculum-model
           github-token: ${{ secrets.GITHUB_TOKEN }}
           repository: ${{ github.repository }}
-          run-id: 52709114657
+          run-id: 53273666803
       - name: Export built-in browser model package
         working-directory: engine
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -t model_dirs < <(find /tmp/run59-model -name model-manifest.json -print | sed 's#/model-manifest.json$##' | sort)
-          test "${#model_dirs[@]}" -eq 2
+          model_dir="$(find /tmp/latest-curriculum-model -path '*/curriculum-model-pass-2/model-manifest.json' -print -quit | sed 's#/model-manifest.json$##')"
+          test -n "$model_dir"
+          test -s "$model_dir/model-manifest.json"
           mkdir -p ../public/models
-          python -m own_model.export_browser --model-dir "${model_dirs[0]}" --output ../public/models/own-model.zip
+          python -m own_model.export_browser --model-dir "$model_dir" --output ../public/models/own-model.zip
           test -s ../public/models/own-model.zip
           echo "Bundled own-model package exported and ready for Pages build."
       - name: Install dependencies
