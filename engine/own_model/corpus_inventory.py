@@ -14,7 +14,10 @@ from typing import Any
 
 from .answer_verification import verify_record
 
-PACKET_FILE = Path("benchmarks/independent_reasoning_answer_packets.jsonl")
+PACKET_FILES = {
+    Path("benchmarks/independent_reasoning_answer_packets.jsonl"),
+    Path("benchmarks/comprehensive_skill_answer_packets.jsonl"),
+}
 CORPUS_DIRS = (Path("curriculum"), Path("benchmarks"))
 
 
@@ -123,7 +126,7 @@ def audit_corpora(project_root: Path) -> dict[str, Any]:
                 else:
                     unique_content.add(digest)
 
-            if relative == PACKET_FILE:
+            if relative in PACKET_FILES:
                 packet_records += 1
                 result = verify_record(row)
                 packet_statuses[result["status"]] += 1
