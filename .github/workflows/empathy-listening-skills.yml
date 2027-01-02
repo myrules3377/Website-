@@ -1,0 +1,39 @@
+name: Empathy and Active Listening Skills Curriculum
+
+on:
+  workflow_dispatch:
+    inputs:
+      count:
+        description: "Unique examples per skill (minimum 30000)"
+        required: true
+        default: "30000"
+  push:
+    paths:
+      - "engine/own_model/generate_empathy_listening_skills.py"
+      - ".github/workflows/empathy-listening-skills.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  generate-and-validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Generate and independently validate two skill datasets
+        run: |
+          COUNT="${{ github.event.inputs.count || '30000' }}"
+          python engine/own_model/generate_empathy_listening_skills.py --output /tmp/empathy-listening-skills --count "$COUNT"
+      - name: Upload generated curriculum
+        uses: actions/upload-artifact@v4
+        with:
+          name: my-own-vip-empathy-listening-curriculum
+          path: /tmp/empathy-listening-skills/
+          if-no-files-found: error
+          retention-days: 30
