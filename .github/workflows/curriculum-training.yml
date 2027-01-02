@@ -75,13 +75,13 @@ jobs:
                       raise SystemExit(f"Non-project source is not permitted in this workflow: {path}:{line_no}")
                   records.append(row)
           output = Path("/tmp/project-authored-curriculum.jsonl")
-          output.write_text("".join(json.dumps(row, ensure_ascii=False) + "\\n" for row in records),
+          output.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in records),
                             encoding="utf-8")
           print("PROJECT_AUTHORED_CURRICULUM_READY", len(records), "records", len(files), "files")
           PY
-          PYTHONPATH=engine python -m own_model.prepare_dataset \\
-            --input /tmp/project-authored-curriculum.jsonl \\
-            --output artifacts/curriculum \\
+          PYTHONPATH=engine python -m own_model.prepare_dataset \
+            --input /tmp/project-authored-curriculum.jsonl \
+            --output artifacts/curriculum \
             --min-records 10000
           python - <<'PY'
           import json
