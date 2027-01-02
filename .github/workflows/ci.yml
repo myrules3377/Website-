@@ -106,9 +106,9 @@ jobs:
           PY
           PYTHONPATH=. python -m own_model.prepare_dataset \
             --input /tmp/own-model-audits/project-authored-curriculum.jsonl \
-            --output /tmp/own-model-audits/prepared-corpus \\
+            --output /tmp/own-model-audits/prepared-corpus \
             --min-records 10000
-          cp /tmp/own-model-audits/prepared-corpus/dataset-report.json \\
+          cp /tmp/own-model-audits/prepared-corpus/dataset-report.json \
              /tmp/own-model-audits/prepared-corpus-report.json
       - name: Upload Step 3 audit evidence
         uses: actions/upload-artifact@v4
