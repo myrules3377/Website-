@@ -31,7 +31,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-          cache: pip
+          # No requirements/pyproject lock file exists; pip cache setup would fail.
       - name: Install CPU training dependencies
         run: |
           python -m pip install --upgrade pip
