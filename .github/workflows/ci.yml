@@ -66,6 +66,12 @@ jobs:
       - name: Backend verification pass 2 — complete pytest suite
         working-directory: engine
         run: PYTHONPATH=. pytest -q tests
+      - name: Verify isolated code execution sandbox
+        working-directory: engine
+        run: |
+          set -euo pipefail
+          docker pull python:3.11-slim
+          PYTHONPATH=. python -m own_model.isolated_code_execution --smoke-test
       - name: Generate Step 3 corpus and safety audit reports
         working-directory: engine
         run: |
