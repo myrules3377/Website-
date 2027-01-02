@@ -37,3 +37,5 @@ jobs:
           path: /tmp/five-new-skills/
           if-no-files-found: error
           retention-days: 30
+
+# Triggered on workflow-file updates so the curriculum can be dispatched by a normal push.
