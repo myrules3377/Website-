@@ -107,15 +107,15 @@ jobs:
                   for field in ("prompt", "answer", "explanation", "source", "license"):
                       assert isinstance(item.get(field), str) and item[field].strip(), (item.get("skill_id"), field)
                   text = (
-                      f"Skill: {item['skill_id']}\\n"
-                      f"Instruction: {item['prompt']}\\n"
-                      f"Answer: {item['answer']}\\n"
+                      f"Skill: {item['skill_id']}\n"
+                      f"Instruction: {item['prompt']}\n"
+                      f"Answer: {item['answer']}\n"
                       f"Explanation: {item['explanation']}"
                   )
                   output.write(json.dumps({
                       "text": text, "prompt": item["prompt"], "skill_id": item["skill_id"],
                       "source": item["source"], "license": item["license"]
-                  }, ensure_ascii=False) + "\\n")
+                  }, ensure_ascii=False) + "\n")
           print("ALL_28_SKILLS_ADDED_TO_SFT", len(records))
           PY
       - name: Generate and merge multilingual multi-step reasoning curriculum
