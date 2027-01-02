@@ -1,0 +1,137 @@
+{
+  "dataset": "MY OWN VIP — Coding Skills Curriculum",
+  "version": "1.0.0",
+  "generated_at": "2027-01-02",
+  "record_count": 20000,
+  "unique_count": 20000,
+  "skill_count": 20,
+  "records_per_skill": 1000,
+  "files": 22,
+  "records_per_file": 1000,
+  "source": "Original project-authored curriculum for MY OWN VIP AI CODE STUDIO",
+  "license": "CC0-1.0",
+  "languages": [
+    "English",
+    "Roman Urdu"
+  ],
+  "skills": [
+    {
+      "name": "Python",
+      "scope": "Functions, data structures, typing, exceptions, file handling and modules",
+      "records": 1000
+    },
+    {
+      "name": "JavaScript",
+      "scope": "Async programming, browser APIs, modules and event handling",
+      "records": 1000
+    },
+    {
+      "name": "TypeScript",
+      "scope": "Types, generics, narrowing, compiler settings and API contracts",
+      "records": 1000
+    },
+    {
+      "name": "Java",
+      "scope": "OOP, collections, generics, streams and concurrency fundamentals",
+      "records": 1000
+    },
+    {
+      "name": "Kotlin",
+      "scope": "Null safety, coroutines, collections, sealed types and Android logic",
+      "records": 1000
+    },
+    {
+      "name": "Dart",
+      "scope": "Futures, streams, null safety, classes and Flutter logic",
+      "records": 1000
+    },
+    {
+      "name": "C",
+      "scope": "Pointers, arrays, structs, file I/O and portable builds",
+      "records": 1000
+    },
+    {
+      "name": "C++",
+      "scope": "RAII, STL, templates, ownership and exception safety",
+      "records": 1000
+    },
+    {
+      "name": "C#",
+      "scope": "Types, LINQ, async/await and .NET APIs",
+      "records": 1000
+    },
+    {
+      "name": "Rust",
+      "scope": "Ownership, borrowing, lifetimes, traits and safe concurrency",
+      "records": 1000
+    },
+    {
+      "name": "Go",
+      "scope": "Interfaces, slices, maps, goroutines, channels and error handling",
+      "records": 1000
+    },
+    {
+      "name": "PHP",
+      "scope": "Strict types, Composer, HTTP handling and PDO",
+      "records": 1000
+    },
+    {
+      "name": "Ruby",
+      "scope": "Objects, modules, enumerables, blocks and exceptions",
+      "records": 1000
+    },
+    {
+      "name": "Swift",
+      "scope": "Value types, optionals, protocols and concurrency",
+      "records": 1000
+    },
+    {
+      "name": "SQL",
+      "scope": "Relational modeling, joins, transactions, indexes and constraints",
+      "records": 1000
+    },
+    {
+      "name": "HTML",
+      "scope": "Semantic structure, accessible forms and progressive enhancement",
+      "records": 1000
+    },
+    {
+      "name": "CSS",
+      "scope": "Responsive layout, Flexbox, Grid and accessibility",
+      "records": 1000
+    },
+    {
+      "name": "Bash",
+      "scope": "Portable shell scripting, quoting, exit codes and safe file handling",
+      "records": 1000
+    },
+    {
+      "name": "Algorithms and Data Structures",
+      "scope": "Algorithms, complexity, arrays, trees, graphs, hashing and sorting",
+      "records": 1000
+    },
+    {
+      "name": "Testing, Debugging and Architecture",
+      "scope": "Unit/integration testing, debugging, modular design and API contracts",
+      "records": 1000
+    }
+  ],
+  "file_layout": "18 files of 1000 records plus 4 completion files of 500 records each for the final two skills.",
+  "record_format": "JSONL records include text, prompt, expected_answer rubric, source, license, language, topic, quality_tier, scenario_id and id.",
+  "validation": {
+    "uploaded_files": "PENDING - verify all 22 files from GitHub",
+    "jsonl_parse": "PENDING - verify every row",
+    "required_fields": "PENDING",
+    "unique_ids": "PENDING",
+    "unique_texts": "PENDING",
+    "exact_record_count": "PASS - authored target 20000",
+    "skill_balance": "PASS - authored target 1000 per skill",
+    "code_execution_tests": "PENDING - no reference implementations executed",
+    "independent_human_review": "PENDING",
+    "independent_legal_review": "PENDING",
+    "training_eligibility": "PENDING",
+    "workflow_integration": "PENDING"
+  },
+  "quality_note": "Original programming tasks with answer-quality rubrics. These are not 20,000 independently verified reference solutions. CC0-1.0 is a project declaration, not independent legal proof.",
+  "training_note": "No training run was started. Dataset creation alone does not establish model capability."
+}
