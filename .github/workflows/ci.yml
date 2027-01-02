@@ -79,6 +79,22 @@ jobs:
           set -euo pipefail
           mkdir -p /tmp/own-model-audits
           PYTHONPATH=. python -m own_model.corpus_inventory --output /tmp/own-model-audits/corpus-inventory.json
+          cat own_model/benchmarks/independent_reasoning_answer_packets.jsonl \
+              own_model/benchmarks/comprehensive_skill_answer_packets.jsonl \
+              > /tmp/own-model-audits/all-answer-packets.jsonl
+          PYTHONPATH=. python -m own_model.answer_verification \
+            --input /tmp/own-model-audits/all-answer-packets.jsonl \
+            --registry own_model/ALL_SKILLS_MASTER_REGISTRY.json \
+            --output /tmp/own-model-audits/all-answer-verification.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("/tmp/own-model-audits/all-answer-verification.json").read_text())
+          assert report["registered_skills"] == 28, report
+          assert report["skills_without_records"] == [], report["skills_without_records"]
+          assert report["verified_records"] == report["records_seen"], report["status_counts"]
+          print("ALL_SKILL_ANSWER_VERIFICATION=PASS", report["verified_records"], "packets across", report["skills_with_records"], "skills")
+          PY
           PYTHONPATH=. python -m own_model.corpus_safety_audit --root own_model --output /tmp/own-model-audits/corpus-safety.json
           python - <<'PY'
           import json
