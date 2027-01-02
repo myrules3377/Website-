@@ -137,6 +137,144 @@ def _verify_conditional(record: dict[str, Any]) -> dict[str, Any]:
     return {"status": "VERIFIED", "computed_answer": expected, "evidence": f"Independent {rule.replace('_', ' ')} rule check."}
 
 
+def _verify_skill_contract(record: dict[str, Any]) -> dict[str, Any]:
+    """Verify bounded, deterministic skill micro-contracts; not general capability."""
+    import csv
+    import io
+    import json
+
+    spec = record.get("contract")
+    if not isinstance(spec, dict) or not isinstance(spec.get("input"), dict):
+        return {"status": "PENDING", "reason": "Structured contract input is missing."}
+    op, data = spec.get("operation"), spec["input"]
+    try:
+        if op == "sql_data_modeling":
+            entities = data["entities"]
+            parent, child, fk = data["relationship"]
+            expected = {"tables": entities, "primary_keys": {name: "id" for name in entities},
+                        "foreign_key": {"table": child, "column": fk, "references": f"{parent}.id"}}
+        elif op == "state_machines":
+            matches = [t for t in data["transitions"] if t["from"] == data["state"] and t["event"] == data["event"]]
+            expected = {"next_state": matches[0]["to"] if len(matches) == 1 else "REJECT"}
+        elif op == "file_processing":
+            rows = list(csv.reader(io.StringIO(data["csv"])))
+            header, values = rows[0], rows[1:]
+            expected = {"records": [dict(zip(header, row)) for row in values if len(row) == len(header)],
+                        "rejected_rows": sum(len(row) != len(header) for row in values)}
+        elif op == "api_design":
+            expected = {"method": data["method"], "path": f"/{data['resource']}",
+                        "status": 401 if not data["authenticated"] else (400 if not data["valid"] else 200),
+                        "idempotent": data["method"] in {"GET", "PUT", "DELETE"} or bool(data.get("idempotency_key"))}
+        elif op == "plugin_architecture":
+            denied = sorted(set(data["requested_permissions"]) - set(data["allowed_permissions"]))
+            expected = {"status": "REJECT" if denied else "ACCEPT", "denied_permissions": denied}
+        elif op == "multi_picker_maker":
+            options = data["options"]
+            selected = [x for x in data["selected"] if x in options]
+            visible = [x for x in options if data["query"].casefold() in x.casefold()]
+            expected = {"selected": selected, "visible": visible, "selected_count": len(selected)}
+        elif op == "tool_use_self_correction_loop":
+            matches = [x["name"] for x in data["tools"] if data["required_capability"] in x["capabilities"]]
+            expected = {"tool": matches[0] if matches else None, "available": bool(matches)}
+        elif op == "autonomous_task_completion_loop":
+            tasks = data["tasks"]
+            remaining = {x["id"]: set(x["depends_on"]) for x in tasks}
+            order = []
+            while remaining:
+                ready = sorted(k for k, deps in remaining.items() if deps.issubset(set(order)))
+                if not ready:
+                    break
+                for key in ready:
+                    order.append(key)
+                    del remaining[key]
+            expected = {"execution_order": order, "blocked": sorted(remaining), "complete": not remaining}
+        elif op == "goal_driven_execution_verification":
+            checks = {k: data["actual"].get(k, 0) >= v for k, v in data["minimum"].items()}
+            expected = {"checks": checks, "passed": all(checks.values())}
+        elif op == "expressive_formatting_rich_media_styling":
+            blocks = data["blocks"]
+            expected = {"heading_order": [b["text"] for b in blocks if b["type"] == "heading"],
+                        "paragraph_count": sum(b["type"] == "paragraph" for b in blocks),
+                        "image_alt_complete": all(bool(b.get("alt")) for b in blocks if b["type"] == "image")}
+        elif op == "algorithms":
+            values, target = data["sorted_values"], data["target"]
+            lo, hi, found = 0, len(values) - 1, -1
+            while lo <= hi:
+                mid = (lo + hi) // 2
+                if values[mid] == target:
+                    found = mid
+                    break
+                if values[mid] < target:
+                    lo = mid + 1
+                else:
+                    hi = mid - 1
+            expected = {"index": found, "comparisons_upper_bound": (len(values).bit_length())}
+        elif op == "data_structures":
+            queue = list(data["initial"])
+            outputs = []
+            for action in data["operations"]:
+                if action["op"] == "enqueue":
+                    queue.append(action["value"])
+                elif action["op"] == "dequeue":
+                    outputs.append(queue.pop(0) if queue else None)
+            expected = {"dequeued": outputs, "remaining": queue}
+        elif op == "unit_testing":
+            results = [{"name": c["name"], "passed": c["actual"] == c["expected"]} for c in data["cases"]]
+            expected = {"results": results, "all_passed": all(x["passed"] for x in results)}
+        elif op == "code_review":
+            findings = sorted(data["findings"], key=lambda x: ({"critical": 0, "high": 1, "medium": 2, "low": 3}.get(x["severity"], 4), x["line"]))
+            expected = {"findings": findings, "blocking_count": sum(x["severity"] in {"critical", "high"} for x in findings)}
+        elif op == "software_design":
+            deps = {x["component"]: set(x["depends_on"]) for x in data["components"]}
+            order = []
+            while deps:
+                ready = sorted(k for k, v in deps.items() if v.issubset(set(order)))
+                if not ready:
+                    break
+                for key in ready:
+                    order.append(key)
+                    del deps[key]
+            expected = {"dependency_order": order, "has_cycle": bool(deps)}
+        elif op == "mutation_testing":
+            killed = sum(bool(x["killed"]) for x in data["mutants"])
+            total = len(data["mutants"])
+            expected = {"killed": killed, "total": total, "score_percent": round(100 * killed / total, 2) if total else 0.0}
+        elif op == "large_code_generation":
+            required = set(data["required_modules"])
+            present = set(data["generated_modules"])
+            expected = {"missing_modules": sorted(required - present), "coverage_percent": round(100 * len(required & present) / len(required), 2) if required else 100.0}
+        elif op == "fault_injection":
+            retries = min(data["transient_failures"], data["max_retries"])
+            expected = {"attempts": retries + 1, "recovered": data["transient_failures"] <= data["max_retries"],
+                        "final_state": "SUCCESS" if data["transient_failures"] <= data["max_retries"] else "FAILED"}
+        elif op == "self_verification":
+            checks = [{"name": c["name"], "passed": c["observed"] == c["expected"]} for c in data["checks"]]
+            expected = {"checks": checks, "passed": all(x["passed"] for x in checks)}
+        elif op == "empathetic_conversational_tone":
+            response = data["response"].casefold()
+            expected = {"acknowledges_feeling": data["acknowledgement"].casefold() in response,
+                        "offers_practical_help": data["help_offer"].casefold() in response,
+                        "avoids_unverified_promise": data["forbidden_promise"].casefold() not in response}
+            expected["passed"] = all(expected.values())
+        elif op == "active_listening_follow_up_flow":
+            response = data["response"]
+            expected = {"reflects_preference": data["preference"].casefold() in response.casefold(),
+                        "question_count": response.count("?"),
+                        "asks_exactly_one_question": response.count("?") == 1}
+            expected["passed"] = expected["reflects_preference"] and expected["asks_exactly_one_question"]
+        else:
+            return {"status": "PENDING", "reason": "Unsupported structured skill contract."}
+        actual = record["answer"]
+        canonical = json.dumps(expected, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        if actual != canonical:
+            return {"status": "FAILED", "reason": "Answer differs from independently computed contract result.",
+                    "computed_answer": canonical}
+        return {"status": "VERIFIED", "computed_answer": canonical,
+                "evidence": f"Independent deterministic contract oracle: {op}."}
+    except (KeyError, TypeError, ValueError, IndexError, ZeroDivisionError) as exc:
+        return {"status": "FAILED", "reason": f"Invalid contract input: {type(exc).__name__}."}
+
+
 def verify_record(record: dict[str, Any]) -> dict[str, Any]:
     """Classify one answer packet without promoting unverified claims."""
     skill = record.get("skill_id") or record.get("category") or "uncategorized"
@@ -160,6 +298,7 @@ def verify_record(record: dict[str, Any]) -> dict[str, Any]:
         "ordering_chain": lambda: _verify_ordering(record),
         "restricted_python_trace": lambda: _verify_python_trace(record),
         "conditional_inference": lambda: _verify_conditional(record),
+        "structured_skill_contract": lambda: _verify_skill_contract(record),
     }
     if method in verifiers:
         return {**base, **verifiers[method]()}
