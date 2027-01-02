@@ -163,36 +163,50 @@ export default function App() {
     if (!browserModel) { setAiReply("Built-in model abhi load nahi hua; status check karein."); return; }
     const task = prompt.trim();
     if (!task) { setAiReply("Model prompt likhein."); return; }
+    const previousPath = activePath;
+    const previousCode = code;
+    const outputPath = "model-output.md";
+    let streamed = "";
     setModelBusy(true);
     setStreamingText("");
     setChatMessages(old => [...old, { role: "user", text: task }]);
-    setAiReply("Aapka message local model ko bhej diya gaya hai. Model output aate hi yahan live stream hoga…");
+    setAiReply("Aapka message local model ko bhej diya gaya hai. Model jawab dega to text live nazar aayega…");
     try {
       const currentFiles = files.map(file => file.path === activePath ? { ...file, content: code } : file);
       const modelPrompt = buildOwnModelTaskPrompt({ task, projectName: project, mode, files: currentFiles, activePath });
-      const outputPath = "model-output.md";
-      const initialOutput = "# Own model output\\n\\n";
-      setFiles(old => [...old.filter(file => file.path !== outputPath), { path: outputPath, name: "model-output.md", language: "markdown", content: initialOutput }]);
-      setActivePath(outputPath); setCode(initialOutput); setMode("modify");
       const tokenBudget = Math.min(browserModel.manifest.limits.max_new_tokens_per_request, 64);
       const result = await generateWithBrowserModel(browserModel, modelPrompt, tokenBudget, (_generated, partialText) => {
+        streamed = partialText;
         const draft = "# Own model output\\n\\n" + partialText;
         setStreamingText(partialText);
+        setActivePath(outputPath);
+        setActiveMobileView("workspace");
+        setMode("modify");
         setCode(draft);
-        setFiles(old => old.map(file => file.path === outputPath ? { ...file, content: draft } : file));
+        setFiles(old => old.some(file => file.path === outputPath)
+          ? old.map(file => file.path === outputPath ? { ...file, content: draft } : file)
+          : [...old, { path: outputPath, name: "model-output.md", language: "markdown", content: draft }]);
         setAiReply("Local model code/text stream ho raha hai…");
       });
       const output = assertNonEmptyModelOutput(result.text, result.generatedTokens);
       const finalContent = "# Own model output\\n\\n" + output + "\\n\\n---\\nRaw local model output; review before applying to project files.\\n";
-      setFiles(old => old.map(file => file.path === outputPath ? { ...file, content: finalContent } : file));
-      setCode(finalContent);
+      setFiles(old => old.some(file => file.path === outputPath)
+        ? old.map(file => file.path === outputPath ? { ...file, content: finalContent } : file)
+        : [...old, { path: outputPath, name: "model-output.md", language: "markdown", content: finalContent }]);
+      setActivePath(outputPath); setCode(finalContent); setMode("modify");
       setStreamingText("");
       setChatMessages(old => [...old, { role: "assistant", text: output }]);
       setPrompt("");
-      setAiReply("Local model draft complete · " + result.generatedTokens + " tokens · " + result.elapsedMs + " ms · " + result.tokensPerSecond + " tokens/sec. Output editor mein live likha gaya. Source files tabdeel nahi ki gayin; review ke baad khud apply karein. Model quality abhi certified nahi.");
+      setAiReply("Local model draft complete · " + result.generatedTokens + " tokens · " + result.elapsedMs + " ms · " + result.tokensPerSecond + " tokens/sec. Output editor mein live likha gaya. Source files review ke baghair change nahi hui.");
     } catch (error) {
       setStreamingText("");
-      setAiReply(error instanceof Error ? error.message : "Local model inference fail ho gaya. Partial draft editor mein reh sakta hai.");
+      if (!streamed) {
+        setFiles(old => old.filter(file => file.path !== outputPath));
+        setActivePath(previousPath); setCode(previousCode);
+      }
+      const message = error instanceof Error ? error.message : "Local model inference fail ho gaya.";
+      setChatMessages(old => [...old, { role: "assistant", text: streamed ? "Generation ruk gayi. Partial draft editor mein hai; review zaroor karein. " + message : "Is prompt par model ne koi code/text generate nahi kiya. Checkpoint ki generation quality abhi pending hai. " + message }]);
+      setAiReply(message);
     } finally { setModelBusy(false); }
   }
   function analyzeCurrentPrompt() {
@@ -332,14 +346,14 @@ export default function App() {
         </div>
         <section className="bottom-panel"><div className="panel-title"><Code2 size={15}/> {copy.workbench}<span className="muted">· Browser-only offline tools</span><span className="tab-fill"/><span className="local-pill">NO SERVER · NO HTTP · OFFLINE</span></div>
           <div className="assistant-panel"><div className="assistant-head"><div className="ai-icon"><Sparkles size={17}/></div><div><strong>Apna project idea yahan likhein</strong><small>Message bhejein aur local model ka output editor mein live likhta dekhein. Generated draft alag file mein rahega; source files review ke baghair change nahi hongi.</small></div></div>
-            <div className="conversation-feed" aria-live="polite">{chatMessages.map((message,index)=><div className={"chat-message "+message.role} key={index}><strong>{message.role === "user" ? "You" : "Code Studio"}</strong><p>{message.text}</p></div>)}<div className="chat-message assistant"><strong>Code Studio</strong><p>{aiReply}</p></div>{streamingText && <div className="chat-message assistant streaming-message"><strong>VIP Model · Live output</strong><p>{streamingText}</p></div>}</div>
+            <div className="conversation-feed" aria-live="polite">{chatMessages.map((message,index)=><div className={"chat-message "+message.role} key={index}><strong>{message.role === "user" ? "You" : "Code Studio"}</strong><p>{message.text}</p></div>)}<div className="chat-message assistant"><strong>Code Studio</strong><p>{aiReply}</p></div>{streamingText && <div className="chat-message assistant streaming-message"><strong>VIP Model · Live output</strong><p>{streamingText}</p></div>}{modelBusy && !streamingText && <div className="chat-message assistant thinking-message"><strong>VIP Model</strong><p>Soch raha hai aur jawab tayyar kar raha hai…</p></div>}</div>
             <div className="prompt-controls own-model-controls">
               <span className="model-bundle-label">Built-in own model · automatic load</span>
               <span className="muted">{modelStatus}</span>
               <button className="primary-btn think-build-btn" onClick={generateWithOwnModel} disabled={!browserModel || modelBusy || !prompt.trim()}>{modelBusy ? "Thinking & writing…" : "✦ Think & Build"}</button>
             </div>
             <div className="prompt-controls"><label htmlFor="target-select">Platform</label><select id="target-select" value="web" disabled><option value="web">Web · Browser-only</option></select><label htmlFor="mode-select">Mode</label><select id="mode-select" value={mode} onChange={event => setMode(event.target.value as any)}><option value="create">New project</option><option value="modify">Manual edit</option></select></div>
-            <div className="prompt-row"><textarea value={prompt} onChange={event => setPrompt(event.target.value)} placeholder="Misal: Create a complete Premium Notes Manager Website with search, categories, pinning and localStorage…" aria-label="Offline project prompt"/><div className="prompt-buttons"><button className="primary-btn" disabled={busy} onClick={generateProject}><Sparkles size={14}/>{busy ? copy.working : "Build template"}</button><button className="subtle-btn" disabled={busy || prompt.trim().length < 8} onClick={analyzeCurrentPrompt}>Analyze prompt</button><button className="subtle-btn" disabled={!files.length} onClick={analyzeProject}>Analyze project</button><button className="subtle-btn" disabled={!files.length} onClick={validateProject}>Check files</button></div></div>
+            <div className="prompt-row"><textarea value={prompt} onChange={event => setPrompt(event.target.value)} onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void generateWithOwnModel(); } }} placeholder="Apna prompt likhein… Enter se send karein, Shift+Enter se new line" aria-label="Offline project prompt"/><div className="prompt-buttons"><button className="primary-btn" disabled={busy} onClick={generateProject}><Sparkles size={14}/>{busy ? copy.working : "Build template"}</button><button className="subtle-btn" disabled={busy || prompt.trim().length < 8} onClick={analyzeCurrentPrompt}>Analyze prompt</button><button className="subtle-btn" disabled={!files.length} onClick={analyzeProject}>Analyze project</button><button className="subtle-btn" disabled={!files.length} onClick={validateProject}>Check files</button></div></div>
             <details className="context-details"><summary>Offline mode & capability status</summary><p>Model website ke saath built-in hai aur startup par automatically load hota hai. Manual model ZIP upload/import ka koi option nahi hai. Project ZIP export sirf aapke source-code backup ke liye hai. Own-model inference browser ke local CPU par chalta hai; output raw draft hai, quality-certified code nahi. Pehli visit ke baad service worker app shell cache kar sakta hai.</p><ul>{capabilityList.map(item => <li key={item.id}><strong>{item.label}:</strong> {item.level} — {item.evidence}</li>)}</ul></details>
           </div>
         </section>
