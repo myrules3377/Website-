@@ -376,3 +376,17 @@
  .think-build-btn{width:100%;min-height:44px;font-size:13px!important}
  .app-shell.mobile-chat-mode .conversation-feed{padding-bottom:12px}
 }
+
+
+/* Chat-first composer polish */
+.conversation-feed{display:grid;gap:10px;max-height:320px;padding:6px 4px 14px;scroll-behavior:smooth}
+.chat-message{max-width:min(92%,760px);padding:12px 14px;border-radius:16px;line-height:1.6}
+.chat-message p{font-size:13px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+.chat-message.user{border-radius:16px 16px 5px 16px}
+.chat-message.assistant{border-radius:16px 16px 16px 5px}
+.thinking-message p{color:#ffb0ba!important}
+.thinking-message p:after{content:"";display:inline-block;width:6px;height:6px;margin-left:6px;border-radius:50%;background:#ff5265;animation:vipThinking 1s infinite alternate}
+@keyframes vipThinking{from{opacity:.25;transform:scale(.75)}to{opacity:1;transform:scale(1.15)}}
+.prompt-row textarea{min-height:112px!important;padding:15px 16px!important;font-size:14px!important;line-height:1.6!important}
+@media(min-width:900px){.bottom-panel{max-width:1120px;margin:0 auto 12px;border-radius:18px;border:1px solid #632033;box-shadow:0 20px 60px #0008}.assistant-panel{padding:18px 22px}.conversation-feed{max-height:360px}}
+@media(max-width:600px){.conversation-feed{max-height:none;min-height:140px}.chat-message{max-width:96%;padding:11px 12px}.chat-message p{font-size:12px}.prompt-row textarea{min-height:104px!important}}
