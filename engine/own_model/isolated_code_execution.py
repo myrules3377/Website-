@@ -16,7 +16,7 @@ from typing import Any
 DEFAULT_IMAGE = "python:3.11-slim"
 MAX_SOURCE_BYTES = 16_384
 MAX_OUTPUT_BYTES = 16_384
-DEFAULT_TIMEOUT_SECONDS = 5
+DEFAULT_TIMEOUT_SECONDS = 10
 
 _RUNNER = (
     "import sys; "
