@@ -8,6 +8,7 @@ on:
       - "engine/own_model/train.py"
       - "engine/own_model/prepare_dataset.py"
       - "engine/own_model/reasoning_curriculum.py"
+      - "engine/own_model/ALL_SKILLS_MASTER_REGISTRY.json"
       - "engine/own_model/benchmark.py"
       - "engine/own_model/benchmark_reasoning_tools.py"
       - ".github/workflows/curriculum-training.yml"
