@@ -37,7 +37,7 @@ export default function App() {
   const [showFiles, setShowFiles] = useState(() => !window.matchMedia("(max-width: 600px)").matches);
   const [preview, setPreview] = useState(false);
   const [activeMobileView, setActiveMobileView] = useState<"chat" | "workspace" | "network">("chat");
-  const [lightTheme, setLightTheme] = useState(() => safeRead("vip-studio-light-theme", false));
+  const [lightTheme, setLightTheme] = useState<boolean>(() => safeRead("vip-studio-light-theme", false));
   const [busy, setBusy] = useState(false);
   const [aiReply, setAiReply] = useState("Offline workspace tayyar hai. Prompt se web ya Android project scaffold banayein, ya files manually edit karein.");
   const [browserModel, setBrowserModel] = useState<BrowserModel | null>(null);
