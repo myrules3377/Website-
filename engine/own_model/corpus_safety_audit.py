@@ -15,16 +15,16 @@ from typing import Any
 
 _SECRET_PATTERNS = {
     "private_key": re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
-    "github_token": re.compile(r"\\bgh[pousr]_[A-Za-z0-9_]{20,}\\b"),
-    "openai_key": re.compile(r"\\bsk-[A-Za-z0-9_-]{24,}\\b"),
-    "aws_access_key": re.compile(r"\\bAKIA[0-9A-Z]{16}\\b"),
+    "github_token": re.compile(r"\bgh[pousr]_[A-Za-z0-9_]{20,}\b"),
+    "openai_key": re.compile(r"\bsk-[A-Za-z0-9_-]{24,}\b"),
+    "aws_access_key": re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
     "generic_assignment": re.compile(
-        r"(?i)\\b(?:api[_-]?key|secret|password|access[_-]?token)\\s*[:=]\\s*['\\"]?[A-Za-z0-9_./+=-]{16,}"
+        r"(?i)\b(?:api[_-]?key|secret|password|access[_-]?token)\s*[:=]\s*['\"]?[A-Za-z0-9_./+=-]{16,}"
     ),
 }
 _PII_PATTERNS = {
-    "email": re.compile(r"\\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}\\b"),
-    "phone_like": re.compile(r"(?<!\\w)(?:\\+?\\d[\\d .()-]{7,}\\d)(?!\\w)"),
+    "email": re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"),
+    "phone_like": re.compile(r"(?<!\w)(?:\+?\d[\d .()-]{7,}\d)(?!\w)"),
 }
 
 
@@ -117,7 +117,7 @@ def main() -> int:
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     report = audit_corpus_safety(args.root)
-    rendered = json.dumps(report, ensure_ascii=False, indent=2) + "\\n"
+    rendered = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(rendered, encoding="utf-8")
