@@ -73,6 +73,23 @@ jobs:
           set -euo pipefail
           docker pull python:3.11-slim
           PYTHONPATH=. python -m own_model.isolated_code_execution --smoke-test
+      - name: Verify representative code answers in isolated sandbox
+        working-directory: engine
+        run: |
+          set -euo pipefail
+          PYTHONPATH=. python - <<'PY'
+          from own_model.isolated_code_execution import run_python
+          cases = [
+              ("print(sum([4, 7, 9]))", "20\\n"),
+              ("values = [3, 1, 2]\\nprint(sorted(values))", "[1, 2, 3]\\n"),
+              ("def total(items):\\n    return sum(items)\\nprint(total([5, 5, 10]))", "20\\n"),
+          ]
+          for index, (source, expected) in enumerate(cases, 1):
+              result = run_python(source)
+              assert result.status == "PASS", (index, result)
+              assert result.stdout == expected, (index, result.stdout, expected)
+          print("ISOLATED_CODE_ANSWER_EXECUTION=PASS", len(cases), "cases")
+          PY
       - name: Generate Step 3 corpus and safety audit reports
         working-directory: engine
         run: |
