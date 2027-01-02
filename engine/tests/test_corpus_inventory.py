@@ -1,0 +1,22 @@
+from pathlib import Path
+
+from own_model.corpus_inventory import audit_corpora
+
+
+def test_tracked_corpora_are_inventoried_without_false_training_approval():
+    project_root = Path(__file__).resolve().parents[2]
+    report = audit_corpora(project_root)
+
+    assert report["jsonl_errors"] == []
+    assert report["tracked_jsonl_files"] >= 20
+    assert report["tracked_records"] > 20_000
+    assert report["registered_skills"] == 28
+    assert report["verified_answer_packets"] == 13
+    assert report["answer_packet_status_counts"] == {"VERIFIED": 13}
+    assert report["skills_with_independently_verified_answer_packets"] < 28
+    assert report["gates"]["corpus_inventory"] == "PASS"
+    assert report["gates"]["all_skill_answer_coverage"] == "PENDING"
+    assert report["gates"]["independent_human_review"] == "PENDING"
+    assert report["gates"]["provenance_and_licence_review"] == "PENDING"
+    assert report["gates"]["comprehensive_training_eligibility"] == "BLOCKED"
+    assert report["training_eligible"] is False
