@@ -100,12 +100,12 @@ jobs:
           if missing:
               raise SystemExit(f"Missing text/source/license metadata in {len(missing)} records: {missing[:10]}")
           output = Path("/tmp/own-model-audits/project-authored-curriculum.jsonl")
-          output.write_text("".join(json.dumps(row, ensure_ascii=False) + "\\n" for row in records),
+          output.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in records),
                             encoding="utf-8")
           print("PROJECT_AUTHORED_RECORDS_READY", len(records), "files", len(files))
           PY
-          PYTHONPATH=. python -m own_model.prepare_dataset \\
-            --input /tmp/own-model-audits/project-authored-curriculum.jsonl \\
+          PYTHONPATH=. python -m own_model.prepare_dataset \
+            --input /tmp/own-model-audits/project-authored-curriculum.jsonl \
             --output /tmp/own-model-audits/prepared-corpus \\
             --min-records 10000
           cp /tmp/own-model-audits/prepared-corpus/dataset-report.json \\
