@@ -16,7 +16,8 @@ def test_tracked_corpora_are_inventoried_without_false_training_approval():
     assert report["skills_with_independently_verified_answer_packets"] < 28
     assert report["gates"]["corpus_inventory"] == "PASS"
     assert report["gates"]["all_skill_answer_coverage"] == "PENDING"
-    assert report["gates"]["independent_human_review"] == "PENDING"
+    assert report["gates"]["user_review_attestation"] == "PASS_USER_ATTESTED"
+    assert report["gates"]["independent_human_review"] == "USER_ATTESTED_NOT_INDEPENDENT"
     assert report["gates"]["provenance_and_licence_review"] == "PENDING"
     assert report["gates"]["comprehensive_training_eligibility"] == "BLOCKED"
     assert report["training_eligible"] is False
