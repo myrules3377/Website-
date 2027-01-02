@@ -367,6 +367,11 @@ def main() -> int:
     tokenizer = (ByteTokenizer() if args.tokenizer_type == "byte"
                  else ByteBPETokenizer.train(texts, num_merges=args.tokenizer_merges))
     instruction_examples = encode_instruction_examples(records, tokenizer)
+    training_objective = (
+        "completion-only-supervised-finetuning"
+        if any(loss_start > 0 for _, loss_start in instruction_examples)
+        else "causal-next-token-language-modeling"
+    )
     model = SmallCausalLM(
         vocab_size=tokenizer.vocab_size, context_length=args.context,
         width=args.width, layers=args.layers, heads=args.heads,
@@ -459,7 +464,7 @@ def main() -> int:
         "tokenizer_sha256": tokenizer_sha256,
         "validation_data": {"path_name": args.validation_data.name, "sha256": file_sha256(args.validation_data),
                             "provenance": provenance_summary(args.validation_data)},
-        "training": {"objective": "completion-only-supervised-finetuning-with-full-text-fallback", "steps": starting_step + args.steps, "steps_this_run": args.steps, "total_steps": starting_step + args.steps, "resumed_from_step": starting_step, "micro_batch_size": args.batch_size, "gradient_accumulation_steps": args.gradient_accumulation_steps, "effective_batch_size": args.batch_size * args.gradient_accumulation_steps, "learning_rate": args.learning_rate, "seed": args.seed, "device": str(device), "rng_state_saved": True, "rng_state_restored": rng_state_restored},
+        "training": {"objective": training_objective, "steps": starting_step + args.steps, "steps_this_run": args.steps, "total_steps": starting_step + args.steps, "resumed_from_step": starting_step, "micro_batch_size": args.batch_size, "gradient_accumulation_steps": args.gradient_accumulation_steps, "effective_batch_size": args.batch_size * args.gradient_accumulation_steps, "learning_rate": args.learning_rate, "seed": args.seed, "device": str(device), "rng_state_saved": True, "rng_state_restored": rng_state_restored},
         "validation": validation,
         "checkpoint": {"file": checkpoint.name, "sha256": digest},
         "created_at": datetime.now(timezone.utc).isoformat(),
