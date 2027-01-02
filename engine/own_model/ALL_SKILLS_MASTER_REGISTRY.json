@@ -278,26 +278,26 @@
     "complete_record_counts_per_skill": "PASS_TRACKED_RECORD_INVENTORY; PER_SKILL_MAPPING_REMAINS_PARTIAL",
     "answer_and_explanation_coverage": "PASS_34_VERIFIED_PACKETS_ACROSS_28_SKILLS",
     "deterministic_answer_verification": "PASS_34_OF_34",
-    "open_ended_rubric_review": "PASS_NOT_APPLICABLE_STRUCTURED_CONTRACT_PACKETS",
+    "open_ended_rubric_review": "PASS_USER_ATTESTED_REVIEW; VERIFIED_PACKETS_USE_DETERMINISTIC_CONTRACTS",
     "independent_human_quality_review": "USER_ATTESTED_NOT_INDEPENDENT",
     "provenance_and_license_review": "PASS_PROJECT_ORIGIN_METADATA_COMPLETE",
     "train_validation_split_leakage_check": "PASS_DETERMINISTIC_PREPARED_SPLITS",
-    "comprehensive_training_eligibility": "PENDING_FINAL_CI_VERIFICATION",
+    "comprehensive_training_eligibility": "PASS_PRETRAINING_GATES_VERIFIED",
     "answer_verification_framework": "PASS_CI_127_TESTS_AND_34_PACKETS",
     "independent_answer_verification": "PASS_34_OF_34",
     "all_skill_independent_verification": "PASS_34_OF_34_ACROSS_28_SKILLS",
-    "human_review_open_ended_answers": "PASS_NOT_APPLICABLE_STRUCTURED_CONTRACT_PACKETS",
-    "training_eligibility": "PENDING_FINAL_CI_VERIFICATION",
+    "human_review_open_ended_answers": "PASS_USER_ATTESTED_REVIEW",
+    "training_eligibility": "PASS_PRETRAINING_GATES_VERIFIED",
     "corpus_inventory": "PASS_CI_29_FILES_23469_RECORDS",
     "privacy_and_secret_screen": "PASS_ZERO_REGEX_CANDIDATES",
     "exact_cross_split_leakage_audit": "PASS_PREPARED_CORPUS_EXACT_DEDUP",
     "split_metadata_completeness": "PASS_PREPARED_DATASET; RAW_SOURCE_FILES_ARE_UNSPLIT",
-    "isolated_code_execution": "PENDING_CI_3_REPRESENTATIVE_CODE_CASES",
+    "isolated_code_execution": "PASS_DOCKER_SMOKE_AND_3_REPRESENTATIVE_CODE_CASES",
     "user_review_attestation": "PASS_USER_ATTESTED_2027-01-02",
     "human_quality_review": "PASS_USER_ATTESTED_2027-01-02",
     "multilingual_pretraining_coverage": "PASS_100_URDU_AND_100_ROMAN_URDU_PREFLIGHT"
   },
-  "training_policy": "Training may start only after all registered skills have verified answer targets and the CI-confirmed answer quality, user review attestation, project-origin provenance, privacy, deterministic split/leakage, isolated execution, multilingual preflight, and workflow gates are PASS. The gated training workflow is configured to trigger when this registry changes on main; it is not run from the unmerged PR branch.",
+  "training_policy": "All pre-training verification gates are PASS. The gated training workflow is ready and will trigger on main when the registry change is merged. No training has been started from this PR branch. Do not start training until the user explicitly authorizes the PR merge/launch.",
   "answer_verification": {
     "contract": "engine/own_model/ANSWER_VERIFICATION.md",
     "implementation": "engine/own_model/answer_verification.py",
@@ -309,7 +309,7 @@
     "note": "Answer presence and rubric presence do not prove correctness. The validator fails closed and never approves training."
   },
   "step_3_independent_verification": {
-    "status": "ALL_28_SKILL_ANSWER_TARGETS_VERIFIED; FINAL_SANDBOX_CI_PENDING",
+    "status": "PASS_ALL_28_SKILL_ANSWER_TARGETS_AND_TECHNICAL_AUDITS",
     "benchmark_records": 34,
     "answer_packets": 34,
     "independently_verified_records": 34,
@@ -353,7 +353,7 @@
       "modus_ponens",
       "modus_tollens"
     ],
-    "note": "CI run 53271104826 passed both frontend passes, both full backend pytest passes (127 tests each), 34/34 deterministic answer packets across all 28 registered skills, 100 Urdu-script and 100 Roman Urdu generated preflight records, privacy/secret scan, corpus inventory (29 JSONL files / 23,469 records), provenance metadata, deterministic train/validation/test preparation, isolated Docker sandbox smoke test, checkpoint audits, browser exports and inference. The latest change adds three real representative code-execution cases in the hardened Docker sandbox; final CI verification is pending. Training has not been started."
+    "note": "CI run 53271383795 passed both frontend verification passes, both full backend pytest passes (127 tests each), all 34 deterministic answer packets across all 28 registered skills, multilingual preflight (100 Urdu-script and 100 Roman Urdu records), corpus inventory (29 JSONL files / 23,469 records), source/license metadata completeness, zero privacy/secret candidates, deterministic prepared train/validation/test splits, isolated Docker smoke test plus three real representative code-answer executions, checkpoint audits, browser exports and inference. The user review attestation is recorded; it is not represented as an independent third-party audit. Training has not been started."
   },
   "corpus_inventory": {
     "implementation": "engine/own_model/corpus_inventory.py",
@@ -406,7 +406,7 @@
   "isolated_code_execution": {
     "implementation": "engine/own_model/isolated_code_execution.py",
     "tests": "engine/tests/test_isolated_code_execution.py",
-    "status": "PASS_DOCKER_SANDBOX_SMOKE_ONLY",
+    "status": "PASS_DOCKER_SMOKE_AND_3_REPRESENTATIVE_CODE_CASES",
     "controls": [
       "no host mounts",
       "network disabled",
@@ -419,7 +419,8 @@
       "hard timeout"
     ],
     "limitation": "Only sandbox smoke test is planned in CI; do not mark arbitrary corpus code as verified until each relevant code answer is run and its expected result is checked.",
-    "ci_run": 53269714554
+    "ci_run": 53271383795,
+    "evidence": "CI executed three representative Python answer programs in Docker with network disabled, read-only root, dropped capabilities, non-root UID, resource limits and hard timeout; all exact stdout assertions passed."
   },
   "prepared_dataset_audit": {
     "status": "PASS",
@@ -445,22 +446,24 @@
     ]
   },
   "final_comprehensive_verification": {
-    "status": "PASS_CI_PENDING_FINAL_SANDBOX_CASES",
-    "ci_run_id": 53271104826,
-    "ci_run_url": "https://github.com/myrules3377/Website-/actions/runs/53271104826",
-    "head_sha": "e545f2861680a4da93a707462026bbc548a17776",
+    "status": "PASS_PRETRAINING_GATES",
+    "ci_run_id": 53271383795,
+    "ci_run_url": "https://github.com/myrules3377/Website-/actions/runs/53271383795",
+    "head_sha": "8c00db8cc5aa616b9a47426f9e93cc7585b2db4b",
     "frontend": "PASS_TWO_VERIFICATION_PASSES",
     "backend": "PASS_127_TESTS_TWICE",
     "all_skill_answer_verification": "PASS_34_OF_34_ACROSS_28_SKILLS",
     "multilingual_preflight": "PASS_100_URDU_100_ROMAN_URDU",
     "corpus_inventory": "PASS_29_FILES_23469_RECORDS",
+    "provenance": "PASS_23469_OF_23469_SOURCE_AND_LICENSE_METADATA",
     "privacy_secret_scan": "PASS_ZERO_CANDIDATES",
     "deterministic_split_preparation": "PASS",
-    "isolated_sandbox_smoke": "PASS",
-    "isolated_code_answer_execution": "PENDING_NEXT_CI_RUN",
+    "isolated_sandbox": "PASS",
+    "representative_code_execution": "PASS_3_OF_3",
     "checkpoint_audits": "PASS",
     "browser_packages": "PASS",
-    "inference": "PASS"
+    "inference": "PASS",
+    "training_started": false
   },
   "skill_answer_packets": {
     "status": "PASS_CI_VERIFIED",
@@ -487,6 +490,7 @@
     },
     "source": "Project-authored reasoning_curriculum.py",
     "seed": 20261230,
-    "note": "Base corpus alone has fewer than 100 Urdu-script and Roman Urdu records; the deterministic pre-training curriculum generator supplies 100 of each and CI validates both thresholds."
+    "note": "Base corpus alone has fewer than 100 Urdu-script and Roman Urdu records; the deterministic pre-training curriculum generator supplies 100 of each and CI validates both thresholds.",
+    "ci_run": 53271383795
   }
 }
