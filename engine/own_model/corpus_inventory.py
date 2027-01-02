@@ -46,6 +46,12 @@ def audit_corpora(project_root: Path) -> dict[str, Any]:
         item["skill"] for item in registry.get("skill_catalog", [])
         if isinstance(item, dict) and isinstance(item.get("skill"), str)
     )
+    attestation_path = model_root / "review_attestation.json"
+    attestation = (
+        json.loads(attestation_path.read_text(encoding="utf-8"))
+        if attestation_path.is_file() else {}
+    )
+    user_review_attested = attestation.get("status") == "USER_ATTESTED_COMPLETE"
     skill_counts: dict[str, Counter[str]] = defaultdict(Counter)
     file_reports: list[dict[str, Any]] = []
     errors: list[str] = []
@@ -134,7 +140,10 @@ def audit_corpora(project_root: Path) -> dict[str, Any]:
             "all_skill_answer_coverage": (
                 "PASS" if not skills_without_verified_answers else "PENDING"
             ),
-            "independent_human_review": "PENDING",
+            "user_review_attestation": "PASS_USER_ATTESTED" if user_review_attested else "PENDING",
+            "independent_human_review": (
+                "USER_ATTESTED_NOT_INDEPENDENT" if user_review_attested else "PENDING"
+            ),
             "provenance_and_licence_review": "PENDING",
             "privacy_and_secret_scan": "PENDING",
             "train_validation_test_leakage_audit": "PENDING",
@@ -144,7 +153,8 @@ def audit_corpora(project_root: Path) -> dict[str, Any]:
             "expected_answer_criteria and quality_criteria are rubrics, not verified gold answers",
             "expected_contains fixtures are weak output checks, not complete answer targets",
             "source text and prompts do not establish answer correctness",
-            "human review and legal/licence review cannot be inferred from generated metadata",
+            "user review is represented only by the separate user-reported attestation; it is not an independent third-party audit",
+            "source provenance and declared licences must be checked against the actual source records",
             "inventory success does not authorize or start training",
         ],
     }
