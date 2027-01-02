@@ -19,12 +19,13 @@ permissions:
 
 concurrency:
   group: curriculum-training-${{ github.ref }}
-  cancel-in-progress: true
+  # Queue a new curriculum run instead of cancelling an active training run.
+  cancel-in-progress: false
 
 jobs:
   train-curriculum:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - name: Enforce all-skill training eligibility before downloads or training
@@ -52,6 +53,7 @@ jobs:
       - name: Install CPU training dependencies
         run: |
           python -m pip install --upgrade pip
+          pip install numpy
           pip install --index-url https://download.pytorch.org/whl/cpu torch
       - name: Combine project-authored curriculum only and prepare deterministic splits
         run: |
