@@ -66,6 +66,20 @@ jobs:
       - name: Backend verification pass 2 — complete pytest suite
         working-directory: engine
         run: PYTHONPATH=. pytest -q tests
+      - name: Generate Step 3 corpus and safety audit reports
+        working-directory: engine
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/own-model-audits
+          PYTHONPATH=. python -m own_model.corpus_inventory --output /tmp/own-model-audits/corpus-inventory.json
+          PYTHONPATH=. python -m own_model.corpus_safety_audit --root own_model --output /tmp/own-model-audits/corpus-safety.json
+      - name: Upload Step 3 audit evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: own-model-step3-audit-reports
+          path: /tmp/own-model-audits/*.json
+          if-no-files-found: error
+          retention-days: 30
       - name: Export both verified checkpoints for offline browser use
         working-directory: engine
         shell: bash
