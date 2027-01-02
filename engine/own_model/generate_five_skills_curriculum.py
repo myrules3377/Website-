@@ -267,10 +267,7 @@ def validate(output: Path, count: int) -> dict:
                         raise ValueError(f"Missing field in {path}")
                     if item["skill"] != skill:
                         raise ValueError(f"Wrong skill label in {path}")
-                    digest = hashlib.sha256(
-                        (item["prompt"] + "\nExpected answer criteria:\n" +
-                         item["expected_answer_criteria"]).encode("utf-8")
-                    ).hexdigest()
+                    digest = hashlib.sha256(item["text"].replace("\\n", "\\n").encode("utf-8")).hexdigest()
                     if digest != item["content_sha256"]:
                         raise ValueError(f"Hash mismatch: {item['example_id']}")
                     if digest in seen:
