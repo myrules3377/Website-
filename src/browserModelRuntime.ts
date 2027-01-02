@@ -320,8 +320,12 @@ export async function generateWithBrowserModel(
     await new Promise<void>(resolve => setTimeout(resolve, 0));
   }
   const elapsedMs = performance.now() - started;
+  const text = decode(generated, tokenizer);
+  if (generated.length === 0 || !text.trim()) {
+    throw new Error("Model stopped immediately with EOS and produced no text. This checkpoint is loadable, but its generation quality is not verified.");
+  }
   return {
-    text: decode(generated, tokenizer),
+    text,
     generatedTokens: generated.length,
     elapsedMs: Math.round(elapsedMs),
     tokensPerSecond: elapsedMs > 0 ? Math.round(generated.length / (elapsedMs / 1000) * 100) / 100 : 0,
