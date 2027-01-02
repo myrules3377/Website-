@@ -4,7 +4,7 @@ import { generateWithBrowserModel, loadBrowserModel, type BrowserModel } from ".
 import { generateBrowserWebsite } from "./browserGenerator";
 import { generateWorldwideWeatherApp } from "./worldwideWeatherTemplate";
 import { generateCoinCollectorGame } from "./gameTemplate";
-import { buildOwnModelTaskPrompt, assertNonEmptyModelOutput, createOwnModelOutputFile, isSafeProjectPath, validateProjectFiles } from "./ownModelWorkflow";
+import { buildOwnModelTaskPrompt, assertNonEmptyModelOutput, isSafeProjectPath, validateProjectFiles } from "./ownModelWorkflow";
 import { Activity, ChevronDown, ChevronRight, Code2, Crown, Download, FileCode2, Folder, Globe2, Menu, MessageCircle, Moon, Network as NetworkIcon, Plus, Save, Smartphone, Sparkles, Sun, X } from "lucide-react";
 import { resolveCapabilities } from "./capabilityRegistry";
 import { diagnoseProject } from "./projectDiagnostics";
