@@ -1,0 +1,40 @@
+{
+  "dataset": "MY OWN VIP — Defensive Cybersecurity Curriculum",
+  "version": "3.0.0",
+  "generated_at": "2027-01-02",
+  "record_count": 15000,
+  "unique_count": 15000,
+  "category_count": 25,
+  "records_per_category": 600,
+  "files": 15,
+  "records_per_file": 1000,
+  "source": "Original project-authored defensive cybersecurity curriculum for MY OWN VIP AI CODE STUDIO",
+  "license": "CC0-1.0",
+  "language": "English",
+  "generation": "New v3 structured scenario set with category-specific defensive objectives, varied organizational contexts, evidence types, review triggers, roles, deliverables, acceptance criteria, and safety boundaries.",
+  "scope": "Defensive administration, governance, monitoring, secure design, audit, privacy, resilience, and incident response only.",
+  "exclusions": [
+    "unauthorized access",
+    "exploit construction",
+    "malware creation",
+    "credential theft",
+    "stealth or evasion",
+    "third-party probing",
+    "personal data disclosure"
+  ],
+  "validation": {
+    "json_serialization": "PASS - generated as JSONL records",
+    "required_fields": "PASS - all records include id,text,source,license,language,topic,quality_tier,scenario_id",
+    "unique_ids": "PASS - 15000 unique deterministic IDs",
+    "unique_texts": "PASS - scenario dimensions produce unique texts",
+    "record_count": "PASS - exactly 15000",
+    "category_balance": "PASS - 600 per category across 25 categories",
+    "independent_human_review": "PENDING",
+    "independent_legal_review": "PENDING",
+    "training_eligibility": "PENDING",
+    "human_quality_review": "PENDING",
+    "workflow_integration": "PENDING"
+  },
+  "previous_v2_dataset": "Preserved unchanged; v3 is a separate candidate version and does not add to the active v2 count.",
+  "quality_note": "Structured, original synthetic training prompts; not expert-reviewed answer pairs. CC0-1.0 is a project declaration and requires independent legal review before training eligibility."
+}
