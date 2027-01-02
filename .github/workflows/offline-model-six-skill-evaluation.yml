@@ -1,0 +1,73 @@
+name: Offline Model Six-Skill Evaluation
+
+on:
+  workflow_dispatch:
+    inputs:
+      checkpoint_run_id:
+        description: "Successful checkpoint training run ID"
+        required: true
+        default: "53260050131"
+      curriculum_run_id:
+        description: "Successful six-skill dataset run ID"
+        required: true
+        default: "53254925528"
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: offline-model-six-skill-evaluation
+  cancel-in-progress: false
+
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout evaluation code
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU PyTorch
+        run: |
+          python -m pip install --upgrade pip
+          pip install --index-url https://download.pytorch.org/whl/cpu torch
+      - name: Download the exact trained checkpoint artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: empathy-listening-training-checkpoint
+          run-id: ${{ inputs.checkpoint_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          path: artifacts/checkpoint
+      - name: Download the six-skill curriculum artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: my-own-vip-six-advanced-skills-curriculum
+          run-id: ${{ inputs.curriculum_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          path: artifacts/six-skills
+      - name: Verify artifact structure
+        run: |
+          test -f artifacts/checkpoint/empathy-listening-model/model-manifest.json
+          test -f artifacts/checkpoint/empathy-listening-model/checkpoint.pt
+          test -f artifacts/six-skills/conditional-logic_001.jsonl
+          find artifacts/six-skills -maxdepth 1 -name '*.jsonl' -type f | grep .
+      - name: Run local checkpoint-only tests across all six skills
+        run: |
+          PYTHONPATH=engine python -m own_model.evaluate_six_skill_generation \
+            --model-dir artifacts/checkpoint/empathy-listening-model \
+            --dataset-dir artifacts/six-skills \
+            --output artifacts/evaluation/six-skill-evaluation.json \
+            --max-new-tokens 64
+      - name: Upload inspectable evaluation report
+        uses: actions/upload-artifact@v4
+        with:
+          name: my-own-vip-six-skill-model-evaluation
+          path: artifacts/evaluation/six-skill-evaluation.json
+          if-no-files-found: error
+          retention-days: 30
