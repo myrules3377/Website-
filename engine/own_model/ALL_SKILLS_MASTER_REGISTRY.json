@@ -281,9 +281,9 @@
     "train_validation_split_leakage_check": "PENDING",
     "comprehensive_training_eligibility": "BLOCKED",
     "answer_verification_framework": "PASS_CODE_COMMITTED",
-    "independent_answer_verification": "PARTIAL_3_OF_13_REASONING_BENCHMARKS",
+    "independent_answer_verification": "PARTIAL_5_OF_13_ARITHMETIC_VERIFIED_8_REVIEW_REQUIRED",
     "all_skill_independent_verification": "PENDING",
-    "human_review_open_ended_answers": "PENDING",
+    "human_review_open_ended_answers": "PENDING_DOCUMENTED_REVIEW_EVIDENCE",
     "training_eligibility": "BLOCKED"
   },
   "training_policy": "Do not dispatch training from this registry alone. Comprehensive training is allowed only after every registered skill has eligible, verified examples and all required quality, provenance, privacy, split, and workflow gates pass.",
@@ -299,25 +299,22 @@
   },
   "step_3_independent_verification": {
     "status": "IN_PROGRESS",
-    "benchmark_file": "engine/own_model/benchmarks/independent_reasoning.jsonl",
-    "answer_packet_file": "engine/own_model/benchmarks/independent_reasoning_answer_packets.jsonl",
     "benchmark_records": 13,
-    "independently_verified_records": 3,
-    "verified_categories": [
+    "answer_packets": 13,
+    "independently_verified_records": 5,
+    "review_required_records": 8,
+    "pending_records": 0,
+    "independently_verified_categories": [
       "english-arithmetic",
       "roman-urdu-arithmetic",
       "urdu-arithmetic"
     ],
-    "pending_records": 10,
-    "pending_categories": [
-      "independent-deduction",
-      "independent-ordering",
-      "independent-code-tracing",
-      "independent-conditional",
-      "unseen-paraphrase",
-      "unseen-word-problem",
-      "independent-deduction-plural"
+    "review_required_categories": [
+      "transitive-deduction",
+      "ordering-constraints",
+      "python-code-tracing",
+      "conditional-logic"
     ],
-    "note": "Only the three arithmetic targets have been independently recomputed. Other benchmark answers remain pending until a separate proof/oracle or documented human review exists."
+    "note": "All 13 benchmark prompts now have answer packets and worked explanations. Five arithmetic answers are independently recomputed by the bounded arithmetic oracle. Eight logic/code-tracing answers are authored with explicit rubrics but remain REVIEW_REQUIRED; answer presence and rubric presence are not independent proof."
   }
 }
