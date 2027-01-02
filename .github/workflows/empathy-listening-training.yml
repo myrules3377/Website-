@@ -57,18 +57,23 @@ jobs:
           print('EMPATHY_LISTENING_DATA_PREPARED', report['split_counts'])
           print('TRAINING_MODE: causal next-token language modelling on authored prompt/criteria text; no assistant answers are fabricated.')
           PY
+      - name: Preserve generator manifest with the prepared dataset
+        run: cp /tmp/empathy-listening/manifest.json artifacts/empathy-listening/manifest.json
       - name: Upload prepared dataset and audit reports
         uses: actions/upload-artifact@v4
         with:
           name: empathy-listening-prepared-dataset
-          path: |
-            /tmp/empathy-listening/manifest.json
-            artifacts/empathy-listening/
+          path: artifacts/empathy-listening/
           if-no-files-found: error
           retention-days: 30
 
   train:
-    if: github.event_name != 'pull_request'
+    # Train after successful validation for same-repository PRs and normal main/manual runs.
+    # Fork PRs stay excluded so untrusted code cannot consume training runner time.
+    if: >-
+      needs.prepare-and-validate.result == 'success' &&
+      (github.event_name != 'pull_request' ||
+       github.event.pull_request.head.repo.full_name == github.repository)
     needs: prepare-and-validate
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -81,24 +86,31 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install --index-url https://download.pytorch.org/whl/cpu torch
-      - name: Generate and prepare the exact training dataset
+      - name: Download the exact dataset already prepared and validated
+        uses: actions/download-artifact@v4
+        with:
+          name: empathy-listening-prepared-dataset
+          path: artifacts/empathy-listening
+      - name: Recheck dataset manifest, provenance and split gates before training
         run: |
-          PYTHONPATH=engine python -m own_model.generate_empathy_listening_skills \
-            --output /tmp/empathy-listening --count 30000
-          find /tmp/empathy-listening -maxdepth 1 -name '*.jsonl' -type f -print0 | sort -z | xargs -0 cat > /tmp/empathy-listening-all.jsonl
-          PYTHONPATH=engine python -m own_model.prepare_dataset \
-            --input /tmp/empathy-listening-all.jsonl \
-            --output artifacts/empathy-listening
           python - <<'PY'
           import json
           from pathlib import Path
-          report = json.loads(Path('artifacts/empathy-listening/dataset-report.json').read_text())
-          assert report['accepted'] == 60000
-          assert report['rejected'] == 0
+          root = Path('artifacts/empathy-listening')
+          report = json.loads((root / 'dataset-report.json').read_text())
+          manifest = json.loads((root / 'manifest.json').read_text())
+          assert manifest['total_records'] == 60000, manifest.get('total_records')
+          assert manifest['total_unique'] == 60000, manifest.get('total_unique')
+          assert report['input_records'] == 60000, report.get('input_records')
+          assert report['accepted'] == 60000, report.get('accepted')
+          assert report['rejected'] == 0, report.get('rejected')
           assert report['split_counts']['train'] >= 45000
           assert report['split_counts']['validation'] >= 5000
           assert report['split_counts']['test'] >= 5000
+          assert report['source_counts'].get('Original MY OWN VIP AI CODE STUDIO project-authored curriculum') == 60000
+          assert report['license_counts'].get('CC0-1.0') == 60000
           print('DATASET_GATE_PASS', report['split_counts'])
+          print('TRAINING_MODE: causal next-token LM on authored prompts and criteria; not assistant-response SFT.')
           PY
       - name: Train the original model on the project-authored corpus
         run: |
