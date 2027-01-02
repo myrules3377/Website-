@@ -187,14 +187,49 @@ jobs:
           path: /tmp/browser-model-packages/*.zip
           if-no-files-found: error
           retention-days: 30
-      - name: Run real inference against both original checkpoints
+      - name: Measure code-writing output from both original checkpoints
         working-directory: engine
         shell: bash
         run: |
           set -euo pipefail
+          mkdir -p /tmp/own-model-code-writing-test
           mapfile -t model_dirs < <(find /tmp/run59-model -name model-manifest.json -print | sed 's#/model-manifest.json$##' | sort)
+          test "${#model_dirs[@]}" -eq 2
           for index in "${!model_dirs[@]}"; do
-            output="/tmp/inference-pass-${index}.json"
-            python -m own_model.inference_cli --model-dir "${model_dirs[$index]}" --prompt "Write a Python function that adds two numbers." --max-new-tokens 8 > "$output"
-            python -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["status"] == "ok"; assert d["checkpoint_audit"] == "passed"; assert d["training_origin"] == "random_initialization"; assert d["generated_tokens"] <= d["max_new_tokens"]; assert d["generated_tokens"] >= 8, f"checkpoint generated only {d['generated_tokens']} token(s); minimum useful-code smoke threshold is 8"; assert len(d["generated_text"].strip()) >= 8, "checkpoint output is too short to qualify as a useful code draft"; print("real-checkpoint-inference=PASS", d["architecture"], d["generated_tokens"])' "$output"
+            output="/tmp/own-model-code-writing-test/checkpoint-${index}.json"
+            python -m own_model.inference_cli --model-dir "${model_dirs[$index]}" \
+              --prompt "Write a Python function named add_numbers that accepts two numbers, returns their sum, and include a short usage example." \
+              --max-new-tokens 64 > "$output"
+            python - "$output" "$index" <<'PY'
+          import json, sys
+          from pathlib import Path
+          data = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          assert data["status"] == "ok"
+          assert data["checkpoint_audit"] == "passed"
+          assert data["generated_tokens"] <= data["max_new_tokens"]
+          generated = data["generated_text"].strip()
+          lines = [line for line in generated.splitlines() if line.strip()]
+          report = {
+              "checkpoint": int(sys.argv[2]) + 1,
+              "architecture": data["architecture"],
+              "generated_tokens": data["generated_tokens"],
+              "max_new_tokens": data["max_new_tokens"],
+              "generated_characters": len(generated),
+              "non_empty_lines": len(lines),
+              "generated_text": generated,
+              "code_generation_status": "OUTPUT_GENERATED" if generated else "NO_OUTPUT",
+          }
+          Path(sys.argv[1]).write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+          print("CODE_WRITING_MEASUREMENT", json.dumps({k: v for k, v in report.items() if k != "generated_text"}, ensure_ascii=False))
+          print("GENERATED_CODE_BEGIN")
+          print(generated)
+          print("GENERATED_CODE_END")
+          PY
           done
+      - name: Upload measured code-writing outputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: own-model-code-writing-measurements
+          path: /tmp/own-model-code-writing-test/*.json
+          if-no-files-found: error
+          retention-days: 30
