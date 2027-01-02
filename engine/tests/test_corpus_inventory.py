@@ -12,7 +12,7 @@ def test_tracked_corpora_are_inventoried_without_false_training_approval():
     assert report["tracked_records"] > 20_000
     assert report["registered_skills"] == 28
     assert report["verified_answer_packets"] == 34
-    assert report["answer_packet_status_counts"] == {"VERIFIED": 13}
+    assert report["answer_packet_status_counts"] == {"VERIFIED": 34}
     assert report["provenance"]["records_with_source_and_license"] == report["tracked_records"]
     assert report["provenance"]["records_missing_source"] == 0
     assert report["provenance"]["records_missing_license"] == 0
