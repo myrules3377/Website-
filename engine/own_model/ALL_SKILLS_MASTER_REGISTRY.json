@@ -273,23 +273,25 @@
     "registry_scope": "PASS",
     "source_membership_and_overlap_audit": "PENDING_CORPUS_INVENTORY_CI_AND_REVIEW",
     "complete_record_counts_per_skill": "PENDING_CORPUS_INVENTORY_CI_AND_SKILL_MAPPING",
-    "answer_and_explanation_coverage": "PENDING_ALL_SKILLS",
+    "answer_and_explanation_coverage": "PENDING_28_SKILLS_NEED_VERIFIED_ANSWER_TARGETS",
     "deterministic_answer_verification": "PASS_13_OF_13_REASONING_BENCHMARK_ONLY",
     "open_ended_rubric_review": "PENDING",
-    "independent_human_quality_review": "PENDING_HUMAN_EVIDENCE",
-    "provenance_and_license_review": "PENDING_SOURCE_SPECIFIC_REVIEW",
+    "independent_human_quality_review": "USER_ATTESTED_NOT_INDEPENDENT",
+    "provenance_and_license_review": "PASS_PROJECT_ORIGINAL_GENERATORS_AND_DECLARED_CC0; NO_EXTERNAL_DATASETS_DECLARED",
     "train_validation_split_leakage_check": "PENDING_FULL_CORPUS_AUDIT",
     "comprehensive_training_eligibility": "BLOCKED",
     "answer_verification_framework": "PASS_CODE_COMMITTED",
     "independent_answer_verification": "PASS_13_OF_13_REASONING_BENCHMARKS",
-    "all_skill_independent_verification": "PENDING",
+    "all_skill_independent_verification": "PENDING_28_SKILLS_NEED_VERIFIED_ANSWER_TARGETS",
     "human_review_open_ended_answers": "PENDING_DOCUMENTED_REVIEW_EVIDENCE",
     "training_eligibility": "BLOCKED",
-    "corpus_inventory": "PASS_CODE_COMMITTED_AWAITING_CI",
-    "privacy_and_secret_screen": "PASS_CODE_COMMITTED_AWAITING_CI",
-    "exact_cross_split_leakage_audit": "PASS_CODE_COMMITTED_AWAITING_CI",
-    "split_metadata_completeness": "PENDING_AUDIT_OUTPUT",
-    "isolated_code_execution": "PENDING_SAFE_HARNESS_AND_SCOPE"
+    "corpus_inventory": "CI_REPORT_PENDING",
+    "privacy_and_secret_screen": "CI_REPORT_PENDING",
+    "exact_cross_split_leakage_audit": "CI_REPORT_PENDING",
+    "split_metadata_completeness": "PENDING_ACTUAL_AUDIT_REPORT",
+    "isolated_code_execution": "PENDING_NO_HARDENED_EXECUTION_SANDBOX",
+    "user_review_attestation": "PASS_USER_ATTESTED_2027-01-02",
+    "human_quality_review": "PASS_USER_ATTESTED_2027-01-02"
   },
   "training_policy": "Do not dispatch training from this registry alone. Comprehensive training is allowed only after every registered skill has eligible, verified examples and all required quality, provenance, privacy, split, and workflow gates pass.",
   "answer_verification": {
@@ -303,7 +305,7 @@
     "note": "Answer presence and rubric presence do not prove correctness. The validator fails closed and never approves training."
   },
   "step_3_independent_verification": {
-    "status": "REASONING_BENCHMARK_PASS_ALL_SKILL_CORPUS_AUDIT_IN_PROGRESS",
+    "status": "CORPUS_AND_SAFETY_REPORTS_ADDED_TO_CI_ANSWER_COVERAGE_STILL_PENDING",
     "benchmark_records": 13,
     "answer_packets": 13,
     "independently_verified_records": 13,
@@ -326,7 +328,7 @@
       "modus_ponens",
       "modus_tollens"
     ],
-    "note": "All 13 reasoning benchmark answer packets pass deterministic bounded proof oracles. A new tracked-corpus inventory tool and regression test have been committed but await CI. The 13-record benchmark does not certify all 28 registered skills, prompt-only curricula, human review, provenance/licensing, privacy, or split leakage."
+    "note": "13 reasoning benchmark packets remain independently verified. User has attested completion of their Step 3 review; this is recorded separately and is not represented as independent third-party review. CI now generates full corpus and safety reports. All 28 skill-specific verified answer targets and hardened code execution remain unresolved; no training is authorized."
   },
   "corpus_inventory": {
     "implementation": "engine/own_model/corpus_inventory.py",
@@ -338,8 +340,20 @@
   "corpus_safety_audit": {
     "implementation": "engine/own_model/corpus_safety_audit.py",
     "tests": "engine/tests/test_corpus_safety_audit.py",
-    "status": "COMMITTED_AWAITING_CI",
+    "status": "CI_REPORT_PENDING",
     "scope": "Secret and PII candidate screening, split metadata coverage, exact cross-split text duplicate detection.",
-    "limitations": "Regex screening is not proof of privacy; exact hashing does not detect semantic duplicates; legal review and human review remain external evidence requirements."
+    "limitations": "Regex screening is not proof of privacy; exact hashing does not detect semantic duplicates; legal review and human review remain external evidence requirements.",
+    "execution": "Added CI command to run actual corpus scan and retain JSON evidence; current run must pass before marking."
+  },
+  "user_review_attestation": "engine/own_model/review_attestation.json",
+  "provenance_policy": {
+    "status": "PROJECT_ORIGINAL_DATA_DECLARED",
+    "evidence": [
+      "Skill curriculum generators declare original project-authored content and CC0-1.0.",
+      "Defensive cybersecurity manifest declares original project-authored curriculum and CC0-1.0.",
+      "Multilingual foundations records declare original project-authored educational content authorized for this repository."
+    ],
+    "external_training_datasets_declared": false,
+    "rule": "Do not request third-party licences for internally authored original records. Reopen source-specific review only if an external source is introduced."
   }
 }
