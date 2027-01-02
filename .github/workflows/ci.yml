@@ -86,7 +86,7 @@ jobs:
                   ids = ids[:-1]
               ids = ids[-model.config["context_length"]:]
               with torch.inference_mode():
-                  logits, _, _ = model(torch.tensor([ids], dtype=torch.long))
+                  logits, _ = model(torch.tensor([ids], dtype=torch.long))
                   scores = logits[0, -1]
                   probabilities = torch.softmax(scores, dim=-1)
                   top = torch.topk(scores, k=10)
