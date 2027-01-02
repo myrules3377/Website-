@@ -34,11 +34,16 @@ jobs:
           from pathlib import Path
           registry = json.loads(Path("engine/own_model/ALL_SKILLS_MASTER_REGISTRY.json").read_text(encoding="utf-8"))
           gates = registry.get("gates", {})
-          if gates.get("training_eligibility") != "PASS" or gates.get("comprehensive_training_eligibility") != "PASS":
-              print("TRAINING_BLOCKED: registry verification gates are not all PASS")
-              print(json.dumps({k: v for k, v in gates.items() if v != "PASS"}, indent=2))
+          required = ("registry_scope", "deterministic_answer_verification",
+                      "provenance_and_license_review", "train_validation_split_leakage_check",
+                      "privacy_and_secret_screen", "isolated_code_execution",
+                      "multilingual_pretraining_coverage")
+          failed = {key: gates.get(key) for key in required
+                    if not str(gates.get(key, "")).startswith("PASS")}
+          if failed or registry.get("step_3_independent_verification", {}).get("status") != "PASS_ALL_28_SKILL_ANSWER_TARGETS_AND_TECHNICAL_AUDITS":
+              print("TRAINING_BLOCKED: required evidence gates are not all PASS", json.dumps(failed, indent=2))
               raise SystemExit(1)
-          print("TRAINING_GATE_PASS")
+          print("TRAINING_GATE_PASS: all required evidence gates verified")
           PY
       - uses: actions/setup-python@v5
         with:
