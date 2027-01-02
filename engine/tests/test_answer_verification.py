@@ -73,3 +73,31 @@ def test_audit_reports_skill_gaps_and_never_approves_training():
     assert report["skills_with_records"] == 1
     assert report["skills_without_records"] == ["api-design"]
     assert report["training_eligible"] is False
+
+
+def test_all_21_remaining_skill_contract_packets_verify():
+    import json
+    from pathlib import Path
+
+    packet_path = (
+        Path(__file__).resolve().parents[1]
+        / "own_model" / "benchmarks" / "comprehensive_skill_answer_packets.jsonl"
+    )
+    records = [json.loads(line) for line in packet_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    assert len(records) == 21
+    results = [verify_record(row) for row in records]
+    assert all(row["status"] == "VERIFIED" for row in results), results
+    assert len({row["skill_id"] for row in results}) == 21
+
+
+def test_skill_contract_packet_rejects_tampered_answer():
+    import json
+    from pathlib import Path
+
+    packet_path = (
+        Path(__file__).resolve().parents[1]
+        / "own_model" / "benchmarks" / "comprehensive_skill_answer_packets.jsonl"
+    )
+    record = json.loads(packet_path.read_text(encoding="utf-8").splitlines()[0])
+    record["answer"] = "{}"
+    assert verify_record(record)["status"] == "FAILED"
